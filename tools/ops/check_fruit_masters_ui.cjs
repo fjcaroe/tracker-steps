@@ -14,12 +14,13 @@ const {chromium} = require('playwright');
     const browser = await chromium.launch({headless: true, executablePath: process.env.CHROME_PATH});
     const context = await browser.newContext({locale: 'es-CL', viewport: {width: 1440, height: 1000}});
     const errors = [], blocked = [], forms = [];
+    let page;
     try {
         await context.addCookies([
             {name: 'session_id', value: proof.session_id, url: url.origin, httpOnly: true, secure: true},
             {name: 'cids', value: String(proof.company_id), url: url.origin, secure: true},
         ]);
-        const page = await context.newPage();
+        page = await context.newPage();
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/web/dataset/**', async route => {
             const method = route.request().postDataJSON()?.params?.method || '';
@@ -37,6 +38,7 @@ const {chromium} = require('playwright');
         for (const action of proof.actions) {
             await page.goto(`${url.origin}/web#action=${action.action}&model=${action.model}&view_type=list&cids=${proof.company_id}`,
                 {waitUntil: 'domcontentloaded', timeout: 120000});
+            await page.screenshot({path: `${output}.${action.kind}.loading.png`, fullPage: true});
             await page.locator('.o_list_view').waitFor({timeout: 120000});
             await page.screenshot({path: `${output}.${action.kind}.list.png`, fullPage: true});
             const record = action.record ? `&id=${action.record}` : '';
@@ -57,5 +59,12 @@ const {chromium} = require('playwright');
             backend_commit: proof.backend_commit, url: url.origin, user: proof.user_id,
             company: proof.company_id, forms, errors, no_business_writes: true}, null, 2));
         console.log('FRUIT_MASTER_BROWSER_OK ' + url.origin);
+    } catch (error) {
+        if (page) {
+            await page.screenshot({path: `${output}.error.png`, fullPage: true}).catch(() => {});
+            fs.writeFileSync(`${output}.error.json`, JSON.stringify({errors, blocked,
+                url: page.url(), text: await page.locator('body').innerText().catch(() => '')}, null, 2));
+        }
+        throw error;
     } finally {await context.close(); await browser.close();}
 })().catch(error => {console.error(error); process.exit(1);});
