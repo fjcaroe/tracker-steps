@@ -1,5 +1,14 @@
 # Operación y publicación de Odoo
 
+T247 y T249 autorizan `packing-fruit-masters` en Desarrollo, Cerro y QA-Cerro:
+especies y grupos de color en el maestro existente de colores; especies, rango
+de medida y peso en gramos en el calibre compartido. Conservar IDs, códigos RGB
+históricos, empresas y todas las relaciones de las aplicaciones consumidoras.
+No cargar ejemplos ni reclasificar datos reales al instalar. T248 se contrasta
+con su maestro ya versionado y la aclaración del usuario, sin fusionar tablas.
+Exigir el mismo paquete en copias frescas, respaldo, bloqueo y revisión de
+menús, formularios y flujo antes de cerrar. Ver `T247_T249_MAESTROS_FRUTA.md`.
+
 T246 autoriza cambiar el productor recibido de fruta a proceso mientras todas
 las tarjas C de la recepción conserven su stock en inventario, sin despacho
 ni proceso. Publicar `step_packing_producer_change` 18.0.1.1.2 en Desarrollo,

@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+color_group_read,Consultar grupos de color,model_step_fruit_color_group,base.group_user,1,0,0,0
+color_group_management,Gestionar grupos de color gestión,model_step_fruit_color_group,step_management_costs.group_management_manager,1,1,1,1
+color_group_stock,Gestionar grupos de color inventario,model_step_fruit_color_group,stock.group_stock_manager,1,1,1,1
+color_group_sales,Gestionar grupos de color ventas,model_step_fruit_color_group,sales_team.group_sale_manager,1,1,1,1

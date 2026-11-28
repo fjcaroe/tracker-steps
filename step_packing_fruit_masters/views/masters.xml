@@ -1,0 +1,72 @@
+<odoo>
+    <record id="color_list" model="ir.ui.view">
+        <field name="name">step.fruit.color.species.list</field>
+        <field name="model">step.fruit.color</field>
+        <field name="inherit_id" ref="step_export_client_revision.color_list"/>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <field name="code" position="attributes"><attribute name="string">Código RGB</attribute></field>
+            <field name="name" position="after">
+                <field name="company_ids" column_invisible="True"/>
+                <field name="species_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                <field name="color_group_id"/>
+            </field>
+        </field>
+    </record>
+    <record id="color_form" model="ir.ui.view">
+        <field name="name">step.fruit.color.species.form</field>
+        <field name="model">step.fruit.color</field>
+        <field name="inherit_id" ref="step_agriculture_multicompany.color_form"/>
+        <field name="arch" type="xml">
+            <field name="code" position="attributes"><attribute name="string">Código RGB</attribute></field>
+            <field name="name" position="after">
+                <field name="company_ids" invisible="1"/>
+                <field name="species_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                <field name="color_group_id"/>
+            </field>
+        </field>
+    </record>
+    <record id="color_group_list" model="ir.ui.view">
+        <field name="name">step.fruit.color.group.list</field><field name="model">step.fruit.color.group</field>
+        <field name="arch" type="xml"><list editable="bottom">
+            <field name="sequence" widget="handle"/><field name="code"/><field name="name"/>
+            <field name="company_ids" widget="many2many_tags" options="{'no_create': True}"/>
+            <field name="company_id" column_invisible="True"/><field name="active" optional="hide"/>
+        </list></field>
+    </record>
+    <record id="color_group_form" model="ir.ui.view">
+        <field name="name">step.fruit.color.group.form</field><field name="model">step.fruit.color.group</field>
+        <field name="arch" type="xml"><form><sheet><group>
+            <field name="code"/><field name="name"/><field name="sequence"/>
+            <field name="company_ids" widget="many2many_tags" options="{'no_create': True}"/>
+            <field name="company_id" invisible="1" readonly="1"/><field name="active"/>
+        </group></sheet></form></field>
+    </record>
+    <record id="color_group_action" model="ir.actions.act_window">
+        <field name="name">Grupos de color</field><field name="res_model">step.fruit.color.group</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="packing_color_groups" name="Grupos de color"
+        parent="step_packing_operations.menu_packing_config_fruit" action="color_group_action" sequence="67"/>
+    <menuitem id="export_color_groups" name="Grupos de color"
+        parent="step_export.menu_step_export_config_fruit" action="color_group_action" sequence="67"/>
+    <record id="caliber_list" model="ir.ui.view">
+        <field name="name">step.fruit.caliber.species.list</field>
+        <field name="model">step.management.fruit.caliber</field>
+        <field name="inherit_id" ref="step_management_costs.view_fruit_caliber_list"/>
+        <field name="priority">100</field>
+        <field name="arch" type="xml"><field name="name" position="after">
+            <field name="species_ids" widget="many2many_tags" options="{'no_create': True}"/>
+            <field name="measure_range"/><field name="weight_grams"/>
+        </field></field>
+    </record>
+    <record id="caliber_form" model="ir.ui.view">
+        <field name="name">step.fruit.caliber.species.form</field>
+        <field name="model">step.management.fruit.caliber</field>
+        <field name="inherit_id" ref="step_agriculture_multicompany.caliber_form"/>
+        <field name="arch" type="xml"><field name="name" position="after">
+            <field name="species_ids" widget="many2many_tags" options="{'no_create': True}"/>
+            <field name="measure_range"/><field name="weight_grams"/>
+        </field></field>
+    </record>
+</odoo>

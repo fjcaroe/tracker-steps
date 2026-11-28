@@ -1,0 +1,7 @@
+<odoo>
+    <record id="color_group_company" model="ir.rule">
+        <field name="name">Grupos de color por empresas y sucursales</field>
+        <field name="model_id" ref="model_step_fruit_color_group"/>
+        <field name="domain_force">[('company_ids', 'in', company_ids)]</field>
+    </record>
+</odoo>
