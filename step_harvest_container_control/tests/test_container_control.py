@@ -101,6 +101,57 @@ class TestHarvestContainerControl(TransactionCase):
         account = self.producer._step_container_location(self.company)
         self.assertEqual(self.quant._get_available_quantity(self.container, account), 1)
 
+    def test_receipt_return_adds_mapped_pallet_and_posts_shortfall_to_producer(self):
+        product = self.env['product.product'].create({
+            'name': 'QA250 Bins', 'is_storable': True, 'step_is_harvest_container': True,
+        })
+        pallet_type = self.env['stock.package.type'].create({
+            'name': 'QA250 Pallet', 'step_harvest_container_product_id': product.id,
+        })
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            pallet_type.step_harvest_container_product_id = self.fruit
+        receipt = self.env['stock.picking'].create({
+            'partner_id': self.producer.id, 'picking_type_id': self.warehouse.in_type_id.id,
+            'step_fruit_reception_kind': 'process', 'fruit_guide_number': 'QA250-G1',
+            'fruit_fundo_id': self.env['step.fundo'].create({
+                'name': 'Predio QA250', 'partner_id': self.producer.id, 'company_id': self.company.id,
+            }).id,
+        })
+        receipt.move_ids = [Command.create({
+            'name': self.fruit.name, 'product_id': self.fruit.id, 'product_uom': self.fruit.uom_id.id,
+            'product_uom_qty': 1, 'location_id': receipt.location_id.id, 'location_dest_id': receipt.location_dest_id.id,
+            'step_fruit_pallet_type_id': pallet_type.id, 'step_fruit_pallet_qty': 72,
+        })]
+        # The receipt's regular validation is covered above. Use native stock
+        # completion here to model a historical receipt with an empty tag list.
+        receipt.action_confirm()
+        receipt.move_ids.quantity = 1
+        receipt.move_ids.picked = True
+        receipt._action_done()
+
+        action = receipt.action_step_container_return()
+        transfer = self.env['step.harvest.container.transfer'].browse(action['res_id'])
+        self.assertEqual(transfer.fruit_guide_number, 'QA250-G1')
+        self.assertEqual(transfer.fruit_receipt_date, receipt.date_done)
+        self.assertEqual(transfer.line_ids.product_id, product)
+        self.assertEqual(transfer.line_ids.receipt_pallet_type_id, pallet_type)
+        self.assertEqual(transfer.line_ids.quantity, 72)
+        self.assertEqual(receipt.action_step_container_return()['res_id'], transfer.id)
+        account = self.producer._step_container_location(self.company)
+        self.quant._update_available_quantity(product, account, 10)
+        transfer.action_validate()
+        self.assertEqual(transfer.state, 'done')
+        self.assertEqual(transfer.picking_id.move_ids.quantity, 72)
+        self.assertEqual(self.quant._get_available_quantity(product, account, allow_negative=True), -62)
+        self.assertEqual(self.quant._get_available_quantity(product, self.root), 72)
+        manual = self.env['step.harvest.container.transfer'].create({
+            'direction': 'return', 'producer_id': self.producer.id, 'warehouse_id': self.warehouse.id,
+            'line_ids': [Command.create({'product_id': product.id, 'quantity': 1})],
+        })
+        with self.assertRaises(UserError):
+            manual.action_validate()
+        self.assertFalse(manual.picking_id)
+
     def test_invoice_and_stock_are_independent_and_confirmation_is_idempotent(self):
         guide = self._guide(with_fruit=True)
         self.assertEqual(guide.amount_total, 240)

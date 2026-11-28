@@ -16,7 +16,8 @@ scoped = env(user=stock_user, su=False, context=dict(env.context, allowed_compan
 visible = scoped['ir.ui.menu']._visible_menu_ids()
 checks = [
     ('step_packing_operations.menu_packing_reception_containers_transfers', 'step.harvest.container.transfer', 'form',
-     ['fruit_picking_id', 'dispatch_guide_id', 'lot_id', 'conservation', 'operating']),
+     ['fruit_picking_id', 'fruit_guide_number', 'fruit_receipt_date', 'receipt_pallet_type_id',
+      'dispatch_guide_id', 'lot_id', 'conservation', 'operating']),
     ('step_packing_operations.menu_packing_reception_containers_balance', 'stock.quant', 'list',
      ['lot_id', 'step_container_partner_id', 'step_container_conservation', 'step_container_operating']),
     ('step_packing_operations.menu_packing_reception_containers_ledger', 'stock.move.line', 'list',
@@ -41,6 +42,7 @@ for xmlid, model, kind, expected_fields in checks:
 
 for model, xmlid, name in [
     ('product.template', 'product.product_template_only_form_view', 'step_harvest_packaging_id'),
+    ('stock.package.type', 'step_export.view_step_export_package_type_form', 'step_harvest_container_product_id'),
     ('step.dispatch.guide', 'step_dispatch_guide.view_dispatch_guide_form', 'step_container_transfer_ids'),
     ('stock.picking', 'stock.view_picking_form', 'step_container_work_order_id'),
     ('step.hrs.machinery', 'step_machinery.view_step_hrs_machinery_form', 'step_container_work_order_id'),

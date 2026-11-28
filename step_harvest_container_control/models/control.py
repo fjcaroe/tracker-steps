@@ -53,6 +53,24 @@ class ProductPackaging(models.Model):
         return products if len(products) == 1 else products.browse()
 
 
+class StockPackageType(models.Model):
+    _inherit = 'stock.package.type'
+
+    step_harvest_container_product_id = fields.Many2one(
+        'product.product', string='Producto de inventario para retornos', ondelete='restrict',
+        domain="[('step_is_harvest_container', '=', True), ('is_storable', '=', True), "
+               "('company_id', 'in', [False, company_id])]",
+    )
+
+    @api.constrains('step_harvest_container_product_id', 'company_id')
+    def _check_step_harvest_container_product(self):
+        for package_type in self:
+            product = package_type.step_harvest_container_product_id
+            if product and (not product.step_is_harvest_container or not product.is_storable
+                            or product.company_id and product.company_id != package_type.company_id):
+                raise ValidationError(_('Seleccione un envase de cosecha almacenable de la misma empresa o compartido.'))
+
+
 class StockLocation(models.Model):
     _inherit = 'stock.location'
 
@@ -133,8 +151,9 @@ class StockMoveLine(models.Model):
 class StockPicking(models.Model):
     _inherit = 'stock.picking'
 
-    def _step_move_containers(self, warehouse, source, destination, rows, origin, partner=None, strict=False, issue=False):
-        """Reserve company stock, keeping the lot and the actual source location."""
+    def _step_move_containers(self, warehouse, source, destination, rows, origin, partner=None, strict=False,
+                              issue=False, fruit_receipt_return=False):
+        """Reserve stock first, keeping the lot and actual source of each available unit."""
         company = warehouse.company_id
         picking = self.with_company(company).create({
             'company_id': company.id, 'picking_type_id': warehouse.int_type_id.id,
@@ -169,6 +188,11 @@ class StockPicking(models.Model):
                                                             package_id=package, strict=True)
                 if float_compare(remaining, 0, precision_rounding=product.uom_id.rounding) <= 0:
                     break
+            if (fruit_receipt_return and src == source and product.tracking == 'none' and not lot
+                    and float_compare(remaining, 0, precision_rounding=product.uom_id.rounding) > 0):
+                # Record only the shortfall at the producer's root account. Do not
+                # invent a lot, source condition or owner for the missing units.
+                move.env['stock.move.line'].create(move._prepare_move_line_vals(quantity=remaining))
             if issue and not dst.step_container_operating:
                 for line in move.move_line_ids:
                     conservation = line.location_id.step_container_conservation
@@ -208,15 +232,22 @@ class StockPicking(models.Model):
                 product = packaging._step_physical_container(self.company_id)
             if product and quantity > 0:
                 lot = tag.stock_lot_id if tag.stock_lot_id.product_id == product else False
-                counts[(product.id, lot.id if lot else False)] += quantity
+                counts[(product.id, lot.id if lot else False, False)] += quantity
+        for move in self.move_ids.filtered(lambda m: m.state == 'done' and m.step_fruit_pallet_qty > 0):
+            pallet_type = move.step_fruit_pallet_type_id
+            product = pallet_type.step_harvest_container_product_id
+            if (product.active and product.is_storable and product.step_is_harvest_container
+                    and (not product.company_id or product.company_id == self.company_id)):
+                counts[(product.id, False, pallet_type.id)] += move.step_fruit_pallet_qty
         if not counts or not self.fruit_fundo_id.partner_id or not self.picking_type_id.warehouse_id:
             return existing
         return self.env['step.harvest.container.transfer'].with_context(mail_create_nosubscribe=True).create({
             'direction': 'return', 'producer_id': self.fruit_fundo_id.partner_id.id,
             'fruit_picking_id': self.id, 'warehouse_id': self.picking_type_id.warehouse_id.id,
             'company_id': self.company_id.id,
-            'line_ids': [Command.create({'product_id': product_id, 'lot_id': lot_id, 'quantity': quantity})
-                         for (product_id, lot_id), quantity in counts.items()],
+            'line_ids': [Command.create({'product_id': product_id, 'lot_id': lot_id, 'quantity': quantity,
+                                         'receipt_pallet_type_id': pallet_type_id})
+                         for (product_id, lot_id, pallet_type_id), quantity in counts.items()],
         })
 
     def action_step_container_return(self):
@@ -233,6 +264,10 @@ class Transfer(models.Model):
 
     dispatch_guide_id = fields.Many2one('step.dispatch.guide', string='Guía de despacho', readonly=True,
                                        copy=False, index=True, ondelete='restrict', groups='stock.group_stock_user')
+    fruit_guide_number = fields.Char(related='fruit_picking_id.fruit_guide_number', string='Guía del productor',
+                                     readonly=True, compute_sudo=False)
+    fruit_receipt_date = fields.Datetime(related='fruit_picking_id.date_done', string='Fecha de recepción',
+                                        readonly=True, compute_sudo=False)
 
     _sql_constraints = [('step_container_guide_unique', 'unique(dispatch_guide_id)',
                          'La guía ya tiene un movimiento de envases.')]
@@ -271,12 +306,19 @@ class Transfer(models.Model):
             dst = destination._step_container_state_location(line.conservation, line.operating)
             rows.append((line.product_id, line.quantity, line.lot_id, line.source_location_id or source, dst))
         picking = self.env['stock.picking']._step_move_containers(
-            self.warehouse_id, source, destination, rows, self.name, self.producer_id, issue=self.direction == 'issue')
+            self.warehouse_id, source, destination, rows, self.name, self.producer_id,
+            issue=self.direction == 'issue',
+            fruit_receipt_return=self.direction == 'return' and bool(
+                self.fruit_picking_id.step_fruit_reception_kind and self.fruit_picking_id.picking_type_code == 'incoming'),
+        )
         self.write({'picking_id': picking.id, 'state': 'done'})
 
 
 class TransferLine(models.Model):
     _inherit = 'step.harvest.container.transfer.line'
+
+    receipt_pallet_type_id = fields.Many2one('stock.package.type', string='Tipo de pallet recibido', readonly=True,
+                                            ondelete='restrict', copy=False)
 
     lot_id = fields.Many2one('stock.lot', string='Lote / serie', domain="[('product_id', '=', product_id)]")
     source_location_id = fields.Many2one('stock.location', string='Estado de origen',

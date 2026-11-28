@@ -1,5 +1,16 @@
 # Operación y publicación de Odoo
 
+T250 autoriza actualizar Control de Envases de Cosecha en Desarrollo, Cerro y
+QA-Cerro mediante el paquete `harvest-container-control`. Las devoluciones
+vinculadas a una recepción de fruta muestran su guía y fecha efectiva. El tipo
+de pallet puede vincularse a un envase almacenable del maestro de productos;
+generar su detalle desde las operaciones realizadas, sin escribir sobre
+devoluciones anteriores. Permitir el faltante de envases sin lote ni serie
+en la cuenta del productor en ese flujo, reservando primero el saldo libre.
+Mantener los controles de entregas, otros traslados, lotes, series, estados
+de origen y empresas. Probar el movimiento nativo, menú y formularios en copias
+frescas y publicar el mismo paquete con el bloqueo y los respaldos habituales.
+
 T247 y T249 autorizan `packing-fruit-masters` en Desarrollo, Cerro y QA-Cerro:
 especies y grupos de color en el maestro existente de colores; especies, rango
 de medida y peso en gramos en el calibre compartido. Conservar IDs, códigos RGB

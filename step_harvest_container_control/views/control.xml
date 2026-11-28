@@ -9,13 +9,28 @@
       </field>
     </field>
   </record>
+  <record id="view_package_type_harvest_container_product" model="ir.ui.view">
+    <field name="name">stock.package.type.form.harvest.container.product</field>
+    <field name="model">stock.package.type</field>
+    <field name="inherit_id" ref="step_export.view_step_export_package_type_form"/>
+    <field name="arch" type="xml">
+      <field name="step_export_boxes_per_pallet" position="after">
+        <field name="step_harvest_container_product_id" options="{'no_create': True}"/>
+      </field>
+    </field>
+  </record>
   <record id="view_harvest_transfer_states" model="ir.ui.view">
     <field name="name">step.harvest.container.transfer.states</field><field name="model">step.harvest.container.transfer</field>
     <field name="inherit_id" ref="step_inventory_packing.view_harvest_container_transfer_form"/>
     <field name="arch" type="xml">
-      <field name="fruit_picking_id" position="after"><field name="dispatch_guide_id" invisible="not dispatch_guide_id"/></field>
+      <field name="fruit_picking_id" position="after">
+        <field name="fruit_guide_number" invisible="direction != 'return' or not fruit_picking_id"/>
+        <field name="fruit_receipt_date" invisible="direction != 'return' or not fruit_picking_id"/>
+        <field name="dispatch_guide_id" invisible="not dispatch_guide_id"/>
+      </field>
       <field name="producer_id" position="attributes"><attribute name="string">Productor / cliente</attribute></field>
       <xpath expr="//field[@name='line_ids']/list/field[@name='uom_id']" position="after">
+        <field name="receipt_pallet_type_id" optional="show"/>
         <field name="lot_id" options="{'no_create': True}"/>
         <field name="source_location_id" optional="hide" options="{'no_create': True}"/>
         <field name="conservation"/>
