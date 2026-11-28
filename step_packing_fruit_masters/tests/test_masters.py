@@ -49,7 +49,9 @@ class FruitMastersCase(TransactionCase):
                      if f.type == 'many2one' and f.comodel_name == caliber._name]
         self.assertTrue(any(m == 'stock.quant.package' for m, _ in relations))
         self.assertTrue(any(m.startswith('step.export.') for m, _ in relations))
-        self.assertTrue(any(m.startswith('step.management.') for m, _ in relations))
+        self.assertEqual(self.env.ref('step_management_costs.action_fruit_caliber').res_model, caliber._name)
+        self.assertEqual(self.env['step.management.estimation.curve.line']._fields['caliber_group_id'].comodel_name,
+                         group._name)
 
     def test_color_group_company_and_removal(self):
         second = self.env['res.company'].create({'name': 'QA247 segunda empresa'})
