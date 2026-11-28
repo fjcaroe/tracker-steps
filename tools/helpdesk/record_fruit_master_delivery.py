@@ -69,8 +69,9 @@ def main():
         assert ticket['stage_id'][0] in (1, 2, 4)
         domain = [('model', '=', 'helpdesk.ticket'), ('res_id', '=', ticket_id)]
         marker = 'FRUIT_MASTER_DELIVERY_' + str(ticket_id) + '_' + release['commit']
-        messages = call('mail.message', 'search_read', [domain], fields=['id', 'body', 'message_type'], order='id')
-        newer = [m for m in messages if m['id'] > reviewed[ticket_id] and m['message_type'] in ('comment', 'email')]
+        messages = call('mail.message', 'search_read', [domain], fields=['id', 'body', 'message_type', 'attachment_ids'], order='id')
+        newer = [m for m in messages if m['id'] > reviewed[ticket_id]
+                 and (m['message_type'] in ('comment', 'email') or m['attachment_ids'])]
         assert all(marker in m['body'] for m in newer), 'Read new human replies before closure'
         mail_domain = [('mail_message_id.model', '=', 'helpdesk.ticket'), ('mail_message_id.res_id', '=', ticket_id)]
         notifications = {name: set(call(name, 'search', [mail_domain])) for name in ('mail.notification', 'mail.mail')}
