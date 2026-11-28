@@ -36,7 +36,7 @@ for target in ('development', 'cerro', 'qa-cerro'):
             backups.append(candidate)
     assert len(backups) == 1
     # Decode every object in the final recovery dump, without exposing its data.
-    subprocess.run(['sudo', '-u', 'postgres', 'pg_restore', '--file=/dev/null',
+    subprocess.run(['pg_restore', '--file=/dev/null',
                     str(backups[0].parent / 'database.dump')], check=True)
     files = {'qa.json': stage / 'qa_passed.json', 'qa.log': Path(passed['log']),
              'deployment.json': backups[0],

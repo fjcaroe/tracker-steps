@@ -1,7 +1,6 @@
 """Record and close fruit-master tickets only with matching three-target proofs."""
 import argparse
 from datetime import datetime, timezone
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -30,7 +29,7 @@ def main():
         assert {f['kind'] for f in live['forms'] if f['checked']} == {'color', 'caliber', 'group', 'color-group'}
         counts = re.findall(r'0 failed, 0 error\(s\) of (\d+) tests when loading database',
                             (root / (target + '-qa.log')).read_text())
-        assert counts and int(counts[-1]) >= 6
+        assert counts and int(counts[-1]) >= 7
         assert 'MANAGEMENT_REGISTRY_OK' in (root / (target + '-live-verification.log')).read_text()
         current = qa['commit'], qa['release_sha256']
         assert identity is None or current == identity
@@ -78,7 +77,7 @@ def main():
         message_id = next((m['id'] for m in messages if marker in m['body']), None)
         if args.apply:
             if not message_id:
-                body += '<p>Pruebas: seis casos funcionales por destino, conservación de registros y revisión de los cuatro accesos en navegador. Paquete idéntico publicado con respaldo y bloqueo compartido. Evidencia técnica conservada en el acta interna.</p>'
+                body += '<p>Pruebas: siete casos funcionales por destino, conservación de registros y revisión de los cuatro accesos en navegador. Paquete idéntico publicado con respaldo y bloqueo compartido. Evidencia técnica conservada en el acta interna.</p>'
                 body += '<p>' + marker + '</p>'
                 message_id = call('mail.message', 'create', [{'model': 'helpdesk.ticket', 'res_id': ticket_id,
                     'message_type': 'comment', 'subtype_id': note, 'author_id': author,
