@@ -15,6 +15,7 @@
     <field name="inherit_id" ref="step_export.view_step_export_package_type_form"/>
     <field name="arch" type="xml">
       <field name="step_export_boxes_per_pallet" position="after">
+        <field name="company_id" invisible="1"/>
         <field name="step_harvest_container_product_id" options="{'no_create': True}"/>
       </field>
     </field>
