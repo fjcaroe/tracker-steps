@@ -1,5 +1,6 @@
 """Collect the immutable fruit master delivery proofs without copying secrets."""
 import argparse
+import configparser
 import hashlib
 import json
 from pathlib import Path
@@ -25,6 +26,7 @@ output.mkdir(mode=0o700, exist_ok=True)
 (output / 'release.json').write_text(json.dumps(proof, indent=2))
 registry = json.loads(Path(__file__).with_name('environments.json').read_text())
 results = {}
+native_groups = {}
 for target in ('development', 'cerro', 'qa-cerro'):
     stage = base.parent / ('management_' + target + '_' + args.run_id)
     passed = json.loads((stage / 'qa_passed.json').read_text())
@@ -46,6 +48,20 @@ for target in ('development', 'cerro', 'qa-cerro'):
         shutil.copyfile(source, output / (target + '-' + suffix))
     results[target] = {'backup': str(backups[0].parent), 'copy': passed['database'],
                        'stage': str(stage), 'dump_fully_decoded': True}
+    entry = registry['environments'][target]
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(entry['config'])
+    assert config['options']['db_name'] == entry['database']
+    roots = [Path(p.strip()) for p in config['options']['addons_path'].split(',')]
+    native = next(p / 'step_packing' for p in roots if (p / 'step_packing/__manifest__.py').exists())
+    version = subprocess.check_output(['sudo', '-u', 'postgres', 'psql', '-XAt', '-d', entry['database'], '-c',
+        "SELECT latest_version FROM ir_module_module WHERE name='step_packing' AND state='installed'"], text=True).strip()
+    native_groups[target] = {'version': version, 'files': {name: hashlib.sha256(
+        (native / name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() for name in (
+            'models/step_packing_caliber_group.py', 'views/step_packing_caliber_group_views.xml')}}
+assert {p['version'] for p in native_groups.values()} == {'18.0.1.1.0'}
+assert len({json.dumps(p['files'], sort_keys=True) for p in native_groups.values()}) == 1
+(output / 'native-groups.json').write_text(json.dumps(native_groups, indent=2))
 pair = subprocess.run(['python3', str(Path(__file__).with_name('verify_cerro_release_pair.py')),
     '--module', 'step_packing_fruit_masters', '--output', str(output / 'pair.json')], check=True, capture_output=True, text=True)
 isolation = subprocess.run(['python3', str(Path(__file__).with_name('provision_cerro_qa.py')), 'verify'],

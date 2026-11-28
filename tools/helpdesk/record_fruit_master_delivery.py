@@ -16,6 +16,10 @@ def main():
     assert not root.is_relative_to(Path(__file__).resolve().parents[2])
     release = json.loads((root / 'release.json').read_text())
     assert release['versions'] == {'step_packing_fruit_masters': '18.0.1.0.0'}
+    native = json.loads((root / 'native-groups.json').read_text())
+    assert set(native) == {'development', 'cerro', 'qa-cerro'}
+    assert {p['version'] for p in native.values()} == {'18.0.1.1.0'}
+    assert len({json.dumps(p['files'], sort_keys=True) for p in native.values()}) == 1
     identity = None
     for target in ('development', 'cerro', 'qa-cerro'):
         qa = json.loads((root / (target + '-qa.json')).read_text())
