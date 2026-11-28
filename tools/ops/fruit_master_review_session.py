@@ -42,7 +42,9 @@ else:
                                ('color-group','step_packing_fruit_masters.packing_color_groups')]:
                 menu = business.ref(name)
                 assert menu.action and menu.id in business['ir.ui.menu']._visible_menu_ids()
-                actions.append({'kind':kind,'action':menu.action.id,'menu':menu.id,'model':menu.action.res_model})
+                record = business[menu.action.res_model].search([], limit=1)
+                actions.append({'kind':kind,'action':menu.action.id,'menu':menu.id,
+                                'model':menu.action.res_model,'record':record.id})
         except Exception:
             continue
         break

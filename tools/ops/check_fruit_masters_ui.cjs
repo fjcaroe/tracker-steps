@@ -39,25 +39,9 @@ const {chromium} = require('playwright');
                 {waitUntil: 'domcontentloaded', timeout: 120000});
             await page.locator('.o_list_view').waitFor({timeout: 120000});
             await page.screenshot({path: `${output}.${action.kind}.list.png`, fullPage: true});
-            // Existing lists may be editable: select a row and use its open-form button.
-            const row = page.locator('.o_data_row').first();
-            if (await row.count()) {
-                const open = row.locator('.o_list_record_open_form_view');
-                if (await open.count()) await open.click();
-                else await row.locator('.o_data_cell').first().click();
-            } else {
-                await page.locator('.o_list_button_add').click();
-            }
-            // Editable lists need their dedicated open-form control on the selected row.
-            if (!await page.locator('.o_form_view:visible').count()) {
-                const open = page.locator('.o_selected_row .o_list_record_open_form_view');
-                if (await open.count()) await open.click();
-                else {
-                    // Open an unsaved native form through the same action, without creating a row.
-                    await page.goto(`${url.origin}/web#action=${action.action}&model=${action.model}&view_type=form&cids=${proof.company_id}`,
-                        {waitUntil: 'domcontentloaded', timeout: 120000});
-                }
-            }
+            const record = action.record ? `&id=${action.record}` : '';
+            await page.goto(`${url.origin}/web#action=${action.action}&model=${action.model}&view_type=form${record}&cids=${proof.company_id}`,
+                {waitUntil: 'domcontentloaded', timeout: 120000});
             const form = page.locator('.o_form_view:visible').last();
             await form.waitFor({timeout: 60000});
             for (const field of required[action.kind]) {
