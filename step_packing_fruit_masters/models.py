@@ -62,6 +62,26 @@ class FruitCaliber(models.Model):
     measure_range = fields.Char(string='Rango medida', help='Por ejemplo: 22–23,9 mm.')
     weight_grams = fields.Float(string='Peso (g)', digits=(16, 3))
 
+    @api.model
+    def _validate_supplied_weight(self, vals):
+        if 'weight_grams' in vals:
+            try:
+                value = float(vals['weight_grams'] or 0)
+            except (TypeError, ValueError, OverflowError):
+                raise ValidationError(_('El peso en gramos debe ser un número no negativo.'))
+            if not math.isfinite(value) or value < 0:
+                raise ValidationError(_('El peso en gramos debe ser un número no negativo.'))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            self._validate_supplied_weight(vals)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._validate_supplied_weight(vals)
+        return super().write(vals)
+
     @api.constrains('weight_grams')
     def _check_weight_grams(self):
         for record in self:

@@ -42,7 +42,7 @@ class FruitMastersCase(TransactionCase):
         self.assertEqual(caliber.weight_grams, 8.125)
         for value in [-1, float('inf')]:
             with self.assertRaises(ValidationError), self.cr.savepoint():
-                caliber.weight_grams = value
+                caliber.write({'weight_grams': value})
         caliber.weight_grams = 0
         # All four applications retain their existing relational master.
         relations = [(m, f.name) for m in self.env.registry for f in self.env[m]._fields.values()
@@ -86,6 +86,29 @@ class FruitMastersCase(TransactionCase):
         for name in ['packing_color_groups', 'export_color_groups']:
             menu = self.env.ref('step_packing_fruit_masters.' + name)
             self.assertEqual(menu.action.res_model, 'step.fruit.color.group')
+
+    def test_manager_edits_native_masters_without_sudo(self):
+        editor = new_test_user(self.env, login='qa247_editor',
+            groups='stock.group_stock_manager,step_management_costs.group_management_manager',
+            company_id=self.env.company.id, company_ids=[Command.set(self.env.company.ids)])
+        business = self.env(user=editor, su=False)
+        self.assertFalse(business.su)
+        species = self.species()
+        group = business['step.fruit.color.group'].create({'code': 'QA247-E', 'name': 'Dark'})
+        color = business['step.fruit.color'].create({'code': 'QA247-E', 'name': 'Editable',
+            'species_ids': [Command.set(species.ids)], 'color_group_id': group.id})
+        color.write({'name': 'Editado'})
+        caliber_group = business['step.management.caliber.group'].create({'code': 'QA249-E', 'name': 'Jumbo'})
+        caliber = business['step.management.fruit.caliber'].create({'code': 'QA249-E', 'name': 'Editable',
+            'group_id': caliber_group.id, 'species_ids': [Command.set(species.ids)],
+            'measure_range': '22–23,9 mm', 'weight_grams': 8.125})
+        caliber.write({'weight_grams': 9.5})
+        self.assertEqual(caliber.weight_grams, 9.5)
+        self.assertEqual(color.name, 'Editado')
+        for model in ['step.fruit.color', 'step.management.fruit.caliber']:
+            for kind in ['list', 'form']:
+                arch = etree.fromstring(business[model].get_view(view_type=kind)['arch'])
+                self.assertTrue(arch.xpath('//field[@name="species_ids"]'))
 
     def test_t248_existing_group_is_versioned_and_functional(self):
         # The current Packing group is already a code model, not a Studio table.
