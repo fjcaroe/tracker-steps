@@ -15,8 +15,10 @@ class PackedReception(models.Model):
 
     def button_validate(self):
         with self.env.cr.savepoint():
-            for picking in self._external_packed_receipts().filtered(lambda receipt: not receipt.move_ids):
-                picking.action_prepare_fruit_stock()
+            for picking in self._external_packed_receipts():
+                if not picking.move_ids:
+                    picking.action_prepare_fruit_stock()
+                picking._check_external_export_stock()
             return super().button_validate()
 
     def action_prepare_fruit_stock(self):
@@ -24,8 +26,29 @@ class PackedReception(models.Model):
         if self._external_packed_receipts():
             with self.env.cr.savepoint():
                 self._prepare_external_export_tags()
-                return super().action_prepare_fruit_stock()
+                result = super().action_prepare_fruit_stock()
+                by_package = {line.result_package_id.id: line.move_id for line in self.move_line_ids}
+                for row in self.fruit_tag_line_ids:
+                    by_package[row.package_id.id].product_packaging_id = row.packaging_id
+                return result
         return super().action_prepare_fruit_stock()
+
+    def _check_external_export_stock(self):
+        self.ensure_one()
+        lines = self.move_line_ids.grouped('result_package_id')
+        kg = self.env.ref('uom.product_uom_kgm')
+        for row in self.fruit_tag_line_ids:
+            stock_lines = lines.get(row.package_id, self.env['stock.move.line'])
+            uom = row.product_id.uom_id
+            stock_qty = (kg._compute_quantity(row.kilos, uom, round=False)
+                         if uom.category_id == kg.category_id else row.box_count * row.packaging_id.qty)
+            actual_qty = sum(line.product_uom_id._compute_quantity(line.quantity, uom, round=False)
+                             for line in stock_lines)
+            if (not stock_lines or stock_lines.product_id != row.product_id
+                    or row.package_id.step_packaging_id != row.packaging_id
+                    or row.package_id.box_count != row.box_count
+                    or float_compare(stock_qty, actual_qty, precision_rounding=uom.rounding)):
+                raise ValidationError(_('La tarja %s no coincide con las operaciones preparadas.', row.tag_number))
 
     def _prepare_external_export_tags(self):
         self.ensure_one()
