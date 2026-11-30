@@ -128,6 +128,7 @@ try:
         process = scoped[process_menu.action.res_model]
         arch = etree.fromstring(process.get_view(view_id=process_menu.action.view_id.id, view_type='form')['arch'])
         assert arch.xpath("//field[@name='mapping_ids']") and arch.xpath("//button[@name='action_import']")
+        assert arch.xpath("//field[@name='file']") and arch.xpath("//button[@name='action_review']")
         ot = scoped['step.packing.production']
         ot_view = scoped.ref('step_packing_operations.view_packing_production_form')
         ot_arch = etree.fromstring(ot.get_view(view_id=ot_view.id, view_type='form')['arch'])

@@ -1,5 +1,6 @@
 from collections import defaultdict
 from datetime import date, datetime
+from itertools import groupby
 import re
 
 from odoo import _, api, Command, fields, models
@@ -14,6 +15,15 @@ _COMMERCIAL = 'fruta iqf mermas bajo calibre'
 _YIELD = 'rendimiento'
 _OVERWEIGHT = {'excedente de fruta por deshidratacion', 'sobre peso'}
 _COMMERCIAL_YIELD = 'fruta comercial iqf'
+_REQUIRED_SECTIONS = {
+    'fruta procesada': 'Fruta procesada',
+    'fruta embalada': 'Fruta embalada',
+}
+_COLUMN_LABELS = {
+    'n op': 'N.º OP', 'n guia': 'N.º guía', 'n lote': 'N.º lote',
+    'linea op': 'Línea OP', 'linea': 'Línea', 'f embalaje': 'F. Embalaje',
+    'kg embalado': 'KG Embalado', 'kg de exportacion': 'KG de Exportación',
+}
 _SECTIONS = {
     'fruta procesada': {
         'n op': 'folio', 'n guia': 'guide', 'n lote': 'tag', 'linea op': 'line',
@@ -35,9 +45,20 @@ _SECTIONS = {
 }
 
 
+def _excel_row_ranges(rows):
+    numbers = sorted(row['number'] for row in rows)
+    ranges = []
+    for _, run in groupby(enumerate(numbers), key=lambda entry: entry[1] - entry[0]):
+        consecutive = [number for _, number in run]
+        first, last = consecutive[0], consecutive[-1]
+        ranges.append(str(first) if first == last else f'{first}–{last}')
+    return ', '.join(ranges)
+
+
 def process_rows(file, filename):
     workbook = open_excel(file, filename)
     grouped = defaultdict(lambda: defaultdict(list))
+    invalid_headers = {}
     yield_kilos = {}
     try:
         sheet = workbook.worksheets[0]
@@ -60,8 +81,13 @@ def process_rows(file, filename):
             if not columns:
                 headers = [header_key(value) for value in cells]
                 expected = _SECTIONS[section]
-                if all(headers.count(key) == 1 for key in expected):
+                missing = [key for key in expected if key not in headers]
+                repeated = [key for key in expected if headers.count(key) > 1]
+                if not (missing or repeated):
                     columns = {target: headers.index(key) for key, target in expected.items()}
+                    invalid_headers.pop(section, None)
+                elif section in _REQUIRED_SECTIONS and 'n op' in headers:
+                    invalid_headers[section] = (number, missing, repeated)
                 continue
             row = {key: cells[index] for key, index in columns.items()}
             if section == _YIELD:
@@ -100,9 +126,33 @@ def process_rows(file, filename):
             grouped[row['folio'], row['line']][section].append(row)
     finally:
         workbook.close()
-    if not grouped or any(not (group.get('fruta procesada') and group.get('fruta embalada'))
-                          for group in grouped.values()):
-        raise UserError(_('Cada operación y línea debe contener fruta procesada y fruta embalada.'))
+    incomplete = []
+    missing_sections = set(_REQUIRED_SECTIONS) if not grouped else set()
+    for (folio, line), group in grouped.items():
+        absent = [section for section in _REQUIRED_SECTIONS if not group.get(section)]
+        if not absent:
+            continue
+        rows = _excel_row_ranges(row for section_rows in group.values() for row in section_rows)
+        for section in absent:
+            incomplete.append(_('OP %(folio)s, línea %(line)s, filas %(rows)s del Excel. Faltan registros de %(section)s.',
+                                folio=folio, line=line, rows=rows, section=_REQUIRED_SECTIONS[section]))
+        missing_sections.update(absent)
+    if not grouped:
+        incomplete.append(_('No se encontraron filas de procesos. Revise las secciones Fruta procesada y Fruta embalada.'))
+    for section, (number, missing, repeated) in invalid_headers.items():
+        if section not in missing_sections:
+            continue
+        label = _REQUIRED_SECTIONS[section]
+        if missing:
+            incomplete.append(_('Fila %(row)s del Excel, encabezado de %(section)s. Faltan columnas requeridas (%(columns)s).',
+                                row=number, section=label,
+                                columns=', '.join(_COLUMN_LABELS.get(key, key.capitalize()) for key in missing)))
+        if repeated:
+            incomplete.append(_('Fila %(row)s del Excel, encabezado de %(section)s. Hay columnas repetidas (%(columns)s).',
+                                row=number, section=label,
+                                columns=', '.join(_COLUMN_LABELS.get(key, key.capitalize()) for key in repeated)))
+    if incomplete:
+        raise UserError('\n'.join(incomplete))
     commercial = [row for group in grouped.values() for row in group.get(_COMMERCIAL, [])]
     if _COMMERCIAL_YIELD in yield_kilos:
         if float_compare(sum(row['kilos'] for row in commercial), yield_kilos[_COMMERCIAL_YIELD], precision_digits=2):

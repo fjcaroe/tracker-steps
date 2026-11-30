@@ -10,6 +10,46 @@ from odoo.tests import TransactionCase, tagged
 
 @tagged('post_install', '-at_install')
 class ExternalReceiptCase(TransactionCase):
+    def test_process_review_identifies_unrecognized_packed_header_and_excel_rows(self):
+        book = Workbook()
+        sheet = book.active
+        sheet.append(['FRUTA PROCESADA'])
+        sheet.append(['Nº OP', 'Nº GUÍA', 'Nº LOTE', 'LINEA OP', 'PRODUCTOR', 'ESPECIE', 'VARIEDAD',
+                      'CONCEPTO FRUTA', 'KILOS', 'CANT BANDEJAS'])
+        for row, tag in ((3, 'C-1'), (4, 'C-2'), (6, 'C-3')):
+            for column, value in enumerate([22, 264, tag, 2, 'Productor', 'Arándano', 'Duke',
+                                            'Convencional', 100, 20], 1):
+                sheet.cell(row, column, value)
+        sheet.append(['FRUTA EMBALADA'])
+        sheet.append(['Nº OP', 'FOLIO PALLET', 'F.EMBALAJE', 'LINEA', 'PRODUCTOR', 'ESPECIE', 'VARIEDAD',
+                      'CONCEPTO FRUTA', 'EMBALAJE', 'TIPO', 'CANT CAJAS', 'KG NETOS', 'KG BRUTOS',
+                      'CALIBRE', 'REFERENCIA'])
+        sheet.append([22, 'E-1', '2026-11-20', 2, 'Productor', 'Arándano', 'Duke',
+                      'Convencional', 'Caja', 'Pallet', 20, 80, 85, '16+', None])
+        data = BytesIO()
+        book.save(data)
+        wizard = self.env['step.external.packing.process.import'].new({
+            'file': base64.b64encode(data.getvalue()), 'filename': 'proceso.xlsx',
+        })
+        with self.assertRaises(UserError) as caught:
+            wizard.action_review()
+        error = str(caught.exception)
+        self.assertIn('OP 22, línea 2, filas 3–4, 6 del Excel', error)
+        self.assertIn('Fila 8 del Excel, encabezado de Fruta embalada', error)
+        self.assertIn('KG Embalado, KG de Exportación', error)
+        self.assertFalse(wizard.reviewed)
+
+        sheet['L8'], sheet['M8'], sheet['D9'] = 'KG Embalado', 'KG de Exportación', 3
+        data = BytesIO()
+        book.save(data)
+        wizard.file = base64.b64encode(data.getvalue())
+        with self.assertRaises(UserError) as caught:
+            wizard.action_review()
+        error = str(caught.exception)
+        self.assertIn('OP 22, línea 2, filas 3–4, 6 del Excel. Faltan registros de Fruta embalada.', error)
+        self.assertIn('OP 22, línea 3, filas 9 del Excel. Faltan registros de Fruta procesada.', error)
+        self.assertFalse(wizard.reviewed)
+
     def test_review_identifies_receipt_header_column_and_excel_rows(self):
         wizard = self.env['step.external.fruit.reception.import']
         first = {'guide': '1058', 'scheduled': '2026-11-11 05:53:00', 'especie': 1,

@@ -1,5 +1,13 @@
 # Operación y publicación de Odoo
 
+T256 actualiza el diagnóstico de Importar procesos por Excel en Packing,
+mediante `reception-excel` en Desarrollo, Cerro El Plomo y QA-Cerro. Cuando
+una OP y línea quedan incompletas, indicar la sección y las filas de Excel.
+Identificar también el encabezado rechazado y sus columnas requeridas
+ausentes o repetidas. Conservar la interpretación de kilos y los controles de
+importación. Verificar el archivo informado y un proceso válido en copias
+frescas y publicar el mismo paquete con respaldo, bloqueo y paridad.
+
 T253 autoriza el paquete `payroll-contract-cause` en Desarrollo, SyS y Cerro
 El Plomo, con el mismo paquete en QA-Cerro por paridad. En Nómina → Contratos,
 RR. HH. selecciona una causal del maestro de Finiquitos al pasar el contrato
