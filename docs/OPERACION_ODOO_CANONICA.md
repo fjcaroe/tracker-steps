@@ -1,5 +1,12 @@
 # Operación y publicación de Odoo
 
+T252 autoriza `payroll-personal-time` en Desarrollo, SyS y Cerro El Plomo,
+con la misma aplicación en QA-Cerro por paridad. En el formulario de Nómina
+solo se puede seleccionar un empleado con contrato vigente durante toda la
+solicitud. Se conserva el historial, las solicitudes previas y las relaciones
+del maestro. Probar el selector y el registro nativo en copias frescas con
+un contrato vigente, uno vencido y uno futuro antes de publicar.
+
 T251 autoriza el paquete `previred-indicators` en Desarrollo, Cerro el Plomo,
 QA-Cerro y SyS. La extensión de Nómina Simple Digital conserva el maestro,
 menú, permisos y formulario existentes. Comprueba el período de la

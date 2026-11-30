@@ -1,0 +1,17 @@
+<odoo>
+    <record id="hr_payroll_holidays.hr_leave_work_entry_action" model="ir.actions.act_window">
+        <field name="context">
+            {'search_default_to_defer': 1, 'hide_employee_name': 1, 'step_payroll_require_active_contract': True}
+        </field>
+    </record>
+    <record id="payroll_personal_time_form" model="ir.ui.view">
+        <field name="name">hr.leave.form.payroll.active.contract</field>
+        <field name="model">hr.leave</field>
+        <field name="inherit_id" ref="hr_holidays.hr_leave_view_form_manager"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='employee_id'][@widget='many2one_avatar_user']" position="attributes">
+                <attribute name="domain">[('contract_ids', 'any', [('state', '=', 'open'), ('date_start', '&lt;=', request_date_from or today), '|', ('date_end', '=', False), ('date_end', '&gt;=', request_date_to or request_date_from or today)])] if context.get('step_payroll_require_active_contract') else []</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>
