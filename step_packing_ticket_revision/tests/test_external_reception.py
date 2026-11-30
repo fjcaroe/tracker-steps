@@ -42,7 +42,9 @@ class ExternalReceiptCase(TransactionCase):
         sheet['L8'], sheet['M8'], sheet['D9'] = 'KG Embalado', 'KG de Exportación', 3
         data = BytesIO()
         book.save(data)
-        wizard.file = base64.b64encode(data.getvalue())
+        wizard = self.env['step.external.packing.process.import'].new({
+            'file': base64.b64encode(data.getvalue()), 'filename': 'proceso.xlsx',
+        })
         with self.assertRaises(UserError) as caught:
             wizard.action_review()
         error = str(caught.exception)
