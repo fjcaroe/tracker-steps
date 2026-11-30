@@ -1,5 +1,15 @@
 # Operación y publicación de Odoo
 
+T253 autoriza el paquete `payroll-contract-cause` en Desarrollo, SyS y Cerro
+El Plomo, con el mismo paquete en QA-Cerro por paridad. En Nómina → Contratos,
+RR. HH. selecciona una causal del maestro de Finiquitos al pasar el contrato
+a Vencido. El formulario muestra la causal debajo de Cuenta analítica.
+Los contratos con fecha cumplida esperan la confirmación de RR. HH. y conservan
+su fecha de término. El cierre de un finiquito contabilizado usa la causal
+que RR. HH. ya registró allí. Las instalaciones conservan contratos, causales,
+movimientos y liquidaciones existentes. Probar en copias frescas y publicar
+el mismo paquete con respaldo y bloqueo compartido.
+
 T254 autoriza `payroll-movement-hours` en Desarrollo, SyS y Cerro El Plomo,
 con el mismo paquete en QA-Cerro por paridad. Mostrar la cantidad de horas
 en el formulario nativo Movimientos de Empleados antes de Monto. Reusar la

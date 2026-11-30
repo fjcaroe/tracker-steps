@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_contract_expiry_button" model="ir.ui.view">
+        <field name="name">hr.contract.form.expiry.button</field>
+        <field name="model">hr.contract</field>
+        <field name="inherit_id" ref="hr_contract.hr_contract_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header/field[@name='state'][@options]" position="attributes">
+                <attribute name="statusbar_visible">draft,open,cancel</attribute>
+            </xpath>
+            <xpath expr="//header/field[@name='state']" position="before">
+                <button name="action_request_expiry" type="object" string="Pasar a vencido"
+                        groups="hr_contract.group_hr_contract_manager" invisible="state != 'open'"/>
+                <button name="action_request_expiry" type="object" string="Registrar causal"
+                        groups="hr_contract.group_hr_contract_manager"
+                        invisible="state != 'close' or termination_cause_id"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_contract_termination_cause" model="ir.ui.view">
+        <field name="name">hr.contract.form.termination.cause</field>
+        <field name="model">hr.contract</field>
+        <field name="inherit_id" ref="l10n_cl_simpledigital_payroll.view_contract_form_inherit_analytic_account"/>
+        <field name="arch" type="xml">
+            <field name="analytic_account_id" position="after">
+                <field name="termination_cause_id" readonly="1" invisible="state != 'close'"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_contract_expiry_wizard" model="ir.ui.view">
+        <field name="name">step.hr.contract.expiry.form</field>
+        <field name="model">step.hr.contract.expiry</field>
+        <field name="arch" type="xml">
+            <form string="Registrar causal de finiquito">
+                <group>
+                    <field name="contract_id"/>
+                    <field name="company_id" invisible="1"/>
+                    <field name="cause_id"
+                           domain="[('active', '=', True), ('company_id', 'in', [False, company_id])]"
+                           options="{'no_create': True, 'no_open': True}"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirmar" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
