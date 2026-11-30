@@ -22,7 +22,7 @@ try:
         menus = env["ir.ui.menu"].with_user(manager)
         visible = menus.browse(list(menus._visible_menu_ids()))
         entries = visible.filtered(
-            lambda menu: menu.action._name == "ir.actions.act_window"
+            lambda menu: menu.action and menu.action._name == "ir.actions.act_window"
             and menu.action.res_model == "hr.contract"
             and menu.parent_path.startswith(payroll.parent_path)
         )
