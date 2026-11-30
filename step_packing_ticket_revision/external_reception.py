@@ -120,6 +120,8 @@ class ExternalReceptionImport(models.TransientModel):
     _description = 'Importar recepciones externas de fruta por Excel'
     _check_company_auto = True
 
+    reception_kind = fields.Selection([('process', 'Fruta a proceso'), ('packed', 'Fruta embalada')],
+        required=True, readonly=True, default='process')
     company_id = fields.Many2one('res.company', required=True, readonly=True, default=lambda self: self.env.company)
     picking_type_id = fields.Many2one('stock.picking.type', string='Operación de recepción',
         required=True, check_company=True, domain="[('code', '=', 'incoming'), ('company_id', '=', company_id)]")
@@ -166,7 +168,8 @@ class ExternalReceptionImport(models.TransientModel):
     def default_get(self, names):
         result = super().default_get(names)
         template = self.env['step.external.fruit.reception.template']._default_for_company()
-        if template and 'template_id' in names and not result.get('template_id'):
+        packed = result.get('reception_kind') == 'packed'
+        if template and not packed and 'template_id' in names and not result.get('template_id'):
             result['template_id'] = template.id
             for field in _DEFAULTS:
                 if field in names and not result.get(field):
@@ -177,6 +180,8 @@ class ExternalReceptionImport(models.TransientModel):
             ('category_id', 'step.management.fruit.category', [('name', '=ilike', 'Materia Prima')]),
             ('fruit_class_id', 'step.management.fruit.class', [('name', '=ilike', 'A proceso')]),
         ):
+            if packed and field != 'season_id':
+                continue
             if field in names and not result.get(field):
                 records = self._masters(model, domain)
                 own = records.filtered(lambda row: 'company_id' in row._fields and row.company_id == self.env.company)
@@ -270,7 +275,7 @@ class ExternalReceptionImport(models.TransientModel):
         finally:
             book.close()
         if not rows:
-            raise UserError(_('La primera hoja debe contener al menos una tarja aceptada para proceso.'))
+            raise UserError(_('La primera hoja debe contener al menos una tarja aceptada.'))
         return rows
 
     def action_review(self):
@@ -304,7 +309,9 @@ class ExternalReceptionImport(models.TransientModel):
                 except UserError as error:
                     self.review_note = str(error)
                     break
-        action = self.env.ref('step_packing_ticket_revision.action_external_fruit_reception_import').read()[0]
+        action_name = ('action_external_packed_reception_import' if self.reception_kind == 'packed'
+                       else 'action_external_fruit_reception_import')
+        action = self.env.ref('step_packing_ticket_revision.' + action_name).read()[0]
         action.update(res_id=self.id, views=[(action['view_id'][0], 'form')])
         return action
 
@@ -349,7 +356,11 @@ class ExternalReceptionImport(models.TransientModel):
             local, scheduled = reception_date(row['date'])
         except (TypeError, ValueError, pytz.InvalidTimeError) as error:
             raise UserError(_('Fila %s. Revise la fecha, las cajas enteras y los kilos netos positivos.', number)) from error
-        if row['kind'] and normalized(row['kind']) not in ('granel proceso', 'fruta a proceso'):
+        packed = self.reception_kind == 'packed'
+        kinds = ('recepcion fruta embalada', 'fruta embalada') if packed else ('granel proceso', 'fruta a proceso')
+        if row['kind'] and normalized(row['kind']) not in kinds:
+            if packed:
+                raise UserError(_('Fila %s. El archivo debe contener fruta embalada.', number))
             raise UserError(_('Fila %s. El archivo debe contener fruta a proceso.', number))
         for key in ('folio', 'guide', 'tag'):
             row[key] = reference(row[key])
@@ -383,10 +394,13 @@ class ExternalReceptionImport(models.TransientModel):
         self.alias_ids = [Command.clear(), *reviews]
 
     def _equivalence_masters(self):
+        packaging_domain = [('product_id', '=', self.product_id.id)]
+        if self.reception_kind == 'packed':
+            packaging_domain.append(('step_packaging_group', '=', 'export'))
         return (
             ('producer', self._masters('step.fundo', [('partner_id', '!=', False)]),
              lambda record: (record.name, record.partner_id.name), 'fundo_id'),
-            ('packaging', self._masters('product.packaging', [('product_id', '=', self.product_id.id)]),
+            ('packaging', self._masters('product.packaging', packaging_domain),
              lambda record: (record.name,), 'packaging_id'),
         )
 
@@ -450,13 +464,22 @@ class ExternalReceptionImport(models.TransientModel):
             raise UserError(_('Seleccione una operación de entrada de fruta, un packing y el stock de la empresa activa.'))
         kg = self.env.ref('uom.product_uom_kgm')
         product = self.product_id
-        if not product.is_storable or product.tracking == 'serial' or product.uom_id.category_id != kg.category_id:
+        packed = self.reception_kind == 'packed'
+        if not product.is_storable or product.tracking == 'serial':
+            raise UserError(_('Seleccione un producto almacenable, sin seguimiento por número de serie.'))
+        if not packed and product.uom_id.category_id != kg.category_id:
             raise UserError(_('Seleccione un producto almacenable por peso, sin seguimiento por número de serie.'))
         for master in (self.season_id, self.category_id, self.fruit_class_id):
             if master not in self._masters(master._name, [('id', '=', master.id)]):
                 raise UserError(_('Seleccione temporada, categoría y clase habilitadas para esta empresa.'))
         if self.fruit_class_id.category_id != self.category_id:
             raise UserError(_('La clase de fruta debe pertenecer a la categoría seleccionada.'))
+
+        if packed:
+            if not normalized(self.fruit_class_id.name).startswith('exportacion'):
+                raise UserError(_('Seleccione una clase de fruta de exportación.'))
+            if self.template_id and not normalized(self.template_id.fruit_class_id.name).startswith('exportacion'):
+                raise UserError(_('Seleccione una plantilla de fruta embalada.'))
 
         rows = self._read_rows()
         resolved = {}
@@ -500,22 +523,24 @@ class ExternalReceptionImport(models.TransientModel):
             for (folio, _farm), lines in groups.items():
                 pickings |= self._create_reception(folio, lines, kg)
             self._save_template()
-        action = self.env.ref('step_inventory_packing.action_steps_fruit_process_reception').read()[0]
+        action_name = 'action_steps_fruit_packed_reception' if packed else 'action_steps_fruit_process_reception'
+        action = self.env.ref('step_inventory_packing.' + action_name).read()[0]
         action.update(domain=[('id', 'in', pickings.ids)])
-        if len(pickings) == 1:
+        if len(pickings) == 1 and not packed:
             form = self.env.ref('step_packing_reception_revision.view_process_reception_form')
             action.update(res_id=pickings.id, views=[(form.id, 'form')])
         return action
 
     def _create_reception(self, folio, lines, kg):
         first = lines[0]
+        packed = self.reception_kind == 'packed'
         company = self.env.company
         operation = self.picking_type_id
         source, destination = operation.default_location_src_id, operation.default_location_dest_id
         product = self.product_id
         model = self.env['stock.picking']
         active = [('company_id', '=', company.id), ('state', '!=', 'cancel'),
-                  ('step_fruit_reversal_id', '=', False), ('step_fruit_reception_kind', '=', 'process')]
+                  ('step_fruit_reversal_id', '=', False)]
         if model.sudo().search_count([*active, '|', ('name', '=', folio),
                 '&', ('step_external_reception_folio', '=', folio),
                 '&', ('step_receiving_packing_id', '=', self.packing_id.id),
@@ -532,13 +557,18 @@ class ExternalReceptionImport(models.TransientModel):
         for row in lines:
             packaging = row['container']
             quantities[packaging] += row['kilos']
+            by_weight = product.uom_id.category_id == kg.category_id
+            stock_qty = (kg._compute_quantity(row['kilos'], product.uom_id, round=False)
+                         if by_weight else row['boxes'] * packaging.qty)
             details.append(Command.create({
                 'tag_number': row['tag'], 'product_id': product.id, 'variety_id': row['variant'].id,
-                'packaging_id': packaging.id, 'category_id': self.category_id.id, 'uom_id': kg.id,
-                'quantity': row['boxes'], 'box_count': row['boxes'], 'kilos': row['kilos'],
+                'packaging_id': packaging.id, 'category_id': self.category_id.id,
+                'uom_id': product.uom_id.id if packed else kg.id,
+                'quantity': stock_qty if packed else row['boxes'],
+                'box_count': row['boxes'], 'kilos': row['kilos'],
                 'gross_kg': 0, 'tare_kg': 0, 'step_fruit_palletized': row['palletized'],
                 'step_fruit_gassed': row['gassed'], 'step_fruit_chilled': row['chilled'],
-                'step_import_stock_quantity': kg._compute_quantity(row['kilos'], product.uom_id, round=False),
+                'step_import_stock_quantity': stock_qty,
             }))
         moves = [{
             'name': product.display_name, 'product_id': product.id, 'product_uom': kg.id,
@@ -553,7 +583,7 @@ class ExternalReceptionImport(models.TransientModel):
             'picking_type_id': operation.id, 'company_id': company.id,
             'location_id': source.id, 'location_dest_id': destination.id,
             'partner_id': first['fundo'].partner_id.id, 'step_receiving_packing_id': self.packing_id.id,
-            'step_fruit_reception_kind': 'process', 'step_external_reception_folio': folio,
+            'step_fruit_reception_kind': self.reception_kind, 'step_external_reception_folio': folio,
             'scheduled_date': first['scheduled'], 'origin': first['guide'],
             'fruit_guide_number': first['guide'], 'fruit_harvest_date': first['local'],
             'step_fruit_guide_date': first['local'],
@@ -569,8 +599,9 @@ class ExternalReceptionImport(models.TransientModel):
             values['l10n_cl_delivery_guide_reason'] = '6'
         receipt = model.create(values)
         # Creating the moves separately keeps Odoo from auto-confirming the draft.
-        self.env['stock.move'].create([dict(move, picking_id=receipt.id, date=first['scheduled'])
-                                       for move in moves])
+        if not packed:
+            self.env['stock.move'].create([dict(move, picking_id=receipt.id, date=first['scheduled'])
+                                           for move in moves])
         if product.tracking == 'lot':
             lots = self.env['stock.lot']
             for row in receipt.fruit_tag_line_ids:

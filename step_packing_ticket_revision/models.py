@@ -31,8 +31,9 @@ class Picking(models.Model):
     step_reception_avg_kg = fields.Float(
         string='Peso promedio (kg/envase)', digits='Stock Weight', compute='_compute_step_reception_summary')
 
-    @api.depends('state', 'fruit_tag_line_ids.product_id', 'fruit_tag_line_ids.packaging_id.product_id',
-                 'fruit_tag_line_ids.quantity', 'fruit_tag_line_ids.kilos', 'move_ids.state',
+    @api.depends('state', 'step_fruit_reception_kind', 'step_external_reception_folio',
+                 'fruit_tag_line_ids.product_id', 'fruit_tag_line_ids.packaging_id.product_id',
+                 'fruit_tag_line_ids.quantity', 'fruit_tag_line_ids.box_count', 'fruit_tag_line_ids.kilos', 'move_ids.state',
                  'move_ids.product_id', 'move_ids.product_packaging_id', 'move_ids.step_fruit_packaging_qty',
                  'move_ids.quantity', 'move_ids.product_uom_qty', 'move_ids.product_uom')
     def _compute_step_reception_summary(self):
@@ -49,7 +50,9 @@ class Picking(models.Model):
             if not packaging or any(not row.packaging_id for row in rows):
                 packaging |= moves.product_packaging_id
 
-            containers = sum(rows.mapped('quantity')) or sum(moves.mapped('step_fruit_packaging_qty'))
+            imported_packed = picking.step_fruit_reception_kind == 'packed' and picking.step_external_reception_folio
+            container_field = 'box_count' if imported_packed else 'quantity'
+            containers = sum(rows.mapped(container_field)) or sum(moves.mapped('step_fruit_packaging_qty'))
             kilos = sum(rows.mapped('kilos'))
             if not kilos:
                 kilos = sum(move.product_uom._compute_quantity(

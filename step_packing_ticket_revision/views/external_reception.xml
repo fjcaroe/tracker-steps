@@ -7,8 +7,10 @@
         <p>Suba el Excel y revise las columnas detectadas. Se creará un borrador por cada combinación de referencia y fundo.</p>
         <group>
           <group>
+            <field name="reception_kind" invisible="1"/>
             <field name="company_id"/>
-            <field name="template_id" options="{'no_create': True, 'no_open': True}"/>
+            <field name="template_id" options="{'no_create': True, 'no_open': True}"
+                   domain="[('company_id', '=', company_id)] + ([('fruit_class_id.name', 'ilike', 'Exportación')] if reception_kind == 'packed' else [])"/>
             <field name="file" filename="filename"/>
             <field name="filename" invisible="1"/>
             <field name="header_row"/>
@@ -20,7 +22,8 @@
             <field name="season_id" options="{'no_create': True}"/>
             <field name="product_id" options="{'no_create': True}"/>
             <field name="category_id" options="{'no_create': True}"/>
-            <field name="fruit_class_id" options="{'no_create': True}"/>
+            <field name="fruit_class_id" options="{'no_create': True}"
+                   domain="[('category_id', '=', category_id)] + ([('name', 'ilike', 'Exportación')] if reception_kind == 'packed' else [])"/>
           </group>
         </group>
         <group invisible="not reviewed_row">
@@ -64,6 +67,59 @@
     <field name="view_mode">form</field>
     <field name="view_id" ref="view_external_fruit_reception_import_form"/>
     <field name="target">new</field>
+  </record>
+  <record id="action_external_packed_reception_import" model="ir.actions.act_window">
+    <field name="name">Importar fruta embalada por Excel</field>
+    <field name="res_model">step.external.fruit.reception.import</field>
+    <field name="view_mode">form</field>
+    <field name="view_id" ref="view_external_fruit_reception_import_form"/>
+    <field name="target">new</field>
+    <field name="context">{'default_reception_kind': 'packed'}</field>
+  </record>
+  <record id="view_external_packed_reception_list" model="ir.ui.view">
+    <field name="name">stock.picking.packed.reception.list</field>
+    <field name="model">stock.picking</field>
+    <field name="inherit_id" ref="stock.vpicktree"/>
+    <field name="mode">primary</field>
+    <field name="priority">99</field>
+    <field name="arch" type="xml">
+      <xpath expr="//list" position="attributes"><attribute name="import">0</attribute></xpath>
+      <xpath expr="//list/header" position="inside">
+        <button name="%(action_external_packed_reception_import)d" type="action"
+                string="Importar registros" display="always" groups="stock.group_stock_user"/>
+      </xpath>
+      <field name="name" position="after">
+        <field name="step_external_reception_folio" string="Referencia del Excel" optional="show"/>
+      </field>
+      <field name="partner_id" position="after">
+        <field name="step_reception_packaging_ids" widget="many2many_tags" optional="show"/>
+        <field name="step_reception_container_qty" string="Cajas" sum="Total cajas" optional="show"/>
+        <field name="step_reception_net_kg" sum="Total kg" optional="show"/>
+      </field>
+    </field>
+  </record>
+  <record id="packed_reception_list_action" model="ir.actions.act_window.view">
+    <field name="sequence" eval="10"/>
+    <field name="view_mode">list</field>
+    <field name="view_id" ref="view_external_packed_reception_list"/>
+    <field name="act_window_id" ref="step_inventory_packing.action_steps_fruit_packed_reception"/>
+  </record>
+  <record id="view_external_packed_receipt" model="ir.ui.view">
+    <field name="name">stock.picking.external.packed.reception.details</field>
+    <field name="model">stock.picking</field>
+    <field name="inherit_id" ref="step_inventory_packing.view_picking_form_steps_fruit_reception"/>
+    <field name="arch" type="xml">
+      <xpath expr="//page[@name='step_packing_fruit']//field[@name='fruit_guide_number']" position="after">
+        <field name="step_external_reception_folio" invisible="step_fruit_reception_kind != 'packed'"/>
+        <field name="step_fruit_origin_class_id" invisible="step_fruit_reception_kind != 'packed'"/>
+      </xpath>
+      <xpath expr="//field[@name='fruit_tag_line_ids']/list/field[@name='quantity']" position="attributes">
+        <attribute name="column_invisible" add="(parent.step_fruit_reception_kind == 'packed' and parent.step_external_reception_folio)" separator=" or "/>
+      </xpath>
+      <xpath expr="//field[@name='fruit_tag_line_ids']/list/field[@name='box_count']" position="attributes">
+        <attribute name="sum">Total cajas</attribute>
+      </xpath>
+    </field>
   </record>
   <record id="view_external_process_reception_list" model="ir.ui.view">
     <field name="name">stock.picking.process.reception.list</field>

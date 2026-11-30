@@ -10,6 +10,15 @@ que RR. HH. ya registró allí. Las instalaciones conservan contratos, causales,
 movimientos y liquidaciones existentes. Probar en copias frescas y publicar
 el mismo paquete con respaldo y bloqueo compartido.
 
+T255 amplía `reception-excel` en Desarrollo, Cerro El Plomo y QA-Cerro con
+Importar registros en Packing → Recepciones → Fruta embalada. El formato de
+Packing San Javier usa el folio y fundo para agrupar borradores y N° Lote como
+identificador de tarja, según la equivalencia ya usada por el importador.
+La recepción exige embalaje y clase de exportación del maestro. Al validar,
+se generan tarjas E y stock con las operaciones nativas. Conservar recepciones
+históricas, plantillas y la carga de fruta a proceso. Ensayar en copias frescas
+y publicar el mismo paquete con respaldo, bloqueo y paridad de Cerro y QA-Cerro.
+
 T254 autoriza `payroll-movement-hours` en Desarrollo, SyS y Cerro El Plomo,
 con el mismo paquete en QA-Cerro por paridad. Mostrar la cantidad de horas
 en el formulario nativo Movimientos de Empleados antes de Monto. Reusar la

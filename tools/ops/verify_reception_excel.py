@@ -21,6 +21,20 @@ try:
     assert Path(importlib.import_module('odoo.addons.' + name).__file__).resolve().parent == Path(ROOT) / name
     scoped = scoped_business_environment(env)
     installed_version = tuple(map(int, version.split('.')))
+    if installed_version >= (18, 0, 1, 2, 9):
+        packed_menu = scoped.ref('step_inventory_packing.menu_steps_fruit_packed_reception')
+        assert packed_menu.id in scoped['ir.ui.menu']._visible_menu_ids()
+        packed_action = packed_menu.action
+        packed_views = {kind: view for view, kind in packed_action.views}
+        model = scoped['stock.picking']
+        packed_list = etree.fromstring(model.get_view(view_id=packed_views['list'], view_type='list')['arch'])
+        importer = scoped.ref('step_packing_ticket_revision.action_external_packed_reception_import')
+        assert packed_list.xpath("//header/button[@name=$action]", action=str(importer.id))
+        packed_form = etree.fromstring(model.get_view(view_id=packed_views['form'] or None, view_type='form')['arch'])
+        assert packed_form.xpath("//field[@name='step_external_reception_folio']")
+        assert packed_form.xpath("//field[@name='fruit_tag_line_ids']/list/field[@name='box_count']")
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 255, 'version': version,
+              'packed_reception_menu': True, 'xlsx_wizard_and_native_form': True}))
     if installed_version >= (18, 0, 1, 2, 7):
         materials = scoped.ref('step_packing_ticket_revision.menu_packaging_materials')
         assert materials.parent_id == scoped.ref('step_packing_operations.menu_packing_operations_masters')
