@@ -289,7 +289,7 @@ def main():
     if args.kind == 'payroll-fixes':
         modules = ('step_hr_previred', 'step_hr_previred_simpledigital', 'step_hr_contract_lifecycle_simpledigital')
     if args.kind == 'previred-indicators':
-        assert args.environment in ('development', 'cerro', 'qa-cerro'), 'T251 destinations only'
+        assert args.environment in ('development', 'cerro', 'qa-cerro', 'sys'), 'T251 destinations only'
         modules = ('step_payroll_previred_indicators',)
     if args.kind == 'previred-fix':
         modules = ('step_hr_previred',)

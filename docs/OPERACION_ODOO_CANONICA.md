@@ -1,7 +1,7 @@
 # Operación y publicación de Odoo
 
-T251 autoriza el paquete `previred-indicators` en Desarrollo, Cerro el Plomo
-y QA-Cerro. La extensión de Nómina Simple Digital conserva el maestro,
+T251 autoriza el paquete `previred-indicators` en Desarrollo, Cerro el Plomo,
+QA-Cerro y SyS. La extensión de Nómina Simple Digital conserva el maestro,
 menú, permisos y formulario existentes. Comprueba el período de la
 publicación de Previred y actualiza en una sola escritura UF, UTM/UTA,
 AFP, Seguro Social, asignación familiar y los demás valores publicados.

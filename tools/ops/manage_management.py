@@ -694,7 +694,7 @@ def main():
     if args.kind == 'activities-accounting-list':
         BUSINESS += ('account_move', 'account_move_line')
     if args.kind == 'previred-indicators':
-        assert args.environment in ('development', 'cerro', 'qa-cerro'), 'T251 destinations only'
+        assert args.environment in ('development', 'cerro', 'qa-cerro', 'sys'), 'T251 destinations only'
         TICKET_REVISION = args.kind
         SETTINGS = True
         MODULES = ('step_payroll_previred_indicators',)
@@ -715,7 +715,7 @@ def main():
         PAYROLL_COMPANY_KEY = module + '.company_id'
         BUSINESS = ('hr_payslip', 'hr_payslip_line', 'hr_payslip_run', 'hr_salary_rule',
                     'hr_contract', 'account_move', 'account_move_line')
-    assert args.environment != 'sys' or args.kind in ('payroll-attendance', 'monthly-accounting-books', 'payroll-days', 'payroll-review', 'payroll-rounding', 'payroll-fixes', 'previred-fix', 'previred-simpledigital', 'previred-movement-dates', 'previred-revision')
+    assert args.environment != 'sys' or args.kind in ('previred-indicators', 'payroll-attendance', 'monthly-accounting-books', 'payroll-days', 'payroll-review', 'payroll-rounding', 'payroll-fixes', 'previred-fix', 'previred-simpledigital', 'previred-movement-dates', 'previred-revision')
     if args.with_fruit_report_date:
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES = ('step_producer_fruit_reports', *MODULES)
