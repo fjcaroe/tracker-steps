@@ -165,6 +165,9 @@ def snapshot(database):
             row = 'jsonb_strip_nulls(to_jsonb(t))' if PRODUCERS else 'to_jsonb(t)' if SETTINGS else "(to_jsonb(t)-ARRAY['center_id','cost_center_id','write_date'])"
             if TICKET_REVISION in ('previred-simpledigital', 'previred-revision') and table == 'hr_salary_rule':
                 row = "(to_jsonb(t)-'step_previred_family_retroactive')"
+            if TICKET_REVISION == 'payroll-contract-cause' and table == 'hr_contract':
+                row = ("(CASE WHEN to_jsonb(t)->>'termination_cause_id' IS NULL "
+                       "THEN to_jsonb(t)-'termination_cause_id' ELSE to_jsonb(t) END)")
             if TICKET_REVISION == 'budget-design' or TICKET_REVISION in ('sag-traceability', 'dispatch-improvements', 'export-dashboard', 'agro-analytics', 'harvest-planning', 'harvest-operations', 'harvest-app', 'agriculture-records', 'treasury-seasons', 'estimate-cancel-folios', 'supply-comparison', 'packing-fruit-proforma', 'producer-advances', 'packing-proforma-policy', 'packing-holding-contract', 'journal-branches', 'packing-material-rules', 'packing-output-lots', 'producer-change', 'reception-lots', 'reception-excel', 'harvest-container-control', 'packing-tag-folio', 'packing-material-consumption', 'packing-document-corrections', 'packing-producer-documents', 'packing-process-report', 'packing-tag-split', 'packing-fruit-masters', 'reception-packaging-match', 'reception-variety', 'agriculture-holding', 'reception-report', 'bpa-masters', 'bpa-inventory', 'export-branches', 'holding-purchase', 'packing-company', 'packing-dashboard', 'agriculture-multicompany', 'product-bpa', 'manual-contact', 'company-form', 'species-tariff', 'packaging-master', 'invoice-payments', 'packing-controls', 'packing-stock', 'reception-revision', 'packing-tare', 'export-catalog-currency'):
                 added = sorted(set(current_columns[table]) - set(PROMOTION_COLUMNS[table]))
                 if added:
