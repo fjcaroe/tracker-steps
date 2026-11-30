@@ -13,7 +13,7 @@ try:
         module = env["ir.module.module"].search([("name", "=", name)])
         assert module.state == "installed" and module.latest_version == version
         addon = import_module("odoo.addons." + name)
-        assert Path(addon.__file__).resolve().parent == Path(ROOT) / name
+        assert Path(addon.__file__).resolve().parent == (Path(ROOT) / name).resolve()
 
     managers = env["res.users"].search([("share", "=", False), ("id", "!=", 1)]).filtered(
         lambda user: user.has_group("hr_payroll.group_hr_payroll_manager")
