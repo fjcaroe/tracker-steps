@@ -1,5 +1,15 @@
 # Operación y publicación de Odoo
 
+T251 autoriza el paquete `previred-indicators` en Desarrollo, Cerro el Plomo
+y QA-Cerro. La extensión de Nómina Simple Digital conserva el maestro,
+menú, permisos y formulario existentes. Comprueba el período de la
+publicación de Previred y actualiza en una sola escritura UF, UTM/UTA,
+AFP, Seguro Social, asignación familiar y los demás valores publicados.
+Los campos de independientes sin una tasa propia en la tabla conservan su
+valor. La instalación no reescribe indicadores ni liquidaciones. Validar
+en copia fresca con la ficha oficial de noviembre de 2026, conservar los
+datos de cada destino y promover el mismo paquete con respaldo y bloqueo.
+
 T250 autoriza actualizar Control de Envases de Cosecha en Desarrollo, Cerro y
 QA-Cerro mediante el paquete `harvest-container-control`. Las devoluciones
 vinculadas a una recepción de fruta muestran su guía y fecha efectiva. El tipo
