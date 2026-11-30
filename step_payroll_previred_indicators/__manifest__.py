@@ -1,6 +1,6 @@
 {
     "name": "Steps - Indicadores previsionales Previred",
-    "version": "18.0.1.0.0",
+    "version": "18.0.1.0.1",
     "category": "Human Resources/Payroll",
     "summary": "Actualiza el maestro de indicadores previsionales de Nómina",
     "author": "Steps Consulting",

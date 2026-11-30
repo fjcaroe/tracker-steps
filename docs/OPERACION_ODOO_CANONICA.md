@@ -9,6 +9,10 @@ Los campos de independientes sin una tasa propia en la tabla conservan su
 valor. La instalación no reescribe indicadores ni liquidaciones. Validar
 en copia fresca con la ficha oficial de noviembre de 2026, conservar los
 datos de cada destino y promover el mismo paquete con respaldo y bloqueo.
+QA-Cerro mantiene bloqueada la salida a internet. Ante un fallo de conexión,
+la aplicación puede leer la misma publicación pública desde
+`/srv/odoo-data/previred-public/indicadores.html`. Actualizar la copia con
+`cache_previred_publication.py` y comprobar el mes antes de guardar.
 
 T250 autoriza actualizar Control de Envases de Cosecha en Desarrollo, Cerro y
 QA-Cerro mediante el paquete `harvest-container-control`. Las devoluciones

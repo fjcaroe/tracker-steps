@@ -86,6 +86,18 @@ class TestPreviredIndicators(TransactionCase):
                 record.action_scraping_previred()
         self.assertEqual((record.name, record.utm_value, record.tasa_sis), ("T251 previous values", 75000, 1.66))
 
+    def test_isolated_service_uses_the_same_period_validation(self):
+        model = self.env["previred.indicator"]
+        copy = Mock()
+        with patch.object(previred_indicator, "PUBLICATION_CACHE", copy), patch.object(
+            previred_indicator.requests, "get",
+            side_effect=previred_indicator.requests.ConnectionError(),
+        ):
+            copy.read_bytes.return_value = publication()
+            self.assertEqual(model._steps_previred_values(PERIOD)["tasa_sis"], 1.78)
+            with self.assertRaises(UserError):
+                model._steps_previred_values(date(2099, 2, 19))
+
     def test_scheduler_validates_then_reuses_month_record(self):
         model = self.env["previred.indicator"]
         with patch.object(fields.Date, "today", return_value=PERIOD):

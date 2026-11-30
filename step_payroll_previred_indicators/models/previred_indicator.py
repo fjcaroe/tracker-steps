@@ -5,6 +5,7 @@ import re
 import unicodedata
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
@@ -14,6 +15,7 @@ from odoo.exceptions import UserError
 
 
 URL = "https://www.previred.com/indicadores-previsionales/"
+PUBLICATION_CACHE = Path("/srv/odoo-data/previred-public/indicadores.html")
 MONTHS = (
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
@@ -180,9 +182,13 @@ class PreviredIndicator(models.Model):
         try:
             response = requests.get(URL, timeout=15)
             response.raise_for_status()
+            html = response.content
         except requests.RequestException as exc:
-            raise UserError(_("No fue posible consultar la publicación de Previred.")) from exc
-        return indicator_values(response.content, period)
+            try:
+                html = PUBLICATION_CACHE.read_bytes()
+            except (FileNotFoundError, PermissionError):
+                raise UserError(_("No fue posible consultar la publicación de Previred.")) from exc
+        return indicator_values(html, period)
 
     def action_scraping_previred(self):
         self.ensure_one()
