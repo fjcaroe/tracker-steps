@@ -1,5 +1,14 @@
 # Operación y publicación de Odoo
 
+T254 autoriza `payroll-movement-hours` en Desarrollo, SyS y Cerro El Plomo,
+con el mismo paquete en QA-Cerro por paridad. Mostrar la cantidad de horas
+en el formulario nativo Movimientos de Empleados antes de Monto. Reusar la
+valorización vigente y las reglas salariales de cada ambiente. Probar el
+ingreso y cálculo desde el formulario, el consumo por la regla existente y
+los movimientos con monto manual. Conservar maestros, importes históricos,
+reglas y liquidaciones. Certificar copias frescas y promover con respaldo y
+bloqueo compartido.
+
 T252 autoriza `payroll-personal-time` en Desarrollo, SyS y Cerro El Plomo,
 con la misma aplicación en QA-Cerro por paridad. En el formulario de Nómina
 solo se puede seleccionar un empleado con contrato vigente durante toda la

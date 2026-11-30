@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="employee_movement_form_hours" model="ir.ui.view">
+        <field name="name">hr.employee.movement.form.hours</field>
+        <field name="model">hr.employee.movement</field>
+        <field name="inherit_id" ref="l10n_cl_simpledigital_payroll.view_hr_employee_movement_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='movement_line_ids']/list/field[@name='hours']" position="attributes">
+                <attribute name="optional"/>
+                <attribute name="string">Cantidad (horas)</attribute>
+            </xpath>
+            <xpath expr="//field[@name='movement_line_ids']/list/field[@name='amount']" position="before">
+                <xpath expr="//field[@name='movement_line_ids']/list/field[@name='hours']" position="move"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
