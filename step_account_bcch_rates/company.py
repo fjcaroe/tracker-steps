@@ -38,6 +38,15 @@ def cached_rates(currencies, day):
 class ResCompany(models.Model):
     _inherit = 'res.company'
 
+    def update_currency_rates(self):
+        # Branches consume their legal company's rates. Keep the setting
+        # button on the native path and let the regular rate ACLs apply.
+        branches = self.filtered(lambda company: company.parent_id
+            and company.currency_provider == 'mindicador'
+            and company.root_id.currency_provider == 'mindicador'
+            and company.root_id.currency_id.name == 'CLP')
+        return super(ResCompany, (self - branches) | branches.root_id).update_currency_rates()
+
     def _parse_mindicador_data(self, available_currencies):
         # Keep the standard provider selection and the native manual/cron flow.
         if any(company.currency_id.name != 'CLP' for company in self):
@@ -51,10 +60,12 @@ class ResCompany(models.Model):
                 values = published_rates(currencies, day)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError, requests.RequestException) as exc:
             raise UserError(_('No se pudo leer la publicación fechada del Banco Central de Chile.')) from exc
-        return dict({'CLP': (1.0, day.isoformat())}, **{
+        rates = {'CLP': (1.0, day.isoformat())}
+        rates.update({
             currency: (float(1 / clp), effective.isoformat())
             for currency, (effective, clp) in values.items()
         })
+        return rates
 
     def _generate_currency_rates(self, parsed_data):
         bank_companies = self.filtered(lambda company:
@@ -65,8 +76,13 @@ class ResCompany(models.Model):
         for company in bank_companies:
             # Preserve manual observations already recorded for a date, including
             # older dates returned when the Bank has no publication for today.
-            adjusted = {code: rate for code, rate in parsed_data.items() if code == 'CLP' or not
-                self.env['res.currency.rate'].search_count([
-                    ('company_id', '=', company.id), ('currency_id.name', '=', code), ('name', '=', rate[1]),
-                ], limit=1)}
+            saved = self.env['res.currency.rate'].search([
+                ('company_id', '=', company.id), ('currency_id.name', 'in', list(parsed_data)),
+                ('name', 'in', [rate[1] for rate in parsed_data.values()]),
+            ])
+            existing = {(row.currency_id.name, row.name.isoformat()) for row in saved}
+            adjusted = {
+                code: rate for code, rate in parsed_data.items()
+                if code == 'CLP' or (code, rate[1]) not in existing
+            }
             super(ResCompany, company)._generate_currency_rates(adjusted)

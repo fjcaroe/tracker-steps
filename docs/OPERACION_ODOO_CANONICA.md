@@ -1200,7 +1200,8 @@ El paquete `bcch-rates` recupera las observaciones fechadas de Dólar
 observado, Euro, UF y UTM desde las tablas oficiales. Conserva la selección del
 servicio chileno, los formularios de Monedas y la actualización nativa, junto
 con las tasas extranjeras que ya existen para una fecha. Las fechas sin
-publicación conservan la fecha efectiva de la observación usada.
+publicación conservan la fecha efectiva de la observación usada. El botón
+de actualización de una sucursal usa la compañía legal con los permisos nativos.
 
 Validar el paquete en copias frescas de Desarrollo, Cerro y QA-Cerro, con
 respaldo, bloqueo, versión y flujo de actualización. El cron nativo diario

@@ -34,6 +34,9 @@ class TestBankRates(TransactionCase):
         company = self.env['res.company'].create({
             'name': 'QA259 Banco Central', 'currency_id': clp.id, 'currency_provider': 'mindicador',
         })
+        branch = self.env['res.company'].create({
+            'name': 'QA259 Sucursal', 'parent_id': company.id, 'currency_provider': 'mindicador',
+        })
         day = date(2026, 12, 1)
         older = date(2026, 11, 30)
         rates = self.env['res.currency.rate']
@@ -50,6 +53,7 @@ class TestBankRates(TransactionCase):
             self.assertEqual(len(current), 1)
             self.assertAlmostEqual(current.rate, 1 / 1034.97, places=10)
             current.rate = 0.0011
-            self.assertTrue(company.update_currency_rates())
+            self.assertTrue(branch.with_company(branch).update_currency_rates())
             self.assertEqual(current.rate, 0.0011)
             self.assertEqual(previous.rate, 0.002)
+            self.assertFalse(rates.search_count([('company_id', '=', branch.id), ('currency_id', '=', usd.id)]))
