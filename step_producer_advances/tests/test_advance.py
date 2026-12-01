@@ -153,7 +153,10 @@ class TestProducerAdvances(FruitProformaCase):
     def test_historical_receipt_rejects_conflicting_native_producer(self):
         raw,receipt=self._raw(has_fundo=False)
         other=self.env['res.partner'].create({'name':'QA175 Otro productor','is_productor':True})
-        receipt.write({'partner_id':other.id})
+        # Simulate historical data that predates the native producer-change guard.
+        receipt.flush_recordset(['partner_id'])
+        self.env.cr.execute('UPDATE stock_picking SET partner_id=%s WHERE id=%s', [other.id, receipt.id])
+        receipt.invalidate_recordset(['partner_id'], flush=False)
         self._processed(raw=raw)
         wizard=self._advance_wizard(producer_ids=[Command.clear()])
         with self.assertRaisesRegex(UserError,'mismo productor'):
