@@ -33,7 +33,10 @@ try:
     values = companies[:1]._parse_mindicador_data(env['res.currency'].search([]))
     assert 'USD' in values and values['USD'][0] > 0
     test = env.cr.dbname.startswith('MANAGEMENT_QA_')
-    if test:
+    apply = globals().get('APPLY_BCCH_RATES', False)
+    if apply:
+        assert env.cr.dbname in ('LAB_TAREAS', 'QA-CERROELPLOMO', 'CERRO_EL_PLOMO') and not test
+    if test or apply:
         for company in companies:
             scoped = settings.with_company(company).create({'company_id': company.id})
             scoped.update_currency_rates_manually()
@@ -47,11 +50,14 @@ try:
                 ('company_id', '=', company.id), ('currency_id.name', '=', 'USD'),
                 ('name', '=', values['USD'][1]),
             ]) == 1
+    if apply:
+        env.cr.commit()
     print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
         'module': name, 'version': EXPECTED[name], 'menu': True, 'form': True,
         'provider': 'mindicador', 'cron_active': cron.active,
         'observation_dates': {code: item[1] for code, item in values.items()},
         'native_update_and_retry_in_copy': test,
+        'official_update_applied_live': apply,
     }))
 finally:
     env.cr.rollback()
