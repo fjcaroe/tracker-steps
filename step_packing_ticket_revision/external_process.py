@@ -341,12 +341,30 @@ class ExternalPackingProcessImport(models.TransientModel):
 
     def _find_input(self, row):
         packages = self.env['stock.quant.package']
-        original = packages.search([('name', '=', row['tag']), ('company_id', '=', self.env.company.id),
-            ('step_process_reception_id.fruit_guide_number', '=', row['guide']),
-            ('step_process_reception_id.step_fruit_reversal_id', '=', False),
-            ('is_fruit_tag', '=', True), ('step_tag_kind', '=', 'C')], limit=2)
+        guide = reference(row['guide'])
+        domain = [('name', '=', row['tag']), ('company_id', '=', self.env.company.id),
+                  ('step_process_reception_id.step_fruit_reversal_id', '=', False),
+                  ('is_fruit_tag', '=', True), ('step_tag_kind', '=', 'C')]
+        original = packages.search(
+            [*domain, ('step_process_reception_id.fruit_guide_number', '=', guide)], limit=2
+        )
         if len(original) != 1:
-            raise UserError(_('Tarja %s no encontrada para la guía y empresa activas.', row['tag']))
+            if not original:
+                received = packages.search(
+                    [*domain, ('step_process_reception_id.state', '=', 'done')], limit=2
+                )
+                if len(received) == 1 and received.step_process_reception_id.fruit_guide_number:
+                    raise UserError(_(
+                        'Fila %(row)s. La tarja %(tag)s figura con la guía %(registered)s en Odoo '
+                        'y la guía %(guide)s en el Excel. Revise Nº Guía.',
+                        row=row['number'], tag=row['tag'], registered=received.step_process_reception_id.fruit_guide_number,
+                        guide=guide,
+                    ))
+            raise UserError(_(
+                'Fila %(row)s. La guía %(guide)s no identifica una tarja C única con folio %(tag)s '
+                'en la empresa activa.',
+                row=row['number'], guide=guide, tag=row['tag'],
+            ))
         current = original
         current._lock_external_packages()
         while current.step_external_remainder_id:

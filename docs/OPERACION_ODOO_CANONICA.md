@@ -1,5 +1,13 @@
 # Operación y publicación de Odoo
 
+T257 amplía el paquete `reception-excel` de T256 en Desarrollo, Cerro El Plomo
+y QA-Cerro. Al crear órdenes desde Packing → Importar procesos por Excel,
+identificar la fila, tarja C y guía del Excel. Si el folio corresponde a una
+sola recepción validada de la empresa activa y la guía difiere, mostrar
+también la guía registrada. Conservar la validación, los permisos y los
+controles de stock. Probar la discrepancia y la importación con datos de
+prueba en copias frescas antes de promover el mismo paquete.
+
 T256 actualiza el diagnóstico de Importar procesos por Excel en Packing,
 mediante `reception-excel` en Desarrollo, Cerro El Plomo y QA-Cerro. Cuando
 una OP y línea quedan incompletas, indicar la sección y las filas de Excel.

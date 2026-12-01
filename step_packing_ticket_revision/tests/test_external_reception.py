@@ -366,6 +366,11 @@ class ExternalReceiptCase(TransactionCase):
         process_wizard = self.env['step.external.packing.process.import'].create(values)
         process_wizard.action_review()
         self.assertFalse(process_wizard.has_commercial)
+        row = {'number': 3, 'tag': 'QA189-TARJA-1', 'guide': 'QA257-GUIA'}
+        with self.assertRaisesRegex(UserError, 'Fila 3.*QA189-TARJA-1.*QA189-GUIA.*QA257-GUIA'):
+            process_wizard._find_input(row)
+        with self.assertRaisesRegex(UserError, 'Fila 3.*QA257-GUIA.*QA257-TARJA'):
+            process_wizard._find_input(dict(row, tag='QA257-TARJA'))
         process.append(['FRUTA IQF / MERMAS / BAJO CALIBRE'])
         process.append(['TIPO', None, 'Nº OP', 'LINEA', 'ESPECIE', 'VARIEDAD', 'PRODUCTOR',
                         None, 'Nº BANDEJAS', 'KG BRUTO', 'KG NETO'])
