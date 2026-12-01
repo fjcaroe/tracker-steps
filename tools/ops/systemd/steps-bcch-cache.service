@@ -1,0 +1,14 @@
+[Unit]
+Description=Publicación local del Banco Central de Chile
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3.10 /opt/steps-managed/bcch-cache/cache_bcch_rates.py --publication /opt/steps-managed/bcch-cache/publication.py --output /srv/odoo-data/bcch-public/rates.json
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/odoo-data/bcch-public
