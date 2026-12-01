@@ -36,20 +36,21 @@ try:
     apply = globals().get('APPLY_BCCH_RATES', False)
     if apply:
         assert env.cr.dbname in ('LAB_TAREAS', 'QA-CERROELPLOMO', 'CERRO_EL_PLOMO') and not test
+        assert companies.update_currency_rates()
     if test or apply:
         for company in companies:
-            scoped = settings.with_company(company).create({'company_id': company.id})
-            scoped.update_currency_rates_manually()
-            rate = env['res.currency.rate'].search([
+            domain = [
                 ('company_id', '=', company.id), ('currency_id.name', '=', 'USD'),
                 ('name', '=', values['USD'][1]),
-            ])
+            ]
+            if test:
+                scoped = settings.with_company(company).create({'company_id': company.id})
+                scoped.update_currency_rates_manually()
+            rate = env['res.currency.rate'].search(domain)
             assert len(rate) == 1 and rate.rate > 0
-            scoped.update_currency_rates_manually()
-            assert env['res.currency.rate'].search_count([
-                ('company_id', '=', company.id), ('currency_id.name', '=', 'USD'),
-                ('name', '=', values['USD'][1]),
-            ]) == 1
+            if test:
+                scoped.update_currency_rates_manually()
+                assert env['res.currency.rate'].search_count(domain) == 1
     if apply:
         env.cr.commit()
     print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
