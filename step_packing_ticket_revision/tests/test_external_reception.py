@@ -1,4 +1,5 @@
 import base64
+from datetime import date, datetime
 from io import BytesIO
 
 from openpyxl import Workbook
@@ -51,6 +52,27 @@ class ExternalReceiptCase(TransactionCase):
         self.assertIn('OP 22, línea 2, filas 3–4, 6 del Excel. Faltan registros de Fruta embalada.', error)
         self.assertIn('OP 22, línea 3, filas 9 del Excel. Faltan registros de Fruta procesada.', error)
         self.assertFalse(wizard.reviewed)
+
+        sheet['D9'] = 2
+        for value in ('20-11-2026', '20/11/2026', '2026-11-20', datetime(2026, 11, 20)):
+            with self.subTest(packing_date=value):
+                sheet['C9'] = value
+                data = BytesIO()
+                book.save(data)
+                wizard = self.env['step.external.packing.process.import'].new({
+                    'file': base64.b64encode(data.getvalue()), 'filename': 'proceso.xlsx',
+                })
+                groups, _ = wizard._read_process()
+                self.assertEqual(groups['22', '2']['fruta embalada'][0]['date'], date(2026, 11, 20))
+
+        sheet['C9'] = '31-11-2026'
+        data = BytesIO()
+        book.save(data)
+        wizard = self.env['step.external.packing.process.import'].new({
+            'file': base64.b64encode(data.getvalue()), 'filename': 'proceso.xlsx',
+        })
+        with self.assertRaisesRegex(UserError, r'Fila 9 de Fruta embalada.*F\. Embalaje'):
+            wizard.action_review()
 
     def test_review_identifies_receipt_header_column_and_excel_rows(self):
         wizard = self.env['step.external.fruit.reception.import']

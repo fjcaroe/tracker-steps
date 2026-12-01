@@ -5,8 +5,11 @@ mediante `reception-excel` en Desarrollo, Cerro El Plomo y QA-Cerro. Cuando
 una OP y línea quedan incompletas, indicar la sección y las filas de Excel.
 Identificar también el encabezado rechazado y sus columnas requeridas
 ausentes o repetidas. Conservar la interpretación de kilos y los controles de
-importación. Verificar el archivo informado y un proceso válido en copias
-frescas y publicar el mismo paquete con respaldo, bloqueo y paridad.
+importación. Tras la reapertura, reconocer la fecha de embalaje en formato
+chileno día-mes-año, además de fechas nativas de Excel y fechas ISO. Si la fecha
+es inválida, el aviso debe señalar F. Embalaje y su fila. Verificar ambos
+archivos informados y un proceso válido en copias frescas y publicar el mismo
+paquete con respaldo, bloqueo y paridad.
 
 T253 autoriza el paquete `payroll-contract-cause` en Desarrollo, SyS y Cerro
 El Plomo, con el mismo paquete en QA-Cerro por paridad. En Nómina → Contratos,

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import datetime
 from itertools import groupby
 import re
 
@@ -53,6 +53,15 @@ def _excel_row_ranges(rows):
         first, last = consecutive[0], consecutive[-1]
         ranges.append(str(first) if first == last else f'{first}–{last}')
     return ', '.join(ranges)
+
+
+def _packing_date(value):
+    if isinstance(value, str):
+        value = value.strip()
+        value_with_dashes = value.replace('/', '-')
+        if re.fullmatch(r'\d{1,2}-\d{1,2}-\d{4}', value_with_dashes):
+            return datetime.strptime(value_with_dashes, '%d-%m-%Y').date()
+    return fields.Date.to_date(value)
 
 
 def process_rows(file, filename):
@@ -113,15 +122,17 @@ def process_rows(file, filename):
                 if not boxes.is_integer() or boxes <= 0 or kilos <= 0:
                     raise ValueError
                 if section == 'fruta embalada':
-                    if isinstance(row['date'], datetime):
-                        row['date'] = row['date'].date()
-                    elif not isinstance(row['date'], date):
-                        row['date'] = fields.Date.to_date(row['date'])
                     row['export_kilos'] = excel_number(row['export_kilos'])
                     if row['export_kilos'] <= 0 or header_key(row['kind']) != 'pallet':
                         raise ValueError
             except (TypeError, ValueError) as error:
-                raise UserError(_('Fila %s. Revise la fecha, el tipo, las cajas o bandejas y los kilos.', number)) from error
+                raise UserError(_('Fila %s. Revise el tipo, las cajas o bandejas y los kilos.', number)) from error
+            if section == 'fruta embalada':
+                try:
+                    row['date'] = _packing_date(row['date'])
+                except (TypeError, ValueError) as error:
+                    raise UserError(_('Fila %s de Fruta embalada. Revise F. Embalaje. Use una fecha válida como 20-11-2026.',
+                                      number)) from error
             row.update(number=number, boxes=int(boxes), kilos=kilos)
             grouped[row['folio'], row['line']][section].append(row)
     finally:
