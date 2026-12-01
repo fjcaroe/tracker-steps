@@ -38,8 +38,15 @@ def verify_ui(business):
         assert wizard.xpath('//group[@string="Exclusiones"]/field[@name="excluded_product_ids"]')
         assert quote.xpath('//field[@name="step_advance_excluded_product_ids"]')
     purchase = verify_purchase_ui(business)
+    basis = business['step.producer.advance.prepare'].fields_get(['basis'])
+    packed = 'packed_received' in dict(basis.get('basis', {}).get('selection', ()))
+    if packed:
+        assert wizard.xpath('//field[@name="process_cutoff"]')[0].get('invisible') == "basis != 'processed'"
+        menu = ref('step_producer_advances.menu_advance_prepare')
+        assert menu.id in visible
+        assert menu.action.res_model == 'step.producer.advance.prepare'
     return {'menus': True, 'native_pricelist': True, 'effective_forms': True,
-            'tag_proforma_links': True, 'native_purchase': purchase}
+            'tag_proforma_links': True, 'native_purchase': purchase, 'packed_receipt_basis': packed}
 
 
 def verify_reported_dates(env, plan, *, run_flow):
@@ -159,6 +166,9 @@ def verify_advances(env, output):
         'company_id':branch.id,'producer_ids':[Command.set(producer.ids)],'pricelist_id':prices.id,
         'date_from':'2026-10-26','date_to':'2026-10-31','process_cutoff':'2026-11-05',
         'proforma_date':'2026-11-06','net_due':'2026-11-06','vat_due':'2026-12-19'})
+    packed_basis = 'packed_received' in dict(wizard.fields_get(['basis']).get('basis', {}).get('selection', ()))
+    if packed_basis:
+        verify_packed_advance(wizard, packed, raw.step_tag_line_ids.product_id, counts, output)
     action = wizard.action_prepare()
     quotes = business['purchase.order'].search(action['domain'])
     assert len(quotes)==2 and set(quotes.mapped('step_fruit_dte_code'))=={'33','46'}
@@ -206,6 +216,8 @@ def verify_advances(env, output):
     proof = {'monthly_regression':monthly,'documents':['33','46'],'late_process':True,
         'packed_reception':True,'native_invoice_drafts':True,'two_payment_dates':True,
         'idempotent':True,'stock_preserved':True,'no_official_folio':True,'large_annex_rows':1000}
+    if packed_basis:
+        proof['packed_receipt_advance'] = {'net_kilos': 1000, 'draft_invoice': True, 'no_duplicate': True}
     if 'basis' in wizard._fields:
         received = tag('C', '33', 625, case['base'])
         receipt(received, 'process')
@@ -242,6 +254,51 @@ def verify_advances(env, output):
         (Path(output) / 't195-received-advance.pdf').write_bytes(pdf)
         proof['received_net_kilos'] = prepared.order_line.product_qty
     return proof
+
+
+def verify_packed_advance(wizard, tag, raw_product, stock_counts, output):
+    from odoo.exceptions import UserError
+
+    class Checked(Exception):
+        pass
+
+    before = stock_counts()
+    try:
+        with wizard.env.cr.savepoint():
+            packed = wizard.copy({'basis': 'packed_received', 'process_cutoff': False})
+            assert packed._receipt_sources() == tag.step_reception_tag_line_ids.picking_id
+            action = packed.action_prepare()
+            quote = wizard.env['purchase.order'].browse(action['res_id'])
+            assert quote.step_advance_basis == 'packed_received' and not quote.step_advance_cutoff
+            assert quote.step_fruit_tag_ids == tag and not quote.step_fruit_production_ids
+            assert quote.order_line.product_qty == 1000 and quote.amount_untaxed == 1200
+            assert packed.action_prepare()['res_id'] == quote.id
+            received = wizard.copy({'basis': 'received', 'process_cutoff': False})
+            received.excluded_product_ids = raw_product
+            try:
+                received.action_prepare()
+            except UserError as exc:
+                assert 'No hay kilos disponibles' in str(exc)
+            else:
+                raise AssertionError('A packed tag was reused by the received-kilos advance')
+            reports = wizard.env['ir.actions.report']
+            report = 'step_producer_advances.report_advance'
+            html, _ = reports._render_qweb_html(report, quote.ids)
+            assert b'Anticipo por fruta embalada recibida' in html
+            assert b'Corte proceso' not in html and b'Kg export.' not in html
+            pdf, kind = reports._render_qweb_pdf(report, quote.ids)
+            assert kind == 'pdf' and pdf.startswith(b'%PDF') and len(pdf) > 10000
+            (Path(output) / 't258-packed-advance.pdf').write_bytes(pdf)
+            quote.step_fruit_approval_reference = 'QA258 revisión de anticipo'
+            quote.action_fruit_approve()
+            quote.write({'step_fruit_supplier_invoice_received': True, 'step_fruit_supplier_document_number': '25833'})
+            quote.action_fruit_convert()
+            bill = quote.invoice_ids
+            assert bill.state == 'draft' and bill.l10n_latam_document_type_id.code == '33'
+            assert bill.invoice_line_ids.quantity == 1000 and stock_counts() == before
+            raise Checked()
+    except Checked:
+        pass
 
 
 def verify_purchase_ui(business):

@@ -196,6 +196,14 @@ class TestProducerAdvances(FruitProformaCase):
         self.assertEqual(quote.step_fruit_tag_ids,packed)
         self.assertFalse(quote.step_fruit_production_ids)
         self.assertEqual(quote.order_line.product_qty,1000)
+        packed_wizard = self._advance_wizard(basis='packed_received', process_cutoff=False)
+        with self.assertRaisesRegex(UserError, 'No hay kilos disponibles'):
+            self._advance(packed_wizard)
+        quote.button_cancel()
+        new_quote = self._advance(packed_wizard)
+        self.assertEqual(new_quote.step_advance_basis, 'packed_received')
+        self.assertEqual(new_quote.step_fruit_tag_ids, packed)
+        self.assertEqual(self._advance(packed_wizard), new_quote)
 
     def test_mixed_receipt_weeks_allocate_each_part_once(self):
         first,_ = self._raw(1000,'2026-10-29 12:00:00')

@@ -5,7 +5,7 @@ from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import frozendict
 from odoo.addons.step_packing_fruit_proforma.purchase import PurchaseOrder as FruitOrder, _controlled, _internal
-from .claims import BASIS, lock_companies, source_key, source_rows
+from .claims import BASIS, RECEIPT_BASES, lock_companies, source_key, source_rows
 
 
 class PurchaseOrder(models.Model):
@@ -61,7 +61,7 @@ class PurchaseOrder(models.Model):
                 or self.step_fruit_period_end < self.step_fruit_period_start
                 or not self.step_advance_net_due or not self.step_advance_vat_due):
             raise ValidationError(_('Revise el período de recepción y ambas fechas de pago.'))
-        if (self.step_advance_basis != 'received'
+        if (self.step_advance_basis not in RECEIPT_BASES
                 and (not self.step_advance_cutoff or self.step_advance_cutoff < self.step_fruit_period_end)):
             raise ValidationError(_('Revise el corte de proceso.'))
         if self.currency_id.compare_amounts(self.amount_tax, 0) < 0:

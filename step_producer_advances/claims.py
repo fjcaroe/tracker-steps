@@ -4,7 +4,12 @@ from odoo.exceptions import ValidationError
 from odoo.osv import expression
 
 
-BASIS = [('processed', 'Kilos procesados'), ('received', 'Kilos recibidos')]
+RECEIPT_BASES = ('received', 'packed_received')
+BASIS = [
+    ('processed', 'Kilos procesados'),
+    ('received', 'Kilos recibidos'),
+    ('packed_received', 'Fruta embalada recibida'),
+]
 
 
 def lock_companies(companies):

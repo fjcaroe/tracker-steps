@@ -1,6 +1,7 @@
 """Producer prices on native pricelists and their original product relations."""
 from odoo import api, Command, fields, models, _
 from odoo.exceptions import UserError, ValidationError
+from .claims import RECEIPT_BASES
 
 
 def company_commands(current, commands):
@@ -90,7 +91,7 @@ class Pricelist(models.Model):
                    -(rule.date_start.toordinal() if rule.date_start else 0))
             candidates.append((key, rule))
         if not candidates:
-            if self.env.context.get('advance_basis') == 'received':
+            if self.env.context.get('advance_basis') in RECEIPT_BASES:
                 raise UserError(_('La lista no tiene una tarifa aplicable a %(product)s recibido el %(date)s. '
                                   'Configure un precio por kilo para el producto recibido y su embalaje si corresponde.',
                                   product=product.display_name, date=day))

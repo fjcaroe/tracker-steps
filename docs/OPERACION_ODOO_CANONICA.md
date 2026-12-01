@@ -1,5 +1,13 @@
 # Operación y publicación de Odoo
 
+T258 amplía `producer-advances` en Desarrollo, Cerro El Plomo y QA-Cerro.
+En Productores → Anticipos → Preparar anticipos, Fruta embalada recibida usa
+los kilos netos de tarjas E de recepciones validadas de Fruta embalada, por
+fecha de recepción y sin corte de proceso. Reutilizar la lista de precios,
+las reservas de origen y el flujo de proforma y factura en borrador. Probar
+las modalidades existentes, reintentos y duplicados en copias frescas y
+publicar el mismo paquete con respaldo, bloqueo y paridad.
+
 T257 amplía el paquete `reception-excel` de T256 en Desarrollo, Cerro El Plomo
 y QA-Cerro. Al crear órdenes desde Packing → Importar procesos por Excel,
 identificar la fila, tarja C y guía del Excel. Si el folio corresponde a una

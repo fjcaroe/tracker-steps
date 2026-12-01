@@ -65,6 +65,8 @@ try:
         assert Path(get_module_path(name)).resolve()==Path(ROOT)/name
     business=scoped_business_environment(env)
     ui=verify_ui(business)
+    if tuple(map(int, EXPECTED['step_producer_advances'].split('.'))) >= (18, 0, 1, 2, 2):
+        assert ui['packed_receipt_basis']
     flow=verify_advances(env,OUTPUT) if env.cr.dbname.startswith('MANAGEMENT_QA_') else None
     plan_path=Path(OUTPUT)/'t175-date-case.json'
     reported=None

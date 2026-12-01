@@ -4,6 +4,7 @@ from datetime import timedelta
 from odoo import api, models, _
 from odoo.exceptions import UserError
 from odoo.tools.misc import format_amount, formatLang
+from .claims import RECEIPT_BASES
 
 
 class AdvanceReport(models.AbstractModel):
@@ -32,7 +33,7 @@ class AdvanceReport(models.AbstractModel):
             'buyer_activity': partner.l10n_cl_activity_description if 'l10n_cl_activity_description' in partner._fields else '',
             'weeks': ', '.join('%s-S%02d' % day.isocalendar()[:2] for day in weeks),
             'received': received, 'exported': quantity, 'ratio': quantity / received if received else 0,
-            'by_receipt': document.step_advance_basis == 'received',
+            'by_receipt': document.step_advance_basis in RECEIPT_BASES,
             'source_total': sum(row['source_amount'] for row in rows)}
 
     @api.model
