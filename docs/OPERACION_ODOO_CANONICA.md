@@ -1186,6 +1186,24 @@ planes analíticos y reportes de nómina no se eliminan por ser `manual`.
 - Los maestros compartidos no autorizan a compartir documentos contables:
   mantener reglas por empresa y comprobar las relaciones en el servidor.
 
+## T259 Tipos de cambio del Banco Central
+
+El paquete `bcch-rates` recupera las observaciones fechadas de Dólar
+observado, Euro, UF y UTM desde las tablas oficiales. Conserva la selección del
+servicio chileno, los formularios de Monedas y la actualización nativa, junto
+con las tasas extranjeras que ya existen para una fecha. Las fechas sin
+publicación conservan la fecha efectiva de la observación usada.
+
+Validar el paquete en copias frescas de Desarrollo, Cerro y QA-Cerro, con
+respaldo, bloqueo, versión y flujo de actualización. El cron nativo diario
+se configura a las 16:00 UTC cuando todas las compañías automatizadas usan el
+proveedor chileno. QA-Cerro mantiene los crons inactivos y su salida bloqueada.
+Para ese ambiente la publicación diaria local se obtiene con
+`tools/ops/cache_bcch_rates.py` y se guarda en
+`/srv/odoo-data/bcch-public/rates.json`. Los operadores de QA usan el botón
+nativo de actualización y el mismo conjunto de observaciones, sin conectar QA
+al exterior. La copia local vencida se rechaza.
+
 ## Pruebas, promoción y evidencia
 
 Una comprobación de sintaxis o HTTP 200 es insuficiente para publicar una
