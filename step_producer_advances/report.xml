@@ -48,7 +48,8 @@
                         .advance-proforma thead{display:table-header-group}.advance-proforma tr{page-break-inside:avoid}
                     </style>
                     <div class="row mb-2"><div class="col-8"><h2>PROFORMA DE FACTURA PRODUCTOR</h2>
-                        <h4 t-if="data['by_receipt']">Anticipo por kilos recibidos</h4>
+                        <h4 t-if="doc.step_advance_basis == 'packed_received'">Anticipo por fruta embalada recibida</h4>
+                        <h4 t-elif="data['by_receipt']">Anticipo por kilos recibidos</h4>
                         <h4 t-else="">Anticipo por kilos de exportación</h4></div>
                         <div class="col-4 text-end"><h3 t-field="doc.name"/>
                             <div>Documento previsto: DTE <strong t-out="doc.step_fruit_dte_code"/></div>

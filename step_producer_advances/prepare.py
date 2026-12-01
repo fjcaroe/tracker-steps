@@ -10,7 +10,7 @@ from odoo.osv import expression
 from odoo.tools import float_compare
 from odoo.addons.step_packing_fruit_proforma.purchase import _controlled
 from odoo.addons.step_packing_fruit_proforma.species import purchase_taxes
-from .claims import BASIS, lock_companies, source_key
+from .claims import BASIS, RECEIPT_BASES, lock_companies, source_key
 
 
 class PrepareAdvance(models.TransientModel):
@@ -69,8 +69,9 @@ class PrepareAdvance(models.TransientModel):
     def _receipt_sources(self):
         """Select the first available receipt date in the user's local period."""
         start, end = self._bounds()
+        kinds = ['packed'] if self.basis == 'packed_received' else ['process', 'packed']
         domain = [('company_id', '=', self.company_id.id), ('state', '=', 'done'),
-                  ('picking_type_code', '=', 'incoming'), ('step_fruit_reception_kind', 'in', ['process', 'packed'])]
+                  ('picking_type_code', '=', 'incoming'), ('step_fruit_reception_kind', 'in', kinds)]
         names = ('scheduled_date', 'date_done')
         # At least one known date must be in the period, and neither may
         # precede its start. Keep the filtering in the native picking query.
@@ -105,7 +106,7 @@ class PrepareAdvance(models.TransientModel):
 
     def _source_rows(self):
         receipts = self._receipt_sources()
-        if self.basis == 'received':
+        if self.basis in RECEIPT_BASES:
             return self._received_rows(receipts)
         raw = receipts.filtered(lambda row: row.step_fruit_reception_kind == 'process').fruit_tag_line_ids.package_id
         # This native process date is also displayed on output tags as Date
