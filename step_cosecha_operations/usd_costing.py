@@ -1,5 +1,5 @@
 """Harvest worksheet costs expressed in US dollars."""
-from datetime import timezone
+from datetime import timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models
@@ -64,15 +64,17 @@ class HarvestUSDCost(models.Model):
         source = company.currency_id
         if source == usd:
             return day, 1.0
-        # Odoo normally falls back to a future rate or 1 when no past quotation
-        # is available. Neither is an observed dollar rate for this order.
+        # Match the official provider's holiday lookback. Months-old or future
+        # rates would misstate the USD value of orders in gaps in the rate table.
         quotation = self.env['res.currency.rate'].search([
             ('currency_id', '=', usd.id), ('name', '<=', day),
+            ('name', '>=', day - timedelta(days=6)),
             ('company_id', 'in', [False, company.root_id.id]),
-        ], order='company_id.id, name desc, id desc', limit=1)
+        ], order='name desc, company_id.id, id desc', limit=1)
         if not quotation:
             return False, 0.0
-        conversion = source._get_conversion_rate(source, usd, company.root_id, day)
+        source_rate = source._get_rates(company.root_id, day)[source.id]
+        conversion = quotation.rate / source_rate
         return quotation.name, conversion
 
     @api.depends(

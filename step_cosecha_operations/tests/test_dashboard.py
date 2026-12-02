@@ -189,9 +189,10 @@ class HarvestDashboardCase(TransactionCase):
         usd = self.env.ref('base.USD')
         rates = self.env['res.currency.rate']
         rates.search([('currency_id', '=', usd.id), ('company_id', '=', False)]).unlink()
-        rates.create({
-            'currency_id': usd.id, 'company_id': self.company.id, 'name': '2026-11-30', 'rate': 0.002,
-        })
+        rates.create([
+            {'currency_id': usd.id, 'company_id': self.company.id, 'name': '2026-11-17', 'rate': 0.003},
+            {'currency_id': usd.id, 'company_id': self.company.id, 'name': '2026-11-30', 'rate': 0.002},
+        ])
         worker = self.env['hr.employee'].create({
             'name': 'Private USD rate worker', 'company_id': self.company.id,
         })

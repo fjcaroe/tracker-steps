@@ -19,7 +19,7 @@
                         <field name="harvest_cost_usd" invisible="not harvest_usd_rate"/>
                     </group>
                     <div class="alert alert-info" role="status" invisible="harvest_usd_rate">
-                        No hay una cotización de dólar registrada para la fecha de la operación o una fecha anterior.
+                        Falta una cotización de dólar para la fecha de la operación o alguno de los seis días anteriores.
                     </div>
                 </page>
             </xpath>
