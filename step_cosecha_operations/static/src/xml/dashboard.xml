@@ -23,6 +23,9 @@
                 </select></label>
             </div>
         </xpath>
+        <xpath expr="//section[hasclass('o_cosecha_kpis')]//t[contains(@t-esc, 'kpis.kilos')]/ancestor::article/small" position="replace">
+            <small>Peso del período</small>
+        </xpath>
         <xpath expr="//div[hasclass('o_cosecha_grid')]" position="replace">
             <section class="o_cosecha_panel o_harvest_table">
                 <header><div><span t-esc="state.data.period_label.toUpperCase()"/><h2>Registros de cosecha</h2><small>Horas por jornada: <t t-esc="formatNumber(state.data.hours_per_day, 2)"/> h · Importes en <t t-esc="state.data.currency_name"/></small></div>

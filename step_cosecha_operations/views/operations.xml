@@ -22,4 +22,28 @@
             </xpath>
         </field>
     </record>
+    <record id="view_harvest_actual_kilos_form" model="ir.ui.view">
+        <field name="name">step.cosecha.registry.actual.kilos.form</field>
+        <field name="model">step.cosecha.registry</field>
+        <field name="inherit_id" ref="step_cosecha.view_step_cosecha_registry_form"/>
+        <field name="arch" type="xml">
+            <field name="tarja_kg" position="attributes">
+                <attribute name="help">Ingrese los kilos de la OT si dispone del peso. Si la cosecha se registra en cajas y no hay peso informado ni capturado, se usa el peso por caja del tipo de caja.</attribute>
+            </field>
+            <field name="total_kilos" position="replace">
+                <field name="harvest_actual_kilos" readonly="1"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_harvest_actual_kilos_list" model="ir.ui.view">
+        <field name="name">step.cosecha.registry.actual.kilos.list</field>
+        <field name="model">step.cosecha.registry</field>
+        <field name="inherit_id" ref="step_cosecha.view_step_cosecha_registry_list"/>
+        <field name="arch" type="xml">
+            <field name="total_kilos" position="replace">
+                <field name="harvest_actual_kilos" optional="show" sum="Kilos reales"/>
+            </field>
+        </field>
+    </record>
 </odoo>

@@ -94,13 +94,51 @@ class HarvestDashboardCase(TransactionCase):
             'company_id': self.company.id} for i in range(2)])
         order = self.harvest(type_tarea='contratista', pricelist_id=False, state='costo',
             registry_tarja_line=[Command.create({'employee_id': worker.id, 'quantity': 100,
-                'tarifa': 10, 'hrs': 8}) for worker in workers])
+                'tarifa': 10, 'hrs': 8, 'harvest_bonus': 250}) for worker in workers])
         row = order._dashboard_metrics()
         self.assertEqual(row['workers'], 2)
         self.assertEqual(row['hours'], 16)
         self.assertEqual(row['average_kg'], 100)
-        self.assertEqual(row['total_cost'], 2000)
-        self.assertEqual(row['cost_per_kg'], 10)
+        self.assertEqual(row['total_cost'], 2500)
+        self.assertEqual(row['cost_per_kg'], 12.5)
+
+    def test_box_orders_use_real_weight_in_the_dashboard(self):
+        box = self.env.ref('uom.product_uom_unit')
+        product = self.env['product.product'].create({'name': 'Private T262 fruit'})
+        packaging = self.env['product.packaging'].create({
+            'name': 'Private T262 crate', 'product_id': product.id, 'qty': 1,
+            'step_packaging_group': 'harvest', 'step_export_kg_per_box': 3.5,
+        })
+        worker = self.env['hr.employee'].create({'name': 'Private T262 worker', 'company_id': self.company.id})
+        orders = self.registry.browse()
+        for boxes, kg in [(129, 0), (182, 637), (166, 0), (145, 507.5)]:
+            orders |= self.harvest(
+                type_tarea='contratista', product_uom_id=box.id, packaging_ids=packaging.id,
+                pricelist_id=False, state='costo', tarja_cajas=boxes, tarja_kg=kg,
+                registry_tarja_line=[Command.create({
+                    'employee_id': worker.id, 'quantity': boxes, 'tarifa': 1650,
+                    'hrs': 8, 'harvest_bonus': 1000,
+                })],
+            )
+        self.assertEqual(orders.mapped('total_kilos'), [129, 182, 166, 145])
+        self.assertEqual(orders.mapped('harvest_actual_kilos'), [451.5, 637, 581, 507.5])
+        data = self.dashboard()
+        self.assertEqual((data['kpis']['boxes'], data['kpis']['kilos']), (622, 2177))
+        row = next(row for row in data['recent'] if row['id'] == orders[0].id)
+        self.assertEqual((row['kilos'], row['average_kg'], row['total_cost']), (451.5, 451.5, 213850))
+        self.assertAlmostEqual(row['cost_per_kg'], 213850 / 451.5)
+
+        orders[0].tarja_kg = 448.75
+        self.assertEqual(orders[0].harvest_actual_kilos, 448.75)
+        orders[0].tarja_registry_line = [Command.create({
+            'employee_id': worker.id, 'qty_caja': 129, 'qty_kg': 449.75,
+        })]
+        self.assertEqual(orders[0].harvest_actual_kilos, 449.75)
+        packaging.step_export_kg_per_box = 4
+        self.assertEqual(orders[2].harvest_actual_kilos, 664)
+        self.assertEqual(orders[3].harvest_actual_kilos, 507.5)
+        orders[2].packaging_ids = False
+        self.assertEqual(orders[2].harvest_actual_kilos, 0)
 
     def test_zero_bases_and_uncosted_orders_do_not_invent_ratios(self):
         order = self.harvest()

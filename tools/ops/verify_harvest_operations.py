@@ -79,6 +79,19 @@ try:
         assert all(key in data for key in ('species', 'farms', 'offset', 'limit', 'recent'))
         for row in data['recent']:
             assert all(key in row for key in ('workers', 'hours', 'average_kg', 'total_cost', 'cost_per_kg', 'species'))
+        harvest = env['step.cosecha.registry']
+        if 'harvest_actual_kilos' in harvest._fields:
+            home = env.ref('step_cosecha.menu_step_cosecha_dashboard')
+            assert home.active and home.action.tag == 'step_cosecha.dashboard'
+            for kind in ('form', 'list'):
+                view = env.ref('step_cosecha.view_step_cosecha_registry_' + kind)
+                arch = etree.fromstring(harvest.get_view(view_id=view.id, view_type=kind)['arch'])
+                assert arch.xpath(".//field[@name='harvest_actual_kilos']")
+            weights = harvest.get_dashboard_data(period='all')
+            if weights['kpis']['records'] <= weights['limit']:
+                assert abs(weights['kpis']['kilos'] - sum(
+                    row['kilos'] for row in weights['recent']
+                )) < 0.001
         settings = env.ref('step_cosecha_operations.harvest_dashboard_settings')
         arch = etree.fromstring(env['res.config.settings'].get_view(view_id=settings.id, view_type='form')['arch'])
         assert arch.xpath(".//field[@name='harvest_hours_per_day']")

@@ -1,5 +1,14 @@
 # Operación y publicación de Odoo
 
+T262 actualiza el panel y el registro de Cosecha con `harvest-operations` en
+Desarrollo, Cerro El Plomo y QA-Cerro. Para OT en cajas, mostrar el peso
+capturado o declarado y, a falta de ambos, calcular cajas por kilos del
+embalaje nativo. El indicador y las razones del panel usan ese peso. Para
+contratistas costeados o contabilizados, sumar Costo Total con bonificaciones.
+Conservar los pesos ingresados, las unidades de recepción, registros y
+documentos. Certificar copias frescas y publicar el mismo paquete con respaldo,
+bloqueo y paridad.
+
 T260/T261 actualizan `harvest-operations` en Desarrollo, Cerro El Plomo y
 QA-Cerro. Precargar cada trabajador de la cuadrilla contratista una vez y
 conservar sus valores al volver a elegirla. Rechazar nuevas líneas repetidas

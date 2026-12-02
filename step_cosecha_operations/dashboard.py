@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models, _
 from odoo.exceptions import ValidationError
+from odoo.tools import float_round
 
 
 class HarvestCompany(models.Model):
@@ -27,6 +28,30 @@ class HarvestSettings(models.TransientModel):
 
 class HarvestDashboard(models.Model):
     _inherit = 'step.cosecha.registry'
+
+    harvest_actual_kilos = fields.Float(
+        string='Kilos reales', compute='_compute_harvest_actual_kilos', store=True,
+        digits='Product Unit of Measure',
+    )
+
+    @api.depends(
+        'total_kilos', 'total_boxes', 'product_uom_id.category_id', 'tarja_kg',
+        'tarja_registry_line.qty_kg', 'packaging_ids.step_export_kg_per_box',
+    )
+    def _compute_harvest_actual_kilos(self):
+        count_category = self.env.ref('uom.product_uom_unit').category_id
+        for order in self:
+            if order.product_uom_id.category_id != count_category:
+                order.harvest_actual_kilos = order.total_kilos
+                continue
+            # The contractor worksheet can be priced in boxes. The recorded
+            # scale/capture weight or declared kilograms take precedence over an
+            # estimate made from the current packaging master.
+            captured = sum(order.tarja_registry_line.mapped('qty_kg'))
+            estimate = order.total_boxes * order.packaging_ids.step_export_kg_per_box
+            order.harvest_actual_kilos = float_round(
+                captured or order.tarja_kg or estimate, precision_digits=2,
+            )
 
     @api.model
     def _dashboard_period(self, period):
@@ -81,9 +106,9 @@ class HarvestDashboard(models.Model):
             # Native cost computes also assign ordinary stored rate/salary fields.
             # Evaluate them on virtual copies so opening this read-only dashboard
             # cannot rewrite the original workers, rates or historic harvest.
-            cost_field = 'cost_empresa' if own else 'trato_total'
+            cost_field = 'cost_empresa' if own else 'harvest_total_cost'
             cost = self.company_id.currency_id.round(sum(line.new(origin=line)[cost_field] for line in lines))
-        kilos = self.total_kilos or 0.0
+        kilos = self.harvest_actual_kilos
         return {'workers': workers, 'hours': hours,
             'average_kg': kilos / hours * self.company_id.harvest_hours_per_day if hours > 0 else None,
             'total_cost': cost, 'cost_per_kg': cost / kilos if cost is not None and kilos > 0 else None}
@@ -113,7 +138,7 @@ class HarvestDashboard(models.Model):
         if offset >= count:
             offset = max(0, ((count - 1) // limit) * limit)
         records = self.search(domain, order='date desc, id desc', limit=limit, offset=offset)
-        totals = self.read_group(domain, ['total_kilos:sum', 'total_boxes:sum'], [])
+        totals = self.read_group(domain, ['harvest_actual_kilos:sum', 'total_boxes:sum'], [])
         totals = totals[0] if totals else {}
         reception = self.env['step.cosecha.recepcion']
         reception_totals = reception.read_group(reception_domain, ['total_kilos:sum', 'observed_count:sum'], [])
@@ -133,7 +158,7 @@ class HarvestDashboard(models.Model):
                 'state': record.state, 'state_label': state_labels.get(record.state, ''),
                 'fundo': record.fundo_id.display_name or '',
                 'species': (record.especie_id or record.variedad_id.especie_id).display_name or '',
-                'kilos': record.total_kilos or 0.0, **record._dashboard_metrics()})
+                'kilos': record.harvest_actual_kilos, **record._dashboard_metrics()})
         return {'company_name': self.env.company.display_name,
             'period': period, 'period_label': label, 'days': 0 if period == 'all' else int(period) if period.isdigit() else 1,
             'species': [{'id': row.id, 'name': row.display_name} for row in species],
@@ -144,7 +169,7 @@ class HarvestDashboard(models.Model):
             'currency_symbol': self.env.company.currency_id.symbol,
             'currency_name': self.env.company.currency_id.name,
             'currency_digits': self.env.company.currency_id.decimal_places,
-            'kpis': {'records': count, 'kilos': totals.get('total_kilos', 0.0) or 0.0,
+            'kpis': {'records': count, 'kilos': totals.get('harvest_actual_kilos', 0.0) or 0.0,
                 'boxes': totals.get('total_boxes', 0.0) or 0.0,
                 'received': self.search_count(domain + [('cos_recibida', '=', True)]),
                 'pending_receipt': self.search_count(domain + [('type_tarea', '=', 'contratista'),
