@@ -3,28 +3,55 @@
 import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { GraphModel } from "@web/views/graph/graph_model";
+import { GraphRenderer } from "@web/views/graph/graph_renderer";
 import { graphView } from "@web/views/graph/graph_view";
 
 class HarvestGraphModel extends GraphModel {
-    _getLineOverlayDataset() {
+    getWorkerAverageDataset() {
         const { domains, groupBy, measure } = this.metaData;
         if (domains.length !== 1 || groupBy.length !== 1
             || groupBy[0].fieldName !== "employee_id" || measure !== "kilos") {
-            return super._getLineOverlayDataset();
-        }
-        const points = this._getProcessedDataPoints().filter(
-            (point) => point.rawValues[0].employee_id
-        );
-        if (!points.length) {
             return null;
         }
-        // Use all filtered workers, including those beyond the chart display limit.
-        const mean = points.reduce((total, point) => total + point.value, 0) / points.length;
+        const points = this._getProcessedDataPoints().filter(
+            (point) => JSON.parse(point.identifier)[0].employee_id
+        );
         const { labels, datasets } = this.data;
+        if (!points.length || !datasets.length) {
+            return null;
+        }
+        // Include all filtered workers, even if the chart only displays a subset.
+        const mean = points.reduce((total, point) => total + point.value, 0) / points.length;
         return {
             label: _t("Promedio del período"),
             data: labels.map(() => mean),
             trueLabels: datasets[0].trueLabels,
+        };
+    }
+
+    _getLineOverlayDataset() {
+        return this.getWorkerAverageDataset() || super._getLineOverlayDataset();
+    }
+}
+
+class HarvestGraphRenderer extends GraphRenderer {
+    getLineChartData() {
+        const data = super.getLineChartData();
+        const average = this.model.getWorkerAverageDataset();
+        if (!average) {
+            return data;
+        }
+        return {
+            ...data,
+            datasets: [...data.datasets, {
+                ...average,
+                fill: false,
+                borderDash: [6, 3],
+                backgroundColor: "#737373",
+                borderColor: "#737373",
+                borderWidth: 2,
+                pointRadius: 0,
+            }],
         };
     }
 }
@@ -32,4 +59,5 @@ class HarvestGraphModel extends GraphModel {
 registry.category("views").add("harvest_report_graph", {
     ...graphView,
     Model: HarvestGraphModel,
+    Renderer: HarvestGraphRenderer,
 });

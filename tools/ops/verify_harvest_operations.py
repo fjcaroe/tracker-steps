@@ -128,6 +128,7 @@ try:
         existing.web_read({'name': {}, 'state': {}, 'registry_line': {'fields': {
             'harvest_min_quantity': {}, 'harvest_unit_price': {}, 'harvest_salary_base': {},
             'total_trato': {}, 'variable_trato': {}, 'cost_empresa': {}}}})
+    report_verified = 'step.harvest.report' in env and check_harvest_report()
     lifecycle = 'mobile_state_date' in env['step.cosecha.registry']._fields
     crew_attendance = 'harvest_crew_id' in env['hr.attendance']._fields if 'hr.attendance' in env else False
     if lifecycle:
@@ -167,6 +168,7 @@ try:
           'harvest_api_context_scope': 'step_harvest_launcher' in EXPECTED,
           'harvest_dashboard_native_filters_table_settings': dashboard,
           'harvest_costing_native_rate_and_return': costing,
+          'harvest_pivot_graph_report_flow': report_verified,
           'harvest_mobile_lifecycle_form': lifecycle,
           'harvest_crew_attendance_menu_form': crew_attendance}))
 finally:
