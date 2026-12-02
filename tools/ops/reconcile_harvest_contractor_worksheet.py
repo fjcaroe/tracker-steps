@@ -86,6 +86,11 @@ def repair(env, plan):
                 'The plan does not cover the observed worker identities')
         keep = record.registry_tarja_line.filtered(lambda line: line.id in expected)
         require(set(keep.ids) == set(expected), 'Unable to access all reviewed lines')
+        env.cr.execute("""
+            SELECT 1 FROM pg_constraint
+            WHERE contype = 'f' AND confrelid = 'step_cosecha_tarja_line'::regclass
+        """)
+        require(not env.cr.fetchone(), 'Other records reference contractor lines')
         duplicates = record.registry_tarja_line - keep
         removed = len(duplicates)
         duplicates.unlink()
