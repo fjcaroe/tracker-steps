@@ -12,13 +12,19 @@ CONTRACT_OUTPUTS = ('cost_id_domain', 'employee_id_domain', 'trato_total')
 def preview(line):
     # Unsaved form lines and the dashboard's virtual lines may themselves have
     # NewIds. Copy their inputs explicitly: a NewId is not a database origin.
-    names = ('registry_id', 'employee_id', 'contract_id', 'cost_id', 'labor_id',
+    names = ('employee_id', 'contract_id', 'cost_id', 'labor_id',
         'uom_id', 'quantity', 'hrs', 'hrs_extra', 'cant_minima', 'tarifa', 'sueldo_base')
     values = {name: line[name] for name in names if name in line._fields}
+    registry = line.registry_id
+    if registry:
+        # Linking the virtual line to the live form's parent adds it to the
+        # inverse one2many cache. The onchange then sends it as a new worker.
+        header = ('state', 'company_id', 'date', 'fundo_id', 'pricelist_id',
+                  'labor_id', 'product_uom_id', 'partner_id')
+        values['registry_id'] = registry.new({name: registry[name] for name in header})
     # Give the preview its own NewId. Reusing an origin would alias the
     # dashboard's existing virtual record while that field is being computed.
     virtual = line.with_context(step_harvest_native_cost_preview=True).new(values)
-    registry = line.registry_id
     if registry.state != 'cont':
         virtual.labor_id = line.labor_id or registry.labor_id
         virtual.uom_id = line.uom_id or registry.product_uom_id

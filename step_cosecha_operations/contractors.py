@@ -20,7 +20,7 @@ class HarvestContractorWorksheet(models.Model):
         self.partner_id = crew.partner_id
         new_lines = existing.browse()
         for worker in workers - retained.employee_id:
-            new_lines += existing.new({'employee_id': worker.id, 'registry_id': self.id})
+            new_lines += existing.new({'employee_id': worker.id})
         self.registry_tarja_line = retained + new_lines
 
     def _check_harvest_contractor_workers(self):

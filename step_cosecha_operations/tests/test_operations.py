@@ -80,6 +80,9 @@ class HarvestOperationsCase(TransactionCase):
             f.tarja_kg = 400
             f.tarja_cajas = 20
         self.assertEqual(record.tarja_kg, 400)
+        self.assertEqual(record.registry_tarja_line, existing_line)
+        self.assertEqual(existing_line.quantity, 8)
+        self.assertEqual(existing_line.harvest_bonus, 200)
         record.action_apro()
         self.assertEqual(record.state, 'apro')
         record.action_in()
