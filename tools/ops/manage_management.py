@@ -173,7 +173,7 @@ def snapshot(database):
                 if added:
                     # Keep the original row projection when excluding only newly added columns.
                     # Rebuilding it from the full row reintroduces baseline-excluded technical fields.
-                    source_row = row if TICKET_REVISION == 'harvest-container-control' else 'to_jsonb(t)'
+                    source_row = row if TICKET_REVISION in ('harvest-container-control', 'harvest-operations') else 'to_jsonb(t)'
                     row = "(%s-ARRAY[%s])" % (source_row, ','.join("'%s'" % c for c in added))
             if TICKET_REVISION == 'payroll-days' and table in ('res_company', 'hr_salary_rule'):
                 if table == 'res_company':
