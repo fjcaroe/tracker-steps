@@ -32,7 +32,7 @@ def repair(env, plan):
     private_copy = env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_t265_')
     require(private_copy or env.cr.dbname == plan['database'], 'Unexpected destination')
     company = env['res.company'].browse(plan['company_id']).exists()
-    require(len(company) == 1 and company.name == 'Packing San Javier', 'Unexpected company')
+    require(len(company) == 1 and company.name == plan['company_name'], 'Unexpected company')
     actor = scoped_existing_user_environment(env, plan['user_id'], company)
     actor = actor(context=dict(actor.context, tz='America/Santiago', tracking_disable=True, mail_notrack=True,
                               mail_create_nosubscribe=True, mail_notify_force_send=False))
