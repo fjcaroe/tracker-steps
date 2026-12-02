@@ -118,7 +118,9 @@ try:
             assert arch.xpath("//page[@name='harvest_usd']//field[@name='harvest_cost_usd']")
             analysis = env.ref('step_cosecha.menu_analysis_step_cosecha')
             assert analysis.active and analysis.action.res_model == harvest._name
-            views = harvest.get_views([(False, 'graph'), (False, 'pivot')])
+            views = harvest.get_views([
+                (False, 'graph'), (False, 'pivot'), (analysis.action.search_view_id.id, 'search'),
+            ])
             measure = views['models'][harvest._name]['fields']['harvest_cost_usd']
             assert measure['store'] and measure['aggregator'] == 'sum'
             assert harvest._read_group([], [], ['harvest_cost_usd:sum'])
