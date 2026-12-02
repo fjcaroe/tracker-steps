@@ -1,0 +1,143 @@
+<odoo>
+    <record id="rule_harvest_report_company" model="ir.rule">
+        <field name="name">Informe de cosecha por empresa</field>
+        <field name="model_id" ref="model_step_harvest_report"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="view_harvest_report_search" model="ir.ui.view">
+        <field name="name">step.harvest.report.search</field>
+        <field name="model">step.harvest.report</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="registry_id"/>
+                <field name="season_id"/>
+                <field name="harvest_type"/>
+                <field name="employee_id"/>
+                <field name="contractor_id"/>
+                <field name="cost_id"/>
+                <field name="plot_id"/>
+                <field name="species_id"/>
+                <field name="variety_id"/>
+                <field name="labor_id"/>
+                <field name="harvest_pass"/>
+                <filter name="period" string="Fecha de cosecha" date="operation_day"/>
+                <group>
+                    <filter name="group_season_id" string="Temporada" context="{'group_by': 'season_id'}"/>
+                    <filter name="group_quarter" string="Trimestre" context="{'group_by': 'operation_day:quarter'}"/>
+                    <filter name="group_month" string="Mes" context="{'group_by': 'operation_day:month'}"/>
+                    <filter name="group_week" string="Semana" context="{'group_by': 'operation_day:week'}"/>
+                    <filter name="group_day" string="Día" context="{'group_by': 'operation_day:day'}"/>
+                    <filter name="group_harvest_type" string="Tipo" context="{'group_by': 'harvest_type'}"/>
+                    <filter name="group_contractor_id" string="Contratista" context="{'group_by': 'contractor_id'}"/>
+                    <filter name="group_employee_id" string="Trabajador" context="{'group_by': 'employee_id'}"/>
+                    <filter name="group_cost_id" string="Centro de costos" context="{'group_by': 'cost_id'}"/>
+                    <filter name="group_plot_id" string="Cuartel" context="{'group_by': 'plot_id'}"/>
+                    <filter name="group_species_id" string="Especie" context="{'group_by': 'species_id'}"/>
+                    <filter name="group_variety_id" string="Variedad" context="{'group_by': 'variety_id'}"/>
+                    <filter name="group_labor_id" string="Labor" context="{'group_by': 'labor_id'}"/>
+                    <filter name="group_harvest_pass" string="Pasada" context="{'group_by': 'harvest_pass'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="view_harvest_report_pivot" model="ir.ui.view">
+        <field name="name">step.harvest.report.pivot</field>
+        <field name="model">step.harvest.report</field>
+        <field name="arch" type="xml">
+            <pivot string="Informe de cosecha">
+                <field name="operation_day" type="row" interval="month"/>
+                <field name="harvest_type" type="col"/>
+                <field name="kilos" type="measure"/>
+                <field name="harvest_pass" invisible="1"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_harvest_report_graph" model="ir.ui.view">
+        <field name="name">step.harvest.report.graph</field>
+        <field name="model">step.harvest.report</field>
+        <field name="arch" type="xml">
+            <graph string="Gráficos de cosecha" type="bar" stacked="0" js_class="harvest_report_graph">
+                <field name="operation_day" interval="day"/>
+                <field name="kilos" type="measure"/>
+                <field name="harvest_pass" invisible="1"/>
+            </graph>
+        </field>
+    </record>
+    <record id="view_harvest_report_list" model="ir.ui.view">
+        <field name="name">step.harvest.report.list</field>
+        <field name="model">step.harvest.report</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="registry_id"/>
+                <field name="operation_day"/>
+                <field name="employee_id"/>
+                <field name="harvest_type"/>
+                <field name="boxes"/>
+                <field name="kilos"/>
+                <field name="hours"/>
+                <field name="days"/>
+                <field name="total_cost"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_harvest_report_form" model="ir.ui.view">
+        <field name="name">step.harvest.report.form</field>
+        <field name="model">step.harvest.report</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group string="Orden de trabajo">
+                            <field name="registry_id"/>
+                            <field name="operation_day"/>
+                            <field name="season_id"/>
+                            <field name="harvest_type"/>
+                            <field name="employee_id"/>
+                            <field name="contractor_id"/>
+                            <field name="cost_id"/>
+                            <field name="plot_id"/>
+                            <field name="species_id"/>
+                            <field name="variety_id"/>
+                            <field name="labor_id"/>
+                            <field name="harvest_pass"/>
+                        </group>
+                        <group string="Resultados">
+                            <field name="boxes"/>
+                            <field name="kilos"/>
+                            <field name="deal"/>
+                            <field name="company_cost"/>
+                            <field name="bonus"/>
+                            <field name="total_cost"/>
+                            <field name="hours"/>
+                            <field name="days"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_harvest_report" model="ir.actions.act_window">
+        <field name="name">Informe de cosecha</field>
+        <field name="res_model">step.harvest.report</field>
+        <field name="view_mode">pivot,list,form</field>
+        <field name="search_view_id" ref="view_harvest_report_search"/>
+    </record>
+    <record id="action_harvest_charts" model="ir.actions.act_window">
+        <field name="name">Gráficos dinámicos</field>
+        <field name="res_model">step.harvest.report</field>
+        <field name="view_mode">graph,list,form</field>
+        <field name="search_view_id" ref="view_harvest_report_search"/>
+    </record>
+    <record id="action_harvest_workers" model="ir.actions.act_window">
+        <field name="name">Por trabajador</field>
+        <field name="res_model">step.harvest.report</field>
+        <field name="view_mode">graph,list,form</field>
+        <field name="domain">[('employee_id', '!=', False)]</field>
+        <field name="context">{'graph_groupbys': ['employee_id']}</field>
+        <field name="search_view_id" ref="view_harvest_report_search"/>
+    </record>
+    <menuitem id="menu_harvest_reports" name="Informes" parent="step_cosecha.menu_step_cosecha_root" sequence="80" groups="base.group_user"/>
+    <menuitem id="menu_harvest_report" parent="menu_harvest_reports" action="action_harvest_report" sequence="10"/>
+    <menuitem id="menu_harvest_charts" parent="menu_harvest_reports" action="action_harvest_charts" sequence="20"/>
+    <menuitem id="menu_harvest_workers" parent="menu_harvest_reports" action="action_harvest_workers" sequence="30"/>
+</odoo>
