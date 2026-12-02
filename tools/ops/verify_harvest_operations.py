@@ -54,6 +54,24 @@ def check_harvest_report():
         assert rows.web_read({'registry_id': {}, 'kilos': {}, 'boxes': {}, 'employee_id': {}})
         assert report.read_group(domain, ['kilos:sum'], ['operation_day:day'])
         assert report.read_group(domain, ['kilos:sum'], ['employee_id'])
+    if tuple(map(int, EXPECTED.get('step_cosecha_operations', '0').split('.'))) >= (18, 0, 1, 3, 4):
+        harvest = report.env['step.cosecha.registry']
+        pesos = harvest.get_dashboard_data(period='all')
+        dollars = harvest.get_dashboard_data(period='all', currency='usd')
+        assert dollars['currency_name'] == 'USD' and pesos['currency_name'] == company.currency_id.name
+        for page in (pesos, dollars):
+            assert page['kpis']['cost_per_kg'] == page['totals']['cost_per_kg']
+            assert abs(page['totals']['kilos'] - page['kpis']['kilos']) < 0.001
+        chart = 'step_cosecha_operations/static/src/js/dashboard.js'
+        assets = env['ir.asset']._get_asset_paths('web.assets_backend', {})
+        assert any(parts[0] == '/' + chart for parts in assets)
+        template = etree.parse(str(Path(ROOT) / 'step_cosecha_operations/static/src/xml/dashboard.xml'))
+        assert template.xpath("//select[@aria-label='Moneda de costos']")
+        assert template.xpath("//tfoot//th[normalize-space()='Total del período']")
+        assert template.xpath("//article/span[normalize-space()='Costo unitario kilo']")
+        print('HARVEST_CURRENCY_DASHBOARD_OK ' + json.dumps({
+            'orders': pesos['kpis']['records'], 'pesos': pesos['totals'], 'usd': dollars['totals'],
+        }))
     return True
 
 

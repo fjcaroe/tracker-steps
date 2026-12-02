@@ -250,6 +250,59 @@ class HarvestDashboardCase(TransactionCase):
         self.assertEqual(len(second['recent']), 1)
         self.assertFalse({r['id'] for r in first['recent']} & {r['id'] for r in second['recent']})
 
+    def test_currency_and_weighted_totals_cover_every_filtered_order(self):
+        self.company.currency_id = self.env.ref('base.CLP')
+        self.env['res.currency.rate'].create([
+            {'currency_id': self.env.ref('base.USD').id, 'company_id': self.company.id,
+             'name': '2026-11-23', 'rate': 0.001},
+            {'currency_id': self.env.ref('base.USD').id, 'company_id': self.company.id,
+             'name': '2026-11-24', 'rate': 0.002},
+        ])
+        worker = self.env['hr.employee'].create({'name': 'Private dashboard totals',
+                                                'company_id': self.company.id})
+        other_farm = self.farm.copy({'name': 'Private excluded dashboard farm'})
+        base = {'type_tarea': 'contratista', 'state': 'costo', 'pricelist_id': False}
+        for day, kilos, hours, price in [(23, 100, 8, 5), (24, 300, 12, 4)]:
+            self.harvest(**base, date=f'2026-11-{day} 12:00:00',
+                         registry_tarja_line=[Command.create({
+                             'employee_id': worker.id, 'quantity': kilos, 'hrs': hours, 'tarifa': price,
+                         })])
+        self.harvest(tarja_kg=50)
+        self.harvest(fundo_id=other_farm.id, tarja_kg=999)
+
+        pesos = self.dashboard(period='all', farm_id=self.farm.id)
+        dollars = self.dashboard(period='all', farm_id=self.farm.id, currency='usd')
+        self.assertEqual((pesos['currency_name'], dollars['currency_name']), ('CLP', 'USD'))
+        self.assertEqual((pesos['totals']['workers'], pesos['totals']['hours'], pesos['totals']['kilos']),
+                         (2, 20, 450))
+        self.assertEqual(pesos['totals']['average_kg'], 160)
+        self.assertEqual(pesos['totals']['total_cost'], 1700)
+        self.assertAlmostEqual(pesos['totals']['cost_per_kg'], 4.25)
+        self.assertAlmostEqual(dollars['totals']['total_cost'], 2.90)
+        self.assertAlmostEqual(dollars['kpis']['cost_per_kg'], 2.90 / 400)
+        self.assertAlmostEqual(next(row for row in dollars['recent'] if row['kilos'] == 100)['total_cost'], 0.50)
+        self.assertIsNone(next(row for row in dollars['recent'] if row['kilos'] == 50)['total_cost'])
+        with self.assertRaises(ValidationError):
+            self.dashboard(currency='invalid')
+
+    def test_missing_exchange_rate_keeps_usd_totals_unavailable(self):
+        self.company.currency_id = self.env.ref('base.CLP')
+        self.env['res.currency.rate'].create({
+            'currency_id': self.env.ref('base.USD').id, 'company_id': self.company.id,
+            'name': '2026-11-23', 'rate': 0.001,
+        })
+        for operation_day in ('2026-11-24', '2099-01-05'):
+            self.harvest(type_tarea='contratista', state='costo', pricelist_id=False,
+                         date=operation_day + ' 12:00:00',
+                         registry_tarja_line=[Command.create({'quantity': 100, 'hrs': 8, 'tarifa': 20})])
+        dollars = self.dashboard(period='all', currency='usd')
+        self.assertEqual(dollars['totals']['missing_quotes'], 1)
+        self.assertIsNone(dollars['totals']['total_cost'])
+        self.assertIsNone(dollars['kpis']['cost_per_kg'])
+        self.assertAlmostEqual(dollars['recent'][1]['total_cost'], 2.0)
+        self.assertIsNone(dollars['recent'][0]['total_cost'])
+        self.assertAlmostEqual(self.dashboard(period='all')['totals']['total_cost'], 4000)
+
     def test_portal_cannot_query_the_harvest_dashboard(self):
         portal = new_test_user(self.env, login='private_t234_portal', groups='base.group_portal')
         with self.assertRaises(AccessError):

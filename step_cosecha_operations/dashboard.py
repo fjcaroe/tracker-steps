@@ -87,10 +87,10 @@ class HarvestDashboard(models.Model):
                 raise ValidationError(_('Seleccione un maestro disponible en esta empresa.'))
         return master.search(scope, order='name, id'), ident or False
 
-    def _dashboard_metrics(self):
+    def _dashboard_metrics(self, use_usd=False):
         self.ensure_one()
         own = self.type_tarea == 'propio'
-        lines, cost_field = self._harvest_worksheet_cost_lines()
+        lines, _cost_field = self._harvest_worksheet_cost_lines()
         employees = lines.mapped('employee_id')
         if not employees:
             crew = self.salary_id if own else self.salary_id_contrac
@@ -102,18 +102,43 @@ class HarvestDashboard(models.Model):
         workers = len(employees)
         hours = sum((line.hrs or 0.0) + ((line.hrs_extra or 0.0) if own else 0.0) for line in lines)
         cost = None
+        missing_quote = False
         if self.state in ('costo', 'cont'):
-            # Native cost computes also assign ordinary stored rate/salary fields.
-            # Evaluate them on virtual copies so opening this read-only dashboard
-            # cannot rewrite the original workers, rates or historic harvest.
-            cost = self.company_id.currency_id.round(sum(line.new(origin=line)[cost_field] for line in lines))
+            missing_quote = use_usd and bool(self.harvest_cost_base) and not self.harvest_usd_rate_date
+            if not missing_quote:
+                cost = self.harvest_cost_usd if use_usd else self.harvest_cost_base
         kilos = self.harvest_actual_kilos
         return {'workers': workers, 'hours': hours,
             'average_kg': kilos / hours * self.company_id.harvest_hours_per_day if hours > 0 else None,
-            'total_cost': cost, 'cost_per_kg': cost / kilos if cost is not None and kilos > 0 else None}
+            'total_cost': cost, 'cost_per_kg': cost / kilos if cost is not None and kilos > 0 else None,
+            'missing_quote': missing_quote}
 
     @api.model
-    def get_dashboard_data(self, days=None, period=None, species_id=False, farm_id=False, offset=0):
+    def _dashboard_totals(self, rows, hours_per_day, currency):
+        hours = sum(row['hours'] for row in rows)
+        measured = [row for row in rows if row['hours'] > 0]
+        measured_hours = sum(row['hours'] for row in measured)
+        costed = [row for row in rows if row['total_cost'] is not None]
+        missing_quotes = sum(row['missing_quote'] for row in rows)
+        cost = currency.round(sum(row['total_cost'] for row in costed)) if costed and not missing_quotes else None
+        costed_kilos = sum(row['kilos'] for row in costed)
+        return {
+            'workers': sum(row['workers'] for row in rows),
+            'hours': hours,
+            'kilos': sum(row['kilos'] for row in rows),
+            'average_kg': sum(row['kilos'] for row in measured) / measured_hours * hours_per_day if measured_hours else None,
+            'total_cost': cost,
+            'cost_per_kg': cost / costed_kilos if cost is not None and costed_kilos > 0 else None,
+            'missing_quotes': missing_quotes,
+        }
+
+    @api.model
+    def get_dashboard_data(self, days=None, period=None, species_id=False, farm_id=False, offset=0, currency='company'):
+        if currency not in ('company', 'usd'):
+            raise ValidationError(_('Seleccione una moneda válida.'))
+        company_currency = self.env.company.currency_id
+        use_usd = currency == 'usd'
+        display_currency = self.env.ref('base.USD') if use_usd else company_currency
         period = str(period or ('all' if days == 0 else days if days is not None else 'today'))
         dates, reception_dates, label = self._dashboard_period(period)
         species, species_id = self._dashboard_master('step.especie', species_id)
@@ -128,7 +153,8 @@ class HarvestDashboard(models.Model):
                 target.extend(['|', (prefix + 'especie_id', '=', species_id), '&',
                     (prefix + 'especie_id', '=', False),
                     (prefix + 'variedad_id.especie_id', '=', species_id)])
-        count = self.search_count(domain)
+        orders = self.search(domain, order='date desc, id desc')
+        count = len(orders)
         try:
             offset = max(0, int(offset))
         except (TypeError, ValueError):
@@ -136,9 +162,10 @@ class HarvestDashboard(models.Model):
         limit = 50
         if offset >= count:
             offset = max(0, ((count - 1) // limit) * limit)
-        records = self.search(domain, order='date desc, id desc', limit=limit, offset=offset)
-        totals = self.read_group(domain, ['harvest_actual_kilos:sum', 'total_boxes:sum'], [])
-        totals = totals[0] if totals else {}
+        records = orders[offset:offset + limit]
+        metrics = {order.id: {'kilos': order.harvest_actual_kilos, **order._dashboard_metrics(use_usd)}
+                   for order in orders}
+        totals = self._dashboard_totals(metrics.values(), self.env.company.harvest_hours_per_day, display_currency)
         reception = self.env['step.cosecha.recepcion']
         reception_totals = reception.read_group(reception_domain, ['total_kilos:sum', 'observed_count:sum'], [])
         reception_totals = reception_totals[0] if reception_totals else {}
@@ -157,7 +184,7 @@ class HarvestDashboard(models.Model):
                 'state': record.state, 'state_label': state_labels.get(record.state, ''),
                 'fundo': record.fundo_id.display_name or '',
                 'species': (record.especie_id or record.variedad_id.especie_id).display_name or '',
-                'kilos': record.harvest_actual_kilos, **record._dashboard_metrics()})
+                **metrics[record.id]})
         return {'company_name': self.env.company.display_name,
             'period': period, 'period_label': label, 'days': 0 if period == 'all' else int(period) if period.isdigit() else 1,
             'species': [{'id': row.id, 'name': row.display_name} for row in species],
@@ -165,11 +192,15 @@ class HarvestDashboard(models.Model):
             'species_id': species_id, 'farm_id': farm_id,
             'hours_per_day': self.env.company.harvest_hours_per_day,
             'can_configure': self.env.user.has_group('base.group_system'),
-            'currency_symbol': self.env.company.currency_id.symbol,
-            'currency_name': self.env.company.currency_id.name,
-            'currency_digits': self.env.company.currency_id.decimal_places,
-            'kpis': {'records': count, 'kilos': totals.get('harvest_actual_kilos', 0.0) or 0.0,
-                'boxes': totals.get('total_boxes', 0.0) or 0.0,
+            'currency': currency,
+            'company_currency_name': company_currency.name,
+            'currency_symbol': display_currency.symbol,
+            'currency_name': display_currency.name,
+            'currency_digits': display_currency.decimal_places,
+            'totals': totals,
+            'kpis': {'records': count, 'kilos': totals['kilos'],
+                'boxes': sum(orders.mapped('total_boxes')),
+                'cost_per_kg': totals['cost_per_kg'],
                 'received': self.search_count(domain + [('cos_recibida', '=', True)]),
                 'pending_receipt': self.search_count(domain + [('type_tarea', '=', 'contratista'),
                     ('state', '=', 'cont'), ('cos_recibida', '=', False)]),

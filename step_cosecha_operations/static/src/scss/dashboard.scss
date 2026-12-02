@@ -17,6 +17,7 @@
     .o_harvest_table th { padding: 13px 12px; color: #1c5143; font-size: 12px; background: #f2f7f4; white-space: nowrap; }
     .o_harvest_table td { padding: 13px 12px; vertical-align: middle; font-variant-numeric: tabular-nums; }
     .o_harvest_table td:first-child button { text-align: left; font-weight: 600; }
+    .o_harvest_table tfoot td { background: #f2f7f4; color: #1c5143; font-weight: 600; }
     .o_harvest_state { white-space: nowrap; border-radius: 12px; padding: 4px 9px; background: #e8f3ed; color: #205b49; font-size: 11px; }
     .o_harvest_state.is-in { background: #edf0ef; color: #4c635b; }
     .o_harvest_state.is-apro { background: #e7effa; color: #285b8f; }
