@@ -113,6 +113,15 @@ try:
             action = env.ref('step_cosecha.action_step_cosecha_costo_pro' if kind == 'pro'
                 else 'step_cosecha.action_step_cosecha_registry_costo')
             assert action.res_model == 'step.cosecha.registry'
+        if 'harvest_cost_usd' in env['step.cosecha.registry']._fields:
+            harvest = env['step.cosecha.registry']
+            assert arch.xpath("//page[@name='harvest_usd']//field[@name='harvest_cost_usd']")
+            analysis = env.ref('step_cosecha.menu_analysis_step_cosecha')
+            assert analysis.active and analysis.action.res_model == harvest._name
+            views = harvest.get_views([(False, 'graph'), (False, 'pivot')])
+            measure = views['models'][harvest._name]['fields']['harvest_cost_usd']
+            assert measure['store'] and measure['aggregator'] == 'sum'
+            assert harvest._read_group([], [], ['harvest_cost_usd:sum'])
         existing = env['step.cosecha.registry'].search([('company_id', '=', env.company.id)], limit=8)
         existing.web_read({'name': {}, 'state': {}, 'registry_line': {'fields': {
             'harvest_min_quantity': {}, 'harvest_unit_price': {}, 'harvest_salary_base': {},

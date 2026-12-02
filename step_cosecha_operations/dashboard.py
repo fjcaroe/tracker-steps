@@ -90,7 +90,7 @@ class HarvestDashboard(models.Model):
     def _dashboard_metrics(self):
         self.ensure_one()
         own = self.type_tarea == 'propio'
-        lines = self.registry_line if own else self.registry_tarja_line
+        lines, cost_field = self._harvest_worksheet_cost_lines()
         employees = lines.mapped('employee_id')
         if not employees:
             crew = self.salary_id if own else self.salary_id_contrac
@@ -106,7 +106,6 @@ class HarvestDashboard(models.Model):
             # Native cost computes also assign ordinary stored rate/salary fields.
             # Evaluate them on virtual copies so opening this read-only dashboard
             # cannot rewrite the original workers, rates or historic harvest.
-            cost_field = 'cost_empresa' if own else 'harvest_total_cost'
             cost = self.company_id.currency_id.round(sum(line.new(origin=line)[cost_field] for line in lines))
         kilos = self.harvest_actual_kilos
         return {'workers': workers, 'hours': hours,

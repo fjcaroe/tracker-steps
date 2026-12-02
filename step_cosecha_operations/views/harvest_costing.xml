@@ -8,6 +8,21 @@
                 <field name="purchase_id" invisible="True"/>
                 <button name="action_return_approved" type="object" string="Volver a Aprobado" invisible="state != 'costo' or invoice_id or reception_picking_id or purchase_id or cos_recibida"/>
             </xpath>
+            <xpath expr="//page[@name='Conta']" position="before">
+                <page name="harvest_usd" string="Costeo en dólares">
+                    <group>
+                        <field name="harvest_company_currency_id" invisible="True"/>
+                        <field name="harvest_usd_id" invisible="True"/>
+                        <field name="harvest_cost_base"/>
+                        <field name="harvest_usd_rate_date" invisible="not harvest_usd_rate"/>
+                        <field name="harvest_usd_rate" invisible="not harvest_usd_rate"/>
+                        <field name="harvest_cost_usd" invisible="not harvest_usd_rate"/>
+                    </group>
+                    <div class="alert alert-info" role="status" invisible="harvest_usd_rate">
+                        No hay una cotización de dólar registrada para la fecha de la operación o una fecha anterior.
+                    </div>
+                </page>
+            </xpath>
             <xpath expr="//field[@name='registry_line']/list/field[@name='cant_minima']" position="replace">
                 <field name="harvest_min_quantity" optional="show"/>
             </xpath>

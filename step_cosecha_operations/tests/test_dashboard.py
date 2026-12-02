@@ -150,6 +150,67 @@ class HarvestDashboardCase(TransactionCase):
         self.assertEqual(order._dashboard_metrics()['total_cost'], 0)
         self.assertIsNone(order._dashboard_metrics()['cost_per_kg'])
 
+    def test_usd_costs_use_local_operation_day_and_sum_converted_orders(self):
+        self.company.currency_id = self.env.ref('base.CLP')
+        usd = self.env.ref('base.USD')
+        rates = self.env['res.currency.rate']
+        rates.create([
+            {'currency_id': usd.id, 'company_id': self.company.id, 'name': '2026-11-27', 'rate': 0.001},
+            {'currency_id': usd.id, 'company_id': self.company.id, 'name': '2026-11-29', 'rate': 0.002},
+        ])
+        worker = self.env['hr.employee'].create({
+            'name': 'Private USD costing worker', 'company_id': self.company.id,
+        })
+        contractor = self.harvest(
+            type_tarea='contratista', date='2026-11-29 00:00:00', pricelist_id=False,
+            registry_tarja_line=[Command.create({
+                'employee_id': worker.id, 'quantity': 110, 'tarifa': 1500, 'harvest_bonus': 8450,
+            })],
+        )
+        own = self.harvest(
+            date='2026-11-29 14:00:00', pricelist_id=False,
+            registry_line=[Command.create({'employee_id': worker.id, 'sueldo_base': 2500})],
+        )
+        self.assertEqual(contractor.harvest_cost_base, 173450)
+        self.assertEqual(contractor.harvest_usd_rate_date, date(2026, 11, 27))
+        self.assertEqual(contractor.harvest_usd_rate, 1000)
+        self.assertAlmostEqual(contractor.harvest_cost_usd, 173.45)
+        self.assertEqual(own.harvest_usd_rate_date, date(2026, 11, 29))
+        self.assertEqual(own.harvest_cost_usd, 5)
+        total, = self.registry._read_group(
+            [('id', 'in', (contractor | own).ids)], [], ['harvest_cost_usd:sum'],
+        )
+        self.assertAlmostEqual(total[0], 178.45)
+        contractor.registry_tarja_line.harvest_bonus = 8600
+        self.assertEqual(contractor.harvest_cost_usd, 173.6)
+
+    def test_usd_costs_refresh_when_a_native_rate_is_added_corrected_or_removed(self):
+        self.company.currency_id = self.env.ref('base.CLP')
+        usd = self.env.ref('base.USD')
+        rates = self.env['res.currency.rate']
+        rates.search([('currency_id', '=', usd.id), ('company_id', '=', False)]).unlink()
+        rates.create({
+            'currency_id': usd.id, 'company_id': self.company.id, 'name': '2026-11-30', 'rate': 0.002,
+        })
+        worker = self.env['hr.employee'].create({
+            'name': 'Private USD rate worker', 'company_id': self.company.id,
+        })
+        order = self.harvest(pricelist_id=False, registry_line=[
+            Command.create({'employee_id': worker.id, 'sueldo_base': 2500}),
+        ])
+        self.assertFalse(order.harvest_usd_rate_date)
+        self.assertFalse(order.harvest_cost_usd)
+        rate = rates.create({
+            'currency_id': usd.id, 'company_id': self.company.id, 'name': '2026-11-24', 'rate': 0.001,
+        })
+        self.assertEqual(order.harvest_usd_rate_date, date(2026, 11, 24))
+        self.assertEqual(order.harvest_cost_usd, 2.5)
+        rate.rate = 0.002
+        self.assertEqual(order.harvest_cost_usd, 5)
+        rate.unlink()
+        self.assertFalse(order.harvest_usd_rate_date)
+        self.assertFalse(order.harvest_cost_usd)
+
     def test_mobile_orders_count_native_crew_and_delivery_workers_without_inventing_hours(self):
         workers = self.env['hr.employee'].create([{'name': 'Private T234 crew '+str(i),
             'company_id': self.company.id} for i in range(3)])

@@ -1,5 +1,16 @@
 # Operación y publicación de Odoo
 
+T264 actualiza `harvest-operations` en Desarrollo, Cerro El Plomo y QA-Cerro.
+La pestaña Costeo en dólares presenta el costo empresa de cosecha propia y
+el costo total, incluidas bonificaciones, de contratistas. Usa la fecha local
+de la OT en Chile y la cotización nativa de la compañía legal disponible
+ese día o la última anterior. Muestra la fecha efectiva y avisa si falta
+una cotización. La medida Valores en US$ suma los valores convertidos de
+cada OT en la analítica nativa. Inicializar los campos del informe sin cambiar
+la contabilización, los importes originales, las OT ni su auditoría.
+Validar en copias frescas y publicar el mismo paquete con respaldo,
+bloqueo compartido y paridad.
+
 T262 actualiza el panel y el registro de Cosecha con `harvest-operations` en
 Desarrollo, Cerro El Plomo y QA-Cerro. Para OT en cajas, mostrar el peso
 capturado o declarado y, a falta de ambos, calcular cajas por kilos del
