@@ -23,7 +23,7 @@ try:
     for name, version in EXPECTED.items():
         module = env['ir.module.module'].search([('name', '=', name)])
         assert module.state == 'installed' and module.latest_version == version
-        assert Path(importlib.import_module('odoo.addons.' + name).__file__).resolve().parent == Path(ROOT) / name
+        assert Path(importlib.import_module('odoo.addons.' + name).__file__).resolve().parent == (Path(ROOT) / name).resolve()
     menu = env.ref('step_cosecha.menu_step_cosecha_proceso')
     assert menu.parent_id == env.ref('step_cosecha.menu_step_cosecha_recepcion')
     assert menu.action == env.ref('step_cosecha.action_step_cosecha_proceso')
