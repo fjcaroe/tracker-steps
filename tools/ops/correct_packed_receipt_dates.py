@@ -102,28 +102,31 @@ def repair(env, plan):
               'basis': 'packed_received', 'date_from': '2026-11-23', 'date_to': '2026-11-29',
               'proforma_date': '2026-11-30', 'net_due': '2026-12-02', 'vat_due': '2026-12-18',
               'pricelist_id': plan['pricelist_id']}
-    wizard = wizard_model.new(values)
-    selected = wizard._receipt_sources()
-    weekend_start = date(2026, 11, 30)
-    expected = {row['id'] for row in plan['receipts'] if date.fromisoformat(row['planned_day']) < weekend_start}
-    require(len(expected) == 12 and set(selected.ids) == expected, 'The selected week differs from the reviewed cohort')
-    source_rows = wizard._source_rows()
-    wanted_kg = Decimal('17100.42')
-    kilos = sum(Decimal(str(row['quantity'])) for row in source_rows).quantize(Decimal('0.01'))
-    require(kilos == wanted_kg, 'The kilograms differ from the reviewed total')
-    wizard._price_rows(source_rows)
+    class RollBackWizard(Exception):
+        pass
 
-    if private_copy:
-        class RollBackDrafts(Exception):
-            pass
+    try:
+        with env.cr.savepoint():
+            # A virtual wizard would turn the selected species into NewId
+            # placeholders, which do not pass the native identity comparison.
+            wizard = wizard_model.create(values)
+            selected = wizard._receipt_sources()
+            weekend_start = date(2026, 11, 30)
+            expected = {row['id'] for row in plan['receipts']
+                        if date.fromisoformat(row['planned_day']) < weekend_start}
+            require(len(expected) == 12 and set(selected.ids) == expected,
+                    'The selected week differs from the reviewed cohort')
+            source_rows = wizard._source_rows()
+            wanted_kg = Decimal('17100.42')
+            kilos = sum(Decimal(str(row['quantity'])) for row in source_rows).quantize(Decimal('0.01'))
+            require(kilos == wanted_kg, 'The kilograms differ from the reviewed total')
+            wizard._price_rows(source_rows)
 
-        try:
-            with env.cr.savepoint():
+            if private_copy:
                 orders = actor['purchase.order']
                 domain = [('company_id', '=', company.id), ('step_advance_proforma', '=', True)]
                 old = orders.search(domain)
-                saved = wizard_model.create(values)
-                action = saved.action_prepare()
+                action = wizard.action_prepare()
                 drafts = orders.search(domain) - old
                 lines = drafts.order_line.filtered(lambda line: not line.display_type)
                 require(action['res_model'] == 'purchase.order' and len(drafts) == 4
@@ -133,10 +136,11 @@ def repair(env, plan):
                 require(lines.product_uom == actor.ref('uom.product_uom_kgm')
                         and Decimal(str(sum(lines.mapped('product_qty')))).quantize(Decimal('0.01')) == wanted_kg,
                         'Drafts did not use the agreed total kilograms')
-                saved.action_prepare()
+                wizard.action_prepare()
                 require(orders.search(domain) - old == drafts, 'A retry duplicated draft proformas')
-                raise RollBackDrafts
-        except RollBackDrafts:
+            raise RollBackWizard
+    except RollBackWizard:
+        if private_copy:
             print('T265_ADVANCE_FORM_OK: four drafts; 17100.42 kg; duplicate-free retry; rolled back')
 
     require(before == fingerprint(), 'Unexpected changes outside the reviewed scheduled dates')
