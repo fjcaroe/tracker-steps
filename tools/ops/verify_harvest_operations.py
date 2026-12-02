@@ -19,6 +19,44 @@ def check_fields(model, node):
             check_fields(model, child)
 
 
+def check_harvest_report():
+    registry = env['step.cosecha.registry']
+    candidate = registry.search([('harvest_actual_kilos', '>', 0), ('company_id', '!=', False)], limit=1)
+    company = candidate.company_id or env.company
+    users = env['res.users'].search([
+        ('id', '!=', 1), ('active', '=', True), ('share', '=', False),
+        ('company_ids', 'in', company.ids),
+    ], order='id')
+    user = users.filtered(lambda row: row.id == 6) or users[:1]
+    assert user, 'No existing harvest report review profile'
+    report = env['step.harvest.report'].with_user(user).with_context(allowed_company_ids=company.ids)
+    visible = report.env['ir.ui.menu']._visible_menu_ids()
+    namespace = 'step_cosecha_operations.'
+    parent = env.ref(namespace + 'menu_harvest_reports')
+    assert parent.id in visible and parent.parent_id == env.ref('step_cosecha.menu_step_cosecha_root')
+    for name in ('report', 'charts', 'workers'):
+        menu = env.ref(namespace + 'menu_harvest_' + name)
+        assert menu.parent_id == parent and menu.id in visible
+        action = menu.action
+        assert action.res_model == report._name
+        views = report.get_views(action._get_action_dict()['views'] + [(action.search_view_id.id, 'search')])
+        assert 'form' in views['views'] and 'list' in views['views']
+        if name != 'report':
+            arch = etree.fromstring(views['views']['graph']['arch'])
+            assert arch.get('js_class') == 'harvest_report_graph'
+        metadata = views['models'][report._name]['fields']
+        assert all(metadata[key]['store'] and metadata[key]['aggregator'] == 'sum'
+                   for key in ('boxes', 'kilos', 'deal', 'company_cost', 'bonus', 'total_cost', 'hours', 'days'))
+    if candidate:
+        domain = [('registry_id', '=', candidate.id)]
+        rows = report.search(domain)
+        assert rows and rows.registry_id == candidate
+        assert rows.web_read({'registry_id': {}, 'kilos': {}, 'boxes': {}, 'employee_id': {}})
+        assert report.read_group(domain, ['kilos:sum'], ['operation_day:day'])
+        assert report.read_group(domain, ['kilos:sum'], ['employee_id'])
+    return True
+
+
 try:
     for name, version in EXPECTED.items():
         module = env['ir.module.module'].search([('name', '=', name)])
