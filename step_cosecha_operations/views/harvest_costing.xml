@@ -17,6 +17,14 @@
             <xpath expr="//field[@name='registry_line']/list/field[@name='sueldo_base']" position="replace">
                 <field name="harvest_salary_base" optional="show" sum="Sueldo Base"/>
             </xpath>
+            <xpath expr="//field[@name='registry_tarja_line']/list/field[@name='employee_id']" position="after">
+                <field name="harvest_worker_nip" readonly="1" optional="show"/>
+            </xpath>
+            <xpath expr="//field[@name='registry_tarja_line']/list/field[@name='trato_total']" position="after">
+                <field name="harvest_currency_id" column_invisible="True"/>
+                <field name="harvest_bonus" readonly="parent.state == 'cont'" sum="Bonificación"/>
+                <field name="harvest_total_cost" readonly="1" sum="Costo Total"/>
+            </xpath>
             <xpath expr="//field[@name='registry_tarja_line']/list/field[@name='cant_minima']" position="replace">
                 <field name="harvest_min_quantity" optional="show"/>
             </xpath>

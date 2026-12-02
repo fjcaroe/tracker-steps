@@ -215,6 +215,26 @@ class HarvestCostingCase(TransactionCase):
         with self.assertRaises(UserError):
             record.action_conta()
 
+        contractor = self.env['res.partner'].create({'name': 'Private contractor'})
+        worker = self.env['hr.employee'].create({
+            'name': 'Private contractor worker', 'company_id': self.company.id,
+            'is_contratista': True, 'contratista_id': contractor.id,
+        })
+        self.tariff.group_type = 'contratista'
+        contracted = self.harvest(
+            state='apro', date='2098-06-01', cost_id=center.id, type_tarea='contratista',
+            partner_id=contractor.id, registry_line=[],
+            registry_tarja_line=[Command.create({'employee_id': worker.id, 'quantity': 15, 'harvest_bonus': 2500})],
+        ).with_user(operator)
+        contracted.action_costeo()
+        self.assertEqual(contracted.registry_tarja_line.trato_total, 18000)
+        self.assertEqual(contracted.registry_tarja_line.harvest_total_cost, 20500)
+        contracted.action_conta()
+        self.assertEqual(contracted.invoice_id.state, 'draft')
+        self.assertEqual(sum(contracted.invoice_id.line_ids.mapped('debit')), 20500)
+        self.assertEqual(sum(contracted.invoice_id.line_ids.mapped('credit')), 20500)
+        self.assertEqual(contracted.registry_tarja_line.trato_total, 18000)
+
     def test_return_access_and_native_form_and_menu(self):
         record = self.harvest()
         portal = new_test_user(self.env(context=dict(self.env.context, no_reset_password=True)), login='private_t235_portal', groups='base.group_portal')

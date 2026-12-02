@@ -1,4 +1,6 @@
 from lxml import etree
+from odoo import Command
+from odoo.exceptions import ValidationError
 from odoo.tests import TransactionCase, Form, tagged
 from odoo.tests.common import new_test_user
 from odoo.addons.step_cosecha_operations.hooks import migrate_contractor_form
@@ -38,6 +40,7 @@ class HarvestOperationsCase(TransactionCase):
         partner = self.env['res.partner'].create({'name': 'QA contractor', 'step_contra': True})
         employee = self.env['hr.employee'].create({
             'name': 'QA contractor worker', 'is_contratista': True,
+            'pin': '26001',
             'contratista_id': partner.id, 'company_id': user.company_id.id,
         })
         crews = self.env['hr.salary.custom'].with_user(user).with_context(step_default_contratista=1)
@@ -60,6 +63,19 @@ class HarvestOperationsCase(TransactionCase):
         self.assertEqual(record.type_tarea, 'contratista')
         self.assertEqual(record.partner_id, partner)
         self.assertEqual(record.registry_tarja_line.employee_id, employee)
+        existing_line = record.registry_tarja_line
+        self.assertEqual(existing_line.harvest_worker_nip, '26001')
+        existing_line.write({'quantity': 8, 'hrs': 3, 'harvest_bonus': 200})
+        virtual = record.new({'salary_id_contrac': crew, 'registry_tarja_line': existing_line}, origin=record)
+        virtual.onchange_salary_id_contrac()
+        virtual.onchange_salary_id_contrac()
+        self.assertEqual(virtual.registry_tarja_line.employee_id, employee)
+        self.assertEqual(len(virtual.registry_tarja_line), 1)
+        self.assertEqual(virtual.registry_tarja_line.quantity, 8)
+        self.assertEqual(virtual.registry_tarja_line.harvest_bonus, 200)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            record.write({'registry_tarja_line': [Command.create({'employee_id': employee.id})]})
+        self.assertEqual(record.registry_tarja_line, existing_line)
         with Form(record) as f:
             f.tarja_kg = 400
             f.tarja_cajas = 20

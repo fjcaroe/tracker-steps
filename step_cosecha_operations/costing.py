@@ -1,5 +1,5 @@
 """Preview native harvest costs without writing historical worksheet inputs."""
-from odoo import api, fields, models, _
+from odoo import api, Command, fields, models, _
 from odoo.exceptions import UserError
 
 
@@ -105,14 +105,38 @@ class HarvestCosting(models.Model):
     def action_costeo(self):
         if any(record.state != 'apro' for record in self):
             raise UserError(_('Sólo un registro aprobado puede pasar a Costeo.'))
+        self._check_harvest_contractor_workers()
         self._snapshot_harvest_costing()
         return super().action_costeo()
 
     def action_conta(self):
         if any(record.state != 'costo' or record.invoice_id for record in self):
             raise UserError(_('Sólo una cosecha en Costeo sin contabilización asociada puede contabilizarse.'))
+        self._check_harvest_contractor_workers()
         self._snapshot_harvest_costing()
-        return super().action_conta()
+        result = super().action_conta()
+        for registry in self.filtered(lambda record: record.type_tarea == 'contratista'
+                                      and any(record.registry_tarja_line.mapped('harvest_bonus'))):
+            registry._apply_harvest_contractor_proforma_total()
+        return result
+
+    def _apply_harvest_contractor_proforma_total(self):
+        self.ensure_one()
+        move = self.invoice_id
+        currency = self.company_id.currency_id
+        total = currency.round(sum(self.registry_tarja_line.mapped('harvest_total_cost')))
+        expense = move.line_ids.filtered(lambda line: line.account_id == move.journal_id.default_account_id)
+        liability = move.line_ids - expense
+        if (move.state != 'draft' or len(expense) != 1 or len(liability) != 1
+                or liability.account_id != move.journal_id.account_control_ids[:1] or total < 0):
+            raise UserError(_('No se pudo aplicar el costo total a la proforma de esta cosecha.'))
+        changes = []
+        for line, balance in ((expense, total), (liability, -total)):
+            changes.append(Command.update(line.id, {
+                'balance': balance,
+                'amount_currency': currency._convert(balance, line.currency_id, move.company_id, move.date),
+            }))
+        move.write({'line_ids': changes})
 
     def action_return_approved(self):
         self.check_access('write')

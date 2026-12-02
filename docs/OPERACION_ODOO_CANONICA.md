@@ -1,5 +1,16 @@
 # Operación y publicación de Odoo
 
+T260/T261 actualizan `harvest-operations` en Desarrollo, Cerro El Plomo y
+QA-Cerro. Precargar cada trabajador de la cuadrilla contratista una vez y
+conservar sus valores al volver a elegirla. Rechazar nuevas líneas repetidas
+y evitar aprobar, costear o generar proforma con trabajadores duplicados.
+Mostrar el NIP del maestro, Bonificación y Costo Total (Total Trato más
+Bonificación). Generar la proforma nativa en borrador por el costo total.
+Conservar las líneas históricas, los maestros y los documentos. Una OT
+histórica con cantidades u horas repetidas requiere los valores originales
+antes de corregirla. Certificar el mismo paquete en copias frescas y publicar
+con respaldo, bloqueo y paridad entre Cerro y QA-Cerro.
+
 T258 amplía `producer-advances` en Desarrollo, Cerro El Plomo y QA-Cerro.
 En Productores → Anticipos → Preparar anticipos, Fruta embalada recibida usa
 los kilos netos de tarjas E de recepciones validadas de Fruta embalada, por

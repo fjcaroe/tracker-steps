@@ -88,6 +88,12 @@ try:
         arch = etree.fromstring(env['step.cosecha.registry'].get_view(
             view_id=env.ref('step_cosecha.view_step_cosecha_registry_form').id, view_type='form')['arch'])
         assert arch.xpath("//header/button[@name='action_return_approved']")
+        if 'harvest_bonus' in env['step.cosecha.tarja.line']._fields:
+            for name in ('harvest_worker_nip', 'harvest_bonus', 'harvest_total_cost'):
+                assert arch.xpath("//page[@name='movi_cost_line']//field[@name='%s']" % name)
+            for name in ('menu_step_cosecha_registry', 'menu_acount_cosecha_contra'):
+                entry = env.ref('step_cosecha.' + name)
+                assert entry.active and entry.action
         for name in ('harvest_min_quantity', 'harvest_unit_price', 'harvest_salary_base'):
             assert arch.xpath("//page[@name='movi_line']//field[@name='%s']" % name)
         for kind in ('pro', 'contratista'):
