@@ -58,6 +58,8 @@ class DashboardCase(TransactionCase):
         self.assertEqual([result['kpis'][key] for key in ('open_productions', 'received_kg',
             'processed_kg', 'stock_input_kg', 'export_kg', 'shipped_kg', 'stock_export_kg')], [0,150,0,150,80,0,80])
         self.assertEqual(result['actions']['received_kg']['domain'], [('id', 'in', raw.ids)])
+        self.assertEqual(result['kpis']['packing_export_kg'], 0)
+        self.assertEqual(result['kpis']['received_export_kg'], 0)
 
     def test_date_bounds_and_empty_result(self):
         self.tag(10, day='2001-06-01')
@@ -120,6 +122,8 @@ class DashboardCase(TransactionCase):
         result = self.panel()
         self.assertEqual(result['kpis']['open_productions'], 1)
         self.assertEqual([p['id'] for p in result['recent_productions']], current.ids)
+        self.assertIsNone(result['recent_productions'][0]['export_percent'])
+        self.assertIsNone(result['recent_productions'][0]['loss_percent'])
 
     def test_real_repack_does_not_double_receipts(self):
         source = self.tag(100)
@@ -161,6 +165,13 @@ class DashboardCase(TransactionCase):
         ot.action_step_packing_close()
         result = self.panel()
         self.assertEqual([result['kpis'][k] for k in ('received_kg','processed_kg','stock_input_kg','export_kg','stock_export_kg')],[100,100,0,80,80])
+        self.assertEqual(result['kpis']['packing_export_kg'], 80)
+        self.assertEqual(result['kpis']['received_export_kg'], 0)
+        self.assertEqual(result['actions']['packing_export_kg']['domain'], [('id', 'in', export.ids)])
+        row = result['recent_productions'][0]
+        self.assertEqual((row['species'], row['variety']), (self.species.display_name, self.variety.display_name))
+        self.assertEqual((row['input_kg'], row['export_kg'], row['loss_kg']), (100, 80, 20))
+        self.assertEqual((row['export_percent'], row['loss_percent']), (80, 20))
         self.env.cr.execute('UPDATE stock_quant_package SET company_id=NULL, step_packing_company_id=NULL WHERE id=%s', [incoming.id])
         incoming.invalidate_recordset()
         self.assertFalse(incoming.company_id)
@@ -178,6 +189,37 @@ class DashboardCase(TransactionCase):
         self.assertEqual(self.panel(date_from='2001-06-10',date_to='2001-06-19')['kpis']['shipped_kg'],0)
         export.step_tag_state = 'liquidated'
         self.assertEqual(self.panel()['kpis']['shipped_kg'],80)
+
+    def test_packed_receipt_kilos_use_validated_receipt_and_its_own_date(self):
+        self.company.step_fruit_inventory_enabled = True
+        self.producer.is_productor = True
+        farm = self.env['step.fundo'].create({
+            'name': 'QA T272 fundo', 'partner_id': self.producer.id,
+            'company_id': self.company.id, 'sdp_code': 'T272-QA',
+        })
+        tag = self.tag(55, 'E', state='created', day='2001-05-20')
+        incoming = self.warehouse.in_type_id
+        receipt = self.env['stock.picking'].create({
+            'partner_id': self.producer.id, 'picking_type_id': incoming.id,
+            'location_id': incoming.default_location_src_id.id, 'location_dest_id': self.location.id,
+            'step_fruit_reception_kind': 'packed', 'fruit_fundo_id': farm.id,
+            'fruit_species_id': self.species.id, 'fruit_variety_id': self.variety.id,
+            'step_fruit_gross_kg': 55,
+            'fruit_tag_line_ids': [Command.create({
+                'tag_number': tag.name, 'package_id': tag.id, 'product_id': self.finished.id,
+                'quantity': 11, 'kilos': 55, 'box_count': 11, 'variety_id': self.variety.id,
+            })],
+        })
+        self.assertEqual(self.panel()['kpis']['received_export_kg'], 0)
+        receipt.action_prepare_fruit_stock()
+        receipt.button_validate()
+        self.assertEqual(receipt.state, 'done')
+        receipt.date_done = '2001-06-11 12:00:00'
+        result = self.panel(date_from='2001-06-11', date_to='2001-06-11')
+        self.assertEqual(result['kpis']['received_export_kg'], 55)
+        self.assertEqual(result['kpis']['packing_export_kg'], 0)
+        self.assertEqual(result['actions']['received_export_kg']['domain'], [('id', 'in', tag.ids)])
+        self.assertEqual(self.panel(date_from='2001-06-12')['kpis']['received_export_kg'], 0)
 
     def test_missing_shipment_date_is_explicit_and_readonly(self):
         tag = self.tag(50,'E',state='dispatched')

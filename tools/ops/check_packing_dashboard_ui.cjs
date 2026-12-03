@@ -1,4 +1,4 @@
-/* Read-only authenticated T201 browser acceptance. Session files remain private. */
+/* Read-only authenticated T272 browser acceptance. Session files remain private. */
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -25,31 +25,33 @@ const assert = require('node:assert/strict');
                 { waitUntil: 'domcontentloaded', timeout: 120000 }),
         ]);
         const initialData = (await initialResponse.json()).result;
-        const cards = page.locator('.o_packing_kpis_seven > button');
+        const cards = page.locator('.o_packing_kpis_panel > button');
         await cards.first().waitFor({ timeout: 120000 });
-        assert.equal(await cards.count(), 7);
+        assert.equal(await cards.count(), 8);
         await page.waitForFunction(count => document.querySelectorAll('.o_packing_period_filters select option').length === count, initialData.species.length + 1);
         async function changeFilter(label, action) {
             const started = Date.now();
-            console.log('T201_UI_CHECK ' + label);
+            console.log('T272_UI_CHECK ' + label);
             const [response] = await Promise.all([dashboardResponse(), action()]);
             const body = await response.json();
             assert.ok(!body.error, label + ' RPC failed');
             await page.waitForFunction(() => !document.querySelector('.o_packing_loading') &&
-                document.querySelectorAll('.o_packing_kpis_seven > button').length === 7);
-            console.log('T201_UI_FILTER_OK ' + label + ' ms=' + (Date.now() - started));
+                document.querySelectorAll('.o_packing_kpis_panel > button').length === 8);
+            console.log('T272_UI_FILTER_OK ' + label + ' ms=' + (Date.now() - started));
             return body.result;
         }
         assert.equal(await page.locator('.o_packing_hero h1').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
         const labels = await cards.locator('span').allTextContents();
+        assert.ok(labels.includes('Kilos exportación packing'));
+        assert.ok(labels.includes('Kilos exportación recibidos'));
         for (const label of ['Último día', 'Semana', 'Mes', 'Temporada']) {
             await changeFilter(label, () => page.getByRole('button', { name: label, exact: true }).click());
         }
         const species = page.locator('.o_packing_period_filters select');
         assert.equal(await species.count(), 1);
         const options = await species.locator('option').evaluateAll(rows => rows.map(row => row.value));
-        console.log('T201_UI_SPECIES ' + JSON.stringify({options, supplied: initialData.species}));
-        const expectedSpecies = process.env.T201_EXPECT_SPECIES_ID;
+        console.log('T272_UI_SPECIES ' + JSON.stringify({options, supplied: initialData.species}));
+        const expectedSpecies = process.env.T272_EXPECT_SPECIES_ID;
         if (expectedSpecies) assert.ok(options.includes(expectedSpecies), 'Expected real species is absent');
         if (options.length > 1) {
             await changeFilter('Especie', () => species.selectOption(options[1]));
@@ -62,11 +64,36 @@ const assert = require('node:assert/strict');
         assert.equal(result.filters.date_from, '2000-01-01');
         assert.equal(result.filters.date_to, '2099-12-31');
         await cards.first().waitFor();
+        const table = page.locator('.o_packing_recent_table');
+        let productionFormOpened = false;
+        if (result.recent_productions.length) {
+            const headers = await table.locator('thead th').allTextContents();
+            assert.deepEqual(headers.slice(0, 3), ['OT', 'Especie', 'Variedad']);
+            const rows = table.locator('tbody tr');
+            assert.equal(await rows.count(), result.recent_productions.length);
+            for (const [index, production] of result.recent_productions.entries()) {
+                const row = rows.nth(index);
+                assert.equal(await row.locator('td').nth(1).textContent(), production.variety || '—');
+                const percent = row.locator('td').nth(8);
+                const low = production.export_percent !== null && production.export_percent < 80;
+                assert.equal(await percent.evaluate(el => el.classList.contains('o_packing_low_export')), low);
+                if (low) assert.equal(await percent.evaluate(el => getComputedStyle(el).color), 'rgb(163, 32, 32)');
+            }
+            await rows.first().getByRole('button').click();
+            await page.locator('.o_form_view').waitFor({ timeout: 30000 });
+            productionFormOpened = true;
+            await Promise.all([
+                dashboardResponse(),
+                page.goto(`https://${proof.host}/web#action=${proof.actions.dashboard}&cids=${proof.company_id}`,
+                    { waitUntil: 'domcontentloaded', timeout: 120000 }),
+            ]);
+            await cards.first().waitFor();
+        }
         await page.screenshot({ path: path.join(output, 'desktop.png'), fullPage: true });
         await page.setViewportSize({ width: 390, height: 844 });
         await page.waitForTimeout(500);
         await page.locator('.o_packing_dashboard').screenshot({ path: path.join(output, 'mobile.png') });
-        const overflow = await page.locator('.o_packing_kpis_seven').evaluate(el => el.scrollWidth > el.clientWidth + 1);
+        const overflow = await page.locator('.o_packing_kpis_panel').evaluate(el => el.scrollWidth > el.clientWidth + 1);
         assert.equal(overflow, false, 'Cards overflow on mobile');
         await page.setViewportSize({ width: 1440, height: 1000 });
         await cards.nth(1).click();
@@ -81,7 +108,7 @@ const assert = require('node:assert/strict');
         }
         assert.equal(errors.length, 0, errors.join('; '));
         const report = { host: proof.host, labels, periods: 4, speciesFilter: options.length > 1,
-            availableSpecies: initialData.species.length, customDates: true, whiteHeading: true, mobileOverflow: false, drilldown: true, formOpened, errors };
+            availableSpecies: initialData.species.length, customDates: true, whiteHeading: true, mobileOverflow: false, drilldown: true, formOpened, productionFormOpened, errors };
         fs.writeFileSync(path.join(output, 'ui-result.json'), JSON.stringify(report, null, 2));
         console.log('PACKING_DASHBOARD_UI_OK ' + JSON.stringify(report));
     } catch (error) {

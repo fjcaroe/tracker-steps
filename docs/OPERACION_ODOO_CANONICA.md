@@ -1,5 +1,14 @@
 # Operación y publicación de Odoo
 
+T272 usa `packing-dashboard` en Desarrollo, Cerro El Plomo y QA-Cerro. El
+panel separa kilos de exportación producidos en OT terminadas y kilos de
+recepciones de fruta embalada validadas, según la fecha de cada operación y
+sin duplicar repaletizados. Las últimas OT muestran especie, variedad, kilos
+por resultado y porcentajes sobre los kilos a proceso. Resaltar en rojo
+la exportación bajo 80 %. Verificar ambas tarjetas y sus tarjas, la tabla y
+el acceso a la OT con el perfil existente. Publicar el mismo paquete
+certificado en copias frescas, con respaldo, bloqueo y paridad.
+
 T271 ajusta el PDF mensual de Packing en Desarrollo, Cerro El Plomo y
 QA-Cerro. En el comprador y encabezado usar la casa matriz nativa de la
 sucursal. Mostrar el tipo de cambio guardado, calibre después de variedad,

@@ -20,7 +20,7 @@
     </xpath>
     <xpath expr="//section[hasclass('o_packing_kpis')]" position="replace">
       <div t-if="state.data.notice" class="alert alert-info" role="status"><t t-esc="state.data.notice"/></div>
-      <section class="o_packing_kpis o_packing_kpis_seven" aria-label="Indicadores de Packing">
+      <section class="o_packing_kpis o_packing_kpis_panel" aria-label="Indicadores de Packing">
         <button t-foreach="dashboardKpis" t-as="metric" t-key="metric[0]" type="button" class="o_packing_kpi" t-on-click="() => this.openKpi(metric[0])">
           <span t-esc="metric[1]"/>
           <strong t-esc="formatNumber(state.data.kpis[metric[0]], metric[0] === 'open_productions' ? 0 : 2)"/>
@@ -29,6 +29,32 @@
       </section>
       <p class="o_packing_stock_hint">Stock actual de las tarjas del período seleccionado. Los repaletizados no duplican los kilos recibidos ni producidos.</p>
       <p t-if="state.data.undated_shipments" class="alert alert-warning" role="status"><t t-esc="state.data.undated_shipments"/> tarjas despachadas no tienen fecha de salida comprobable y no se incluyen en kilos embarcados.</p>
+    </xpath>
+    <xpath expr="//div[hasclass('o_packing_recent')][@t-if='state.data.recent_productions.length']" position="replace">
+      <div t-if="state.data.recent_productions.length" class="o_packing_recent_table" tabindex="0" role="region" aria-label="Detalle de órdenes de trabajo recientes">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">OT</th><th scope="col">Especie</th><th scope="col">Variedad</th>
+              <th scope="col">Kg a proceso</th><th scope="col">Kg exportación</th>
+              <th scope="col">Comercial</th><th scope="col">Precalibre</th><th scope="col">Desecho</th>
+              <th scope="col">Merma</th><th scope="col">% exportación</th><th scope="col">% merma</th>
+              <th scope="col">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr t-foreach="state.data.recent_productions" t-as="row" t-key="row.id">
+              <th scope="row"><button type="button" class="btn btn-link" t-on-click="() => this.openProduction(row.id)" t-esc="row.name"/></th>
+              <td t-esc="row.species || '—'"/><td t-esc="row.variety || '—'"/>
+              <td t-foreach="['input_kg', 'export_kg', 'commercial_kg', 'precaliber_kg', 'waste_kg', 'loss_kg']"
+                  t-as="measure" t-key="measure" class="o_packing_measure" t-esc="formatNumber(row[measure], 1)"/>
+              <td class="o_packing_measure" t-att-class="{'o_packing_low_export': row.export_percent !== null and row.export_percent &lt; 80}" t-esc="formatDashboardPercent(row.export_percent)"/>
+              <td class="o_packing_measure" t-esc="formatDashboardPercent(row.loss_percent)"/>
+              <td t-esc="row.state_label"/>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </xpath>
   </t>
 </templates>

@@ -1,4 +1,4 @@
-"""T201: native panel, permissions, real company data and drill-down consistency."""
+"""T272: native panel, permissions, real company data and drill-down consistency."""
 import importlib
 import json
 from pathlib import Path
@@ -19,7 +19,14 @@ try:
         assert etree.fromstring(form['arch']).tag == 'form'
     result = scoped['step.packing.order'].get_dashboard_data('month')
     assert result['company_name'] == scoped.company.display_name
-    assert len(result['actions']) == 7
+    assert len(result['actions']) == 9
+    packing_ids = set(result['actions']['packing_export_kg']['domain'][0][2])
+    received_ids = set(result['actions']['received_export_kg']['domain'][0][2])
+    assert packing_ids.isdisjoint(received_ids)
+    for row in result['recent_productions']:
+        production = scoped['step.packing.production'].browse(row['id'])
+        assert row['variety'] == (production.fruit_variety_id.display_name or '')
+        assert row['export_percent'] == (row['export_kg'] / row['input_kg'] * 100 if row['input_kg'] > 0 else None)
     for key, action in result['actions'].items():
         records = scoped[action['res_model']].search(action['domain'])
         assert all(not row.company_id or row.company_id == scoped.company for row in records)
@@ -41,8 +48,8 @@ try:
         branch_results.append({'company': company.id, 'kpis': data['kpis']})
     assets = env['ir.asset']._get_asset_paths('web.assets_backend', {})
     assert any('step_packing_dashboard/static/src/dashboard.js' in str(asset) for asset in assets)
-    print('MANAGEMENT_REGISTRY_OK '+json.dumps({'ticket':201,'versions':EXPECTED,'native_menu_and_forms':True,
-        'existing_profile':scoped.uid,'company':scoped.company.id,'seven_drilldowns':True,
+    print('MANAGEMENT_REGISTRY_OK '+json.dumps({'ticket':272,'versions':EXPECTED,'native_menu_and_forms':True,
+        'existing_profile':scoped.uid,'company':scoped.company.id,'drilldowns':True,
         'filters':result['filters'],'kpis':result['kpis'],'branches':branch_results,'writes':False},default=str))
 finally:
     env.cr.rollback()

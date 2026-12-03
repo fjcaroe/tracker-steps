@@ -11,10 +11,14 @@ patch(StepPackingDashboard.prototype, {
             ["received_kg", "Kilos a proceso recibidos", "Tarjas C · fecha de recepción"],
             ["processed_kg", "Kilos procesados", "Tarjas C consumidas · fecha de proceso"],
             ["stock_input_kg", "Stock kilos a proceso", "Tarjas C validadas · ingresadas en el período"],
-            ["export_kg", "Kilos exportación", "Tarjas E · fecha de producción o recepción"],
+            ["packing_export_kg", "Kilos exportación packing", "Tarjas E · fecha de proceso"],
+            ["received_export_kg", "Kilos exportación recibidos", "Fruta embalada · fecha de recepción"],
             ["shipped_kg", "Kilos embarcados", "Tarjas E despachadas · fecha de salida"],
             ["stock_export_kg", "Stock kilos exportación", "Tarjas E validadas · producidas en el período"],
         ];
+    },
+    formatDashboardPercent(value) {
+        return value == null ? "—" : this.formatNumber(value, 1) + " %";
     },
     async loadDashboard() {
         const request = this.dashboardRequest = (this.dashboardRequest || 0) + 1;

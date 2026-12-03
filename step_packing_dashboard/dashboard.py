@@ -10,6 +10,25 @@ class PackingDashboard(models.Model):
     def _dashboard_day(self, value):
         return fields.Datetime.context_timestamp(self, value).date() if value else False
 
+    def _dashboard_production_row(self, production):
+        input_kg = production.step_packing_input_kg
+        export_kg = production.step_packing_export_kg
+        loss_kg = production.step_packing_loss_kg
+        return {
+            'id': production.id, 'name': production.name, 'state': production.state,
+            'state_label': dict(production._fields['state'].selection).get(production.state),
+            'order': production.step_packing_order_id.name or '',
+            'product': production.product_id.display_name or '',
+            'species': production.fruit_species_id.display_name or '',
+            'variety': production.fruit_variety_id.display_name or '',
+            'input_kg': input_kg, 'export_kg': export_kg, 'loss_kg': loss_kg,
+            'commercial_kg': production.step_packing_commercial_kg,
+            'precaliber_kg': production.step_packing_precaliber_kg,
+            'waste_kg': production.step_packing_waste_kg,
+            'export_percent': export_kg / input_kg * 100 if input_kg > 0 else None,
+            'loss_percent': loss_kg / input_kg * 100 if input_kg > 0 else None,
+        }
+
     @api.model
     def get_dashboard_data(self, period='season', date_from=None, date_to=None, species_id=None):
         """Read native records in the active company; never manufacture stock totals.
@@ -41,6 +60,17 @@ class PackingDashboard(models.Model):
         completed_productions = productions.filtered(lambda p: p.state in ('closed', 'costed', 'accounted'))
         traced_tags = (completed_productions.step_packing_input_tag_ids | completed_productions.step_packing_output_tag_ids
                        | repack_lines.source_package_id | repack_lines.target_package_id | receipt_lines.package_id)
+        production_days = {
+            tag.id: production.date for production in completed_productions
+            for tag in production.step_packing_output_tag_ids
+        }
+        packed_receipt_days = {}
+        for line in receipt_lines.filtered(lambda row: row.picking_id.step_fruit_reception_kind == 'packed'):
+            day = self._dashboard_day(line.picking_id.date_done)
+            if day:
+                tag_id = line.package_id.id
+                packed_receipt_days[tag_id] = min(day, packed_receipt_days.get(tag_id, day))
+        completed_production_ids = set(completed_productions.ids)
         tags = self.env['stock.quant.package'].search([
             '|', ('company_id', '=', company.id), '&', ('company_id', '=', False), ('id', 'in', traced_tags.ids),
             ('is_fruit_tag', '=', True), ('step_tag_kind', 'in', ['C', 'E']),
@@ -48,6 +78,10 @@ class PackingDashboard(models.Model):
         parents = {}
         for line in repack_lines:
             parents.setdefault(line.target_package_id.id, set()).add(line.source_package_id.id)
+        for tag in tags.filtered(lambda row: row.step_tag_kind == 'E'):
+            production = tag.step_packing_production_id
+            if production.id in completed_production_ids:
+                production_days.setdefault(tag.id, production.date)
         tag_by_id = {tag.id: tag for tag in tags}
         origin_dates = {}
 
@@ -63,8 +97,12 @@ class PackingDashboard(models.Model):
             days = [day for day in days if day]
             if days:
                 day = min(days)
+            elif tag.step_tag_kind == 'E' and tag.id in production_days:
+                day = production_days[tag.id]
             elif tag.step_tag_kind == 'E' and tag.step_packing_production_id:
                 day = tag.step_packing_production_id.date
+            elif tag.step_tag_kind == 'E' and tag.id in packed_receipt_days:
+                day = packed_receipt_days[tag.id]
             else:
                 receipt = tag.step_process_reception_id
                 day = self._dashboard_day(receipt.date_done if receipt.state == 'done' else False)
@@ -113,6 +151,10 @@ class PackingDashboard(models.Model):
         roots = cohort.filtered(lambda t: t.id not in parents)
         received = roots.filtered(lambda t: t.step_tag_kind == 'C')
         exported = roots.filtered(lambda t: t.step_tag_kind == 'E')
+        export_roots = tags.filtered(lambda t: t.step_tag_kind == 'E' and t.id not in parents and selected_tag(t))
+        packing_exports = export_roots.filtered(lambda t: selected_day(production_days.get(t.id)))
+        received_exports = export_roots.filtered(
+            lambda t: t.id not in production_days and selected_day(packed_receipt_days.get(t.id)))
         process_tags = selected_productions.filtered(
             lambda p: p.state in ('closed', 'costed', 'accounted')).step_packing_input_tag_ids
         processed = (tags & process_tags).filtered(lambda t: t.step_tag_kind == 'C'
@@ -142,8 +184,10 @@ class PackingDashboard(models.Model):
         to_close = open_productions.filtered(lambda p: p.state == 'validated')
         to_validate = open_productions.filtered(lambda p: p.state == 'created')
         groups = {'received_kg': received, 'processed_kg': processed, 'stock_input_kg': stock_c,
-                  'export_kg': exported, 'shipped_kg': shipped, 'stock_export_kg': stock_e}
+                  'packing_export_kg': packing_exports, 'received_export_kg': received_exports,
+                  'shipped_kg': shipped, 'stock_export_kg': stock_e}
         kpis = {key: sum(records.mapped('step_actual_kg')) for key, records in groups.items()}
+        kpis['export_kg'] = sum(exported.mapped('step_actual_kg'))
         kpis['open_productions'] = len(open_productions)
         # Retain keys consumed by previous clients while replacing their UI.
         kpis['open_orders'] = len(selected_orders.filtered(lambda p: p.state in ('draft', 'validated')))
@@ -151,6 +195,7 @@ class PackingDashboard(models.Model):
         actions = {key: {'type': 'ir.actions.act_window', 'name': _('Tarjas de Packing'),
                         'res_model': 'stock.quant.package', 'view_mode': 'list,form', 'views': [(False, 'list'), (False, 'form')],
                         'domain': [('id', 'in', records.ids)]} for key, records in groups.items()}
+        actions['export_kg'] = dict(actions['packing_export_kg'], domain=[('id', 'in', exported.ids)])
         actions['open_productions'] = {'type': 'ir.actions.act_window', 'name': _('OT abiertas'),
             'res_model': 'step.packing.production', 'view_mode': 'list,form', 'views': [(False, 'list'), (False, 'form')],
             'domain': [('id', 'in', open_productions.ids)]}
@@ -169,8 +214,5 @@ class PackingDashboard(models.Model):
             'recent_orders': [{'id': p.id, 'name': p.name, 'state': p.state,
                 'state_label': dict(p._fields['state'].selection).get(p.state),
                 'boxes': p.planned_boxes, 'kg': p.planned_kg} for p in selected_orders[:6]],
-            'recent_productions': [{'id': p.id, 'name': p.name, 'state': p.state,
-                'state_label': dict(p._fields['state'].selection).get(p.state),
-                'order': p.step_packing_order_id.name or '', 'product': p.product_id.display_name or '',
-                'input_kg': p.step_packing_input_kg} for p in selected_productions[:6]],
+            'recent_productions': [self._dashboard_production_row(p) for p in selected_productions[:6]],
         }
