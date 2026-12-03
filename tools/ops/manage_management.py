@@ -466,6 +466,8 @@ def main():
     parser.add_argument('--pdf-review', type=Path, help='T141 native PDF visual review for this exact destination proof')
     parser.add_argument('--approval-dir', type=Path)
     parser.add_argument('--development-proof', type=Path)
+    parser.add_argument('--t267-cerro-first', action='store_true',
+                        help='Use the certified Development copy for the explicitly authorized T267 Cerro-first release')
     parser.add_argument('--reception-lot-plan', type=Path, help='T165 approved private receipt/lot mapping, Cerro only')
     parser.add_argument('--reception-product-plan', type=Path, help='T196 approved private product and receipt correction, Cerro only')
     parser.add_argument('--packing-output-lot-plan', type=Path, help='T166 approved private OT/output-lot mapping, Cerro only')
@@ -479,6 +481,10 @@ def main():
     parser.add_argument('--proforma-policy-plan', type=Path, help='Private reviewed draft and unchanged configured taxes; Cerro review 1')
     parser.add_argument('--shared-producer-reception', type=Path, help='Private T194 Cerro receipt and existing operator identities')
     args = parser.parse_args()
+    if args.t267_cerro_first:
+        assert (args.action, args.environment, args.kind, args.run_id) == (
+            'deploy', 'cerro', 'reception-excel', 't267_6ae177f3')
+        assert args.development_proof
     if args.with_master_access and args.kind != 'reception-excel':
         parser.error('--with-master-access requires --kind reception-excel')
     if args.with_fruit_report_date and args.kind != 'reception-excel':
@@ -1255,6 +1261,17 @@ def main():
                 certified = json.loads((args.development_proof / 'qa_passed.json').read_text())
                 assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
                 assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
+            elif args.t267_cerro_first:
+                assert proof['commit'] == '6ae177f37634439476b26c1f4621359c2e2e34e8'
+                assert release_sha == '9da94133f09543c65c66cc534318440996cad07389951b236d2948cde3b39b19'
+                assert proof['versions'] == {'step_packing_ticket_revision': '18.0.1.2.13'}
+                expected = stage.parent / ('management_development_' + args.run_id)
+                assert args.development_proof.resolve() == expected.resolve()
+                certified = json.loads((expected / 'qa_passed.json').read_text())
+                assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
+                assert certified['database'] == 'MANAGEMENT_QA_DEVELOPMENT_' + args.run_id
+                assert passed['environment'] == 'cerro' and passed['business_preserved']
+                print('T267_CERRO_FIRST_CERTIFIED', flush=True)
             elif args.kind == 'sag-traceability':
                 # Every byte already reviewed in the two original Development
                 # releases; the combined package also passed Development tests.

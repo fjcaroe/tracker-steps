@@ -14,6 +14,8 @@ Validar primero
 en las copias privadas usando Desarrollo como QA de ingeniería. Por el orden
 solicitado, publicar el mismo paquete certificado en Cerro y después en
 Desarrollo y QA-Cerro, con respaldo, bloqueo y verificación de paridad.
+La opción --t267-cerro-first está limitada al paquete de T267 y exige los
+certificados del mismo paquete en Desarrollo y Cerro antes de publicar.
 
 T264 actualiza `harvest-operations` en Desarrollo, Cerro El Plomo y QA-Cerro.
 La pestaña Costeo en dólares presenta el costo empresa de cosecha propia y
