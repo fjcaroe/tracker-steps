@@ -154,7 +154,10 @@ class MrpProduction(models.Model):
             "production_id": native.id, "material_cost": material_cost, "work_cost": work_cost,
             "overhead_cost": overhead_cost, "normal_waste": normal, "abnormal_waste": abnormal,
             "abnormal_cost": abnormal_cost, "produced": produced, "useful": useful, "sold": sold,
-            "unit_cost": unit_cost, "tray_cost": unit_cost * native.step_nursery_plan_ids[:1].cycle_id.cells_per_tray,
+            "unit_cost": unit_cost, "tray_cost": unit_cost * (
+                1 if native.step_nursery_plan_ids[:1].cycle_id.quantity_basis == "trays"
+                else native.step_nursery_plan_ids[:1].cycle_id.cells_per_tray
+            ),
             "sales_cost": sales_cost, "balance_cost": useful_total - sales_cost,
             "allocation_ids": [Command.set(overhead_rows.ids)],
         }
@@ -175,7 +178,7 @@ class NurseryBatchCostReport(models.TransientModel):
     abnormal_cost = fields.Monetary(string="Costo separado de merma anormal", readonly=True)
     useful = fields.Float(string="Unidades útiles", readonly=True)
     sold = fields.Float(string="Unidades vendidas netas", readonly=True)
-    unit_cost = fields.Float(string="Costo por planta útil", digits=(16, 6), readonly=True)
+    unit_cost = fields.Float(string="Costo por unidad útil", digits=(16, 6), readonly=True)
     tray_cost = fields.Float(string="Costo por bandeja completa", digits=(16, 4), readonly=True)
     sales_cost = fields.Monetary(string="Costo de entregas netas", readonly=True)
     balance_cost = fields.Monetary(string="Costo de saldo útil", readonly=True)

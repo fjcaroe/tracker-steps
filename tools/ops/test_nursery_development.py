@@ -19,7 +19,7 @@ MODULE = "step_nursery_operations"
 ODOO = "/opt/odoo18/odoo-bin"
 
 
-def check(run_id):
+def check(run_id, pilot_file=None):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
@@ -42,7 +42,10 @@ def check(run_id):
     cfg = config(source_config)
     data = stage / "data"
     data.mkdir(mode=0o700)
-    os.chown(data, user.pw_uid, user.pw_gid)
+    from move_ecoplantas_to_development import store_copy
+    store_copy(cfg, TARGET["database"], data / "filestore" / db)
+    for path in (data, *data.rglob("*")):
+        os.chown(path, user.pw_uid, user.pw_gid)
     role = cfg["options"]["db_user"]
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -69,12 +72,14 @@ def check(run_id):
             query(db, "UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;")
             uuid = "SELECT value FROM ir_config_parameter WHERE key='database.uuid'"
             assert query(db, uuid) != query(TARGET["database"], uuid)
+            install = MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
             odoo(conf, db, os_user, ODOO, stage / "test.log",
-                 args=("-i", MODULE, "--test-tags", "/" + MODULE, "--stop-after-init"))
+                 args=("-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
             logfile = (stage / "test.log").read_text()
             result = re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", logfile)
             assert result, str(stage / "test.log")
             assert not query(db, "SELECT id FROM ir_cron WHERE active UNION ALL SELECT id FROM ir_mail_server WHERE active")
+            pilot = run_pilot(conf, db, os_user, stage, pilot_file, exercise=True) if pilot_file else None
         finally:
             run("sudo", "-u", "postgres", "dropdb", "--if-exists", db)
             (stage / "development.dump").unlink()
@@ -82,7 +87,33 @@ def check(run_id):
     assert file_hash(source_config) == source_hash
     proof = {"package_sha256": identity, "test_count": int(result.group(1)), "database": "development copy"}
     (stage / "result.json").write_text(json.dumps(proof) + "\n")
+    if pilot_file:
+        proof.update(pilot=pilot, payload_sha256=file_hash(pilot_file), config_sha256=source_hash)
+        (stage / "result.json").write_text(json.dumps(proof) + "\n")
     print("NURSERY_QA_OK " + json.dumps(proof), flush=True)
+
+
+def run_pilot(conf, db, os_user, stage, pilot_file, *, exercise):
+    payload = pilot_file.read_text(encoding="utf-8-sig")
+    code = (HERE / "ecoplantas_pilot_data.py").read_text(encoding="utf-8")
+    code += f"""
+import json
+spec = json.loads({payload!r})
+company, = env['res.company'].search([('name', '=', 'EcoPlantas'), ('active', '=', True)])
+result = load_pilot(env, spec, company.id)
+repeat = load_pilot(env, spec, company.id)
+assert repeat['records'] == result['records'] and not repeat['created']
+result['views'] = verify_pilot(env, spec, company.id, result)
+"""
+    if exercise:
+        code += "result['exercise'] = exercise_pilot(env, spec, company.id, result)\\n".replace("\\n", "\n")
+        code += "env.cr.rollback()\n"
+    else:
+        code += "env.cr.commit()\n"
+    code += "print('ECO_PILOT_PROOF '+json.dumps(result))\n"
+    output = odoo(conf, db, os_user, ODOO, stage / "pilot.log", code)
+    line, = [line for line in output.splitlines() if line.startswith("ECO_PILOT_PROOF ")]
+    return json.loads(line.split(" ", 1)[1])
 
 
 def _neutralize(conf, db, user, stage):
@@ -98,7 +129,8 @@ def _neutralize(conf, db, user, stage):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id")
+    parser.add_argument("--pilot-file", type=Path)
     arguments = parser.parse_args()
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        check(arguments.run_id)
+        check(arguments.run_id, arguments.pilot_file)

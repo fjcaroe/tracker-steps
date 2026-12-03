@@ -50,7 +50,7 @@ class NurseryOfflineController(Controller):
     def orders(self, company_id):
         user = self._user()
         if company_id not in user.company_ids.ids:
-            raise Forbidden()
+            return request.make_json_response({"error": "Empresa no autorizada."}, headers=PRIVATE, status=403)
         orders = request.env["mrp.production"].with_context(allowed_company_ids=[company_id]).search([
             ("company_id", "=", company_id), ("step_nursery_plan_ids", "!=", False),
             ("state", "not in", ["done", "cancel"]),
@@ -62,7 +62,7 @@ class NurseryOfflineController(Controller):
         user = self._user()
         try:
             if int(uid) != user.id or int(company) not in user.company_ids.ids:
-                raise Forbidden()
+                return request.make_json_response({"error": "Empresa no autorizada."}, headers=PRIVATE, status=403)
             company = int(company)
             if not batch or len(batch) > 64000:
                 raise ValueError

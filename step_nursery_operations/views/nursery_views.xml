@@ -16,7 +16,9 @@
             <form><sheet><group><group><field name="name"/><field name="company_id" groups="base.group_multi_company"/>
                 <field name="species_id"/><field name="season_id"/></group>
                 <group><field name="cycle_days"/><field name="extra_pct"/><field name="tray_id"/>
-                <field name="cells_per_tray"/></group></group></sheet></form>
+                <field name="cells_per_tray"/><field name="quantity_basis"/>
+                <field name="seeds_per_tray" invisible="quantity_basis == 'plants'"/>
+                <field name="chamber_days"/><field name="growing_days"/></group></group></sheet></form>
         </field>
     </record>
     <record id="view_nursery_plan_list" model="ir.ui.view">
@@ -35,9 +37,11 @@
         <field name="model">step.nursery.plan</field>
         <field name="arch" type="xml">
             <form>
-                <header><button name="action_create_production" type="object" string="Crear orden de siembra"
+                <header><button name="action_create_production" type="object" string="Preparar orden de siembra"
                                 class="oe_highlight" invisible="production_id"/>
                     <button name="action_create_production" type="object" string="Abrir orden" invisible="not production_id"/>
+                    <button name="action_reserve_capacity" type="object" string="Reservar cámara e invernadero"
+                            invisible="not chamber_id or not greenhouse_id or slot_ids"/>
                 </header>
                 <sheet>
                     <group><group string="Pedido">
@@ -52,6 +56,12 @@
                         <field name="production_id"/>
                     </group></group>
                     <notebook><page string="Ocupación">
+                        <group>
+                            <field name="chamber_id" readonly="slot_ids"
+                                   domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
+                            <field name="greenhouse_id" readonly="slot_ids"
+                                   domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
+                        </group>
                         <field name="slot_ids">
                             <list editable="bottom" decoration-danger="over_capacity">
                                 <field name="operation_id" domain="[('bom_id', '=', parent.bom_id)]"/>

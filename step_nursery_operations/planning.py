@@ -3,6 +3,7 @@ from datetime import timedelta
 from math import ceil
 
 from odoo import _, api, fields, models
+from odoo.tools import float_compare
 from odoo.exceptions import UserError, ValidationError
 
 
@@ -20,9 +21,16 @@ class NurseryCycle(models.Model):
     tray_id = fields.Many2one("product.product", string="Bandeja retornable", required=True,
                               check_company=True, ondelete="restrict")
     cells_per_tray = fields.Integer(string="Cavidades por bandeja", required=True)
+    quantity_basis = fields.Selection(
+        [("plants", "Plantines"), ("trays", "Bandejas")], default="plants", required=True,
+        string="Unidad comercial y de fabricación",
+    )
+    seeds_per_tray = fields.Integer(string="Semillas por bandeja según receta")
+    chamber_days = fields.Integer(string="Días en cámara")
+    growing_days = fields.Integer(string="Días de desarrollo")
     _sql_constraints = [
-        ("cycle_key", "UNIQUE(company_id, species_id, season_id)",
-         "Ya hay parámetros para esta especie y temporada."),
+        ("cycle_key", "UNIQUE(company_id, species_id, season_id, tray_id)",
+         "Ya hay parámetros para esta especie, temporada y formato de bandeja."),
         ("cycle_bounds", "CHECK(cycle_days > 0 AND cells_per_tray > 0 AND extra_pct BETWEEN 0 AND 100)",
          "El ciclo y las cavidades deben ser positivos; la sobre-siembra debe estar entre 0 y 100 %."),
     ]
@@ -51,6 +59,9 @@ class NurseryPlan(models.Model):
     production_id = fields.Many2one("mrp.production", string="Orden de producción",
                                      check_company=True, ondelete="restrict", readonly=True, copy=False)
     slot_ids = fields.One2many("step.nursery.slot", "plan_id", string="Ocupación por etapa")
+    chamber_id = fields.Many2one("stock.location", string="Cámara de germinación", check_company=True)
+    greenhouse_id = fields.Many2one("stock.location", string="Invernadero de desarrollo", check_company=True)
+
     _sql_constraints = [
         ("sale_line_key", "UNIQUE(sale_line_id)", "Esta línea ya tiene un plan de siembra."),
     ]
@@ -60,7 +71,8 @@ class NurseryPlan(models.Model):
         self.promised_at = self.sale_line_id.order_id.commitment_date or False
 
     @api.depends("sale_line_id.product_uom_qty", "sale_line_id.product_uom",
-                 "promised_at", "cycle_id.cycle_days", "cycle_id.extra_pct", "cycle_id.cells_per_tray")
+                 "promised_at", "cycle_id.cycle_days", "cycle_id.extra_pct", "cycle_id.cells_per_tray",
+                 "cycle_id.quantity_basis", "cycle_id.seeds_per_tray")
     def _compute_targets(self):
         unit = self.env.ref("uom.product_uom_unit")
         for plan in self:
@@ -69,10 +81,17 @@ class NurseryPlan(models.Model):
             if plan.sale_line_id.product_uom.category_id == unit.category_id:
                 ordered = plan.sale_line_id.product_uom._compute_quantity(
                     plan.sale_line_id.product_uom_qty, unit, round=False)
-            plan.promised_units = ceil(round(max(0, ordered), 6))
-            required = ceil(round(plan.promised_units * (1 + plan.cycle_id.extra_pct / 100), 6))
-            plan.tray_count = ceil(required / plan.cycle_id.cells_per_tray) if plan.cycle_id.cells_per_tray else 0
-            plan.sowing_units = plan.tray_count * plan.cycle_id.cells_per_tray
+            quantity = ceil(round(max(0, ordered), 6))
+            cycle = plan.cycle_id
+            if cycle.quantity_basis == "trays":
+                plan.tray_count = quantity
+                plan.promised_units = quantity * cycle.cells_per_tray
+                plan.sowing_units = quantity * (cycle.seeds_per_tray or cycle.cells_per_tray)
+            else:
+                plan.promised_units = quantity
+                required = ceil(round(quantity * (1 + cycle.extra_pct / 100), 6))
+                plan.tray_count = ceil(required / cycle.cells_per_tray) if cycle.cells_per_tray else 0
+                plan.sowing_units = plan.tray_count * cycle.cells_per_tray
 
     @api.constrains("sale_line_id", "cycle_id", "bom_id", "promised_at")
     def _check_recipe(self):
@@ -122,11 +141,26 @@ class NurseryPlan(models.Model):
         picking_type = order.warehouse_id.manu_type_id
         if not picking_type:
             raise UserError(_("Configure un tipo de fabricación en la bodega del pedido."))
-        native = self.env["mrp.production"].with_company(self.company_id).create({
+        manufacturing_quantity = self.tray_count if self.cycle_id.quantity_basis == "trays" else self.sowing_units
+        productions = self.env["mrp.production"].with_company(self.company_id)
+        existing = productions.search([
+            ("sale_line_id", "=", self.sale_line_id.id), ("company_id", "=", self.company_id.id),
+            ("product_id", "=", self.product_id.id), ("state", "!=", "cancel"),
+        ])
+        if existing:
+            planned = sum(mo.product_uom_id._compute_quantity(mo.product_qty, unit, round=False) for mo in existing)
+            if len(existing) != 1 or existing.bom_id != self.bom_id or float_compare(
+                planned, manufacturing_quantity, precision_rounding=unit.rounding,
+            ):
+                raise UserError(_("Revise las órdenes generadas por abastecimiento para esta línea antes de crear otra."))
+            super(NurseryPlan, self).write({"production_id": existing.id})
+            return self._production_action()
+        native = productions.create({
             "company_id": self.company_id.id,
             "product_id": self.product_id.id,
             "product_uom_id": self.product_id.uom_id.id,
-            "product_qty": unit._compute_quantity(self.sowing_units, self.product_id.uom_id, round=False),
+            "product_qty": unit._compute_quantity(manufacturing_quantity, self.product_id.uom_id, round=False),
+            "sale_line_id": self.sale_line_id.id,
             "bom_id": self.bom_id.id,
             "picking_type_id": picking_type.id,
             "origin": order.name,
@@ -135,6 +169,73 @@ class NurseryPlan(models.Model):
         })
         super(NurseryPlan, self).write({"production_id": native.id})
         return self._production_action()
+
+    def action_reserve_capacity(self):
+        self.ensure_one()
+        self.check_access("write")
+        if self.sale_line_id.order_id.state != "sale" or not self.sowing_at:
+            raise UserError(_("Confirme el pedido y su fecha antes de reservar capacidad."))
+        cycle = self.cycle_id
+        chamber, greenhouse = self.chamber_id, self.greenhouse_id
+        locations = chamber | greenhouse
+        if (len(locations) != 2 or cycle.chamber_days <= 0 or cycle.growing_days <= 0
+                or any(loc.company_id != self.company_id or loc.usage != "internal"
+                       or not loc.step_nursery_tray_capacity for loc in locations)):
+            raise UserError(_("Seleccione dos ubicaciones internas de la empresa con capacidad y duración por etapa."))
+        self.env.cr.execute("SELECT id FROM step_nursery_plan WHERE id = %s FOR UPDATE", (self.id,))
+        self.env.cr.execute(
+            "SELECT id FROM stock_location WHERE id IN %s ORDER BY id FOR UPDATE", (tuple(locations.ids),),
+        )
+        self.invalidate_recordset(["slot_ids"])
+        if self.slot_ids:
+            return True
+        if not self.tray_count:
+            raise UserError(_("La reserva requiere una cantidad positiva de bandejas."))
+
+        latest = fields.Datetime.context_timestamp(self.with_context(tz="America/Santiago"), self.sowing_at).date()
+        earliest = latest - timedelta(days=120)
+        last = latest + timedelta(days=cycle.chamber_days + cycle.growing_days - 1)
+        reservations = self.env["step.nursery.slot"].search([
+            ("location_id", "in", locations.ids), ("start_date", "<=", last), ("end_date", ">=", earliest),
+            ("plan_id.sale_line_id.order_id.state", "!=", "cancel"),
+            "|", ("plan_id.production_id", "=", False),
+            ("plan_id.production_id.state", "not in", ("cancel", "done")),
+        ])
+        occupied = defaultdict(int)
+        for slot in reservations:
+            start, end = max(earliest, slot.start_date), min(last, slot.end_date)
+            for index in range((end - start).days + 1):
+                occupied[(slot.location_id.id, start + timedelta(days=index))] += slot.trays
+
+        batches = []
+        remaining = self.tray_count
+        for offset in range(121):
+            start = latest - timedelta(days=offset)
+            stages = (
+                (chamber, start, cycle.chamber_days),
+                (greenhouse, start + timedelta(days=cycle.chamber_days), cycle.growing_days),
+            )
+            free = min(
+                loc.step_nursery_tray_capacity - occupied[(loc.id, date + timedelta(days=index))]
+                for loc, date, duration in stages for index in range(duration)
+            )
+            quantity = min(remaining, free)
+            if quantity <= 0:
+                continue
+            for loc, date, duration in stages:
+                for index in range(duration):
+                    occupied[(loc.id, date + timedelta(days=index))] += quantity
+                batches.append({
+                    "plan_id": self.id, "location_id": loc.id, "start_date": date,
+                    "end_date": date + timedelta(days=duration - 1), "trays": quantity,
+                })
+            remaining -= quantity
+            if not remaining:
+                break
+        if remaining:
+            raise UserError(_("Falta capacidad para %s bandejas en los 120 días anteriores a la siembra.", remaining))
+        self.env["step.nursery.slot"].create(batches)
+        return True
 
     def _production_action(self):
         self.production_id.check_access("read")
