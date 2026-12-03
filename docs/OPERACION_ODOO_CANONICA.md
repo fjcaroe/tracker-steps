@@ -1,5 +1,13 @@
 # Operación y publicación de Odoo
 
+T277 usa el paquete de Actividades en Desarrollo, Cerro El Plomo y QA-Cerro.
+La pestaña Costeo en dólares convierte el Costo Empresa de personal propio
+y el Total Trato de contratistas con la cotización nativa de la compañía
+legal para la fecha de la actividad o la última de los seis días anteriores.
+Muestra la fecha efectiva y avisa si falta cotización. Verificar ambos
+menús y el caso OC00003 de Cerro en copias frescas. Publicar el mismo
+paquete con respaldo, bloqueo y paridad.
+
 T276 usa `shipping-design` en Desarrollo, Cerro y QA-Cerro. El instructivo
 propone el recibidor del folio seleccionado y limita su selector al mismo
 contacto comercial. Verificar el folio 260 en una copia fresca de Cerro,

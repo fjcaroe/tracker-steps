@@ -1,0 +1,24 @@
+<odoo>
+    <record id="view_tarja_usd_cost" model="ir.ui.view">
+        <field name="name">step.tarja.usd.cost</field>
+        <field name="model">step.tarja</field>
+        <field name="inherit_id" ref="step_hr.view_step_tarja_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='Conta']" position="before">
+                <page name="activity_usd_cost" string="Costeo en dólares" invisible="state not in ['costo', 'conta']">
+                    <group>
+                        <field name="activity_currency_id" invisible="True"/>
+                        <field name="activity_usd_id" invisible="True"/>
+                        <field name="activity_cost_base"/>
+                        <field name="activity_usd_rate_date" invisible="not activity_usd_rate_date"/>
+                        <field name="activity_usd_rate" invisible="not activity_usd_rate_date"/>
+                        <field name="activity_cost_usd" invisible="not activity_usd_rate_date"/>
+                    </group>
+                    <div class="alert alert-info" role="status" invisible="activity_usd_rate_date">
+                        Falta una cotización de dólar para la fecha de la operación o alguno de los seis días anteriores.
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

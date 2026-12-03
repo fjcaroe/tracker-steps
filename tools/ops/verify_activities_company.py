@@ -109,6 +109,36 @@ def verify_contractor_worker_form(scoped):
     assert ('contratista_id', '=', parent.partner_id) in domain
 
 
+def verify_usd_cost_form(scoped):
+    model = scoped['step.tarja']
+    for name in ('menu_step_tarja_cost', 'menu_step_tarja_costo_contra'):
+        action = scoped.ref('step_hr.' + name).action._get_action_dict()
+        views = {kind: view_id for view_id, kind in action['views']}
+        arch = etree.fromstring(model.get_view(views['form'], 'form')['arch'])
+        page, = arch.xpath("//page[@name='activity_usd_cost']")
+        assert page.get('invisible') == "state not in ['costo', 'conta']"
+        assert page.xpath(".//field[@name='activity_cost_usd']")
+        assert page.xpath(".//field[@name='activity_usd_rate_date']")
+
+    if env.cr.dbname == 'CERRO_EL_PLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_'):
+        activity = model.search([('folio', '=', 'OC00003'), ('tarja_type', '=', 'contratista')])
+        if not activity:
+            assert scoped.company.id != 1
+            return
+        activity.ensure_one()
+        assert activity.company_id == scoped.company
+        names = ('date', 'activity_cost_base', 'activity_usd_rate_date',
+                 'activity_usd_rate', 'activity_cost_usd')
+        values, = activity.web_read({name: {} for name in names})
+        assert values['activity_cost_base'] == sum(activity.tarja_cost_line.mapped('trato_total'))
+        assert values['activity_usd_rate_date'] == values['date']
+        assert values['activity_usd_rate'] > 0
+        assert values['activity_cost_usd'] == activity.activity_usd_id.round(
+            values['activity_cost_base'] / values['activity_usd_rate']
+        )
+        print('MANAGEMENT_T277_CASE_OK ' + json.dumps(values, default=str))
+
+
 try:
     for name, version in EXPECTED.items():
         module = env['ir.module.module'].search([('name', '=', name)])
@@ -155,5 +185,9 @@ try:
         for scope in scopes:
             verify_contractor_worker_form(scope)
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 184, 'contractor_worker_form': True}))
+    if version >= (18, 0, 1, 3, 2):
+        for scope in scopes:
+            verify_usd_cost_form(scope)
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 277, 'usd_cost_form': True}))
 finally:
     env.cr.rollback()
