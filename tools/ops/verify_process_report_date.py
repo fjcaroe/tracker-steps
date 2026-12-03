@@ -33,6 +33,10 @@ for kind in ('process', 'packed'):
     assert pivot.xpath("/pivot/field[@name='reception_date'][@type='col'][@interval='week']")
     search = etree.fromstring(report.get_view(view_id=action.search_view_id.id, view_type='search')['arch'])
     assert search.xpath("//filter[@name='done']") and search.xpath("//filter[@date='reception_date']")
+    if kind == 'packed' and packed_by_schedule:
+        assert search.xpath("/search/field[@name='caliber_id']")
+        group_filter, = search.xpath("//filter[@name='by_caliber_id']")
+        assert safe_eval(group_filter.get('context'))['group_by'] == 'caliber_id'
     rows = report.search(domain + [('state', '=', 'done')], limit=50)
     different = 0
     for picking in rows.picking_id:
@@ -47,6 +51,11 @@ for kind in ('process', 'packed'):
         day = fields.Datetime.context_timestamp(report, expected).date().isoformat()
         assert group['__range']['reception_date:day']['from'][:10] == day
         assert all(float_is_zero(group[metric] - sum(receipt_rows.mapped(metric)), precision_digits=6)
+                   for metric in ('packaging_qty', 'kilos'))
+    if kind == 'packed' and packed_by_schedule:
+        assert all(row.caliber_id == row.tag_line_id.caliber_id for row in rows)
+        by_caliber = report.read_group([('id', 'in', rows.ids)], ['packaging_qty:sum', 'kilos:sum'], ['caliber_id'])
+        assert all(float_is_zero(sum(group[metric] for group in by_caliber) - sum(rows.mapped(metric)), precision_digits=6)
                    for metric in ('packaging_qty', 'kilos'))
     results[kind] = {'receipts_checked': len(rows.picking_id), 'distinct_dates': different}
 print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 275 if packed_by_schedule else 216, 'version': module.latest_version,

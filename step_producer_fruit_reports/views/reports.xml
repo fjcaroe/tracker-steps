@@ -93,13 +93,27 @@
     <field name="action" ref="action_process"/>
   </record>
   <menuitem id="inventory_process" name="Informe fruta a proceso" parent="stock.menu_warehouse_report" action="action_process" sequence="85" groups="stock.group_stock_user"/>
+  <record id="report_packed_search" model="ir.ui.view">
+    <field name="name">fruit.reception.report.packed.search</field>
+    <field name="model">step.fruit.reception.report</field>
+    <field name="inherit_id" ref="report_search"/>
+    <field name="mode">primary</field>
+    <field name="arch" type="xml">
+      <field name="packaging_id" position="after">
+        <field name="caliber_id"/>
+      </field>
+      <xpath expr="//filter[@name='by_packaging_id']" position="after">
+        <filter name="by_caliber_id" string="Calibre" context="{'group_by': 'caliber_id'}"/>
+      </xpath>
+    </field>
+  </record>
   <record id="action_packed" model="ir.actions.act_window">
     <field name="name">Informe fruta embalada</field>
     <field name="res_model">step.fruit.reception.report</field>
     <field name="view_mode">pivot,list</field>
     <field name="domain">[('reception_kind', '=', 'packed')]</field>
     <field name="context">{'search_default_done':1}</field>
-    <field name="search_view_id" ref="report_search"/>
+    <field name="search_view_id" ref="report_packed_search"/>
     <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'pivot','view_id':ref('report_pivot')}),(0,0,{'view_mode':'list','view_id':ref('report_list')})]"/>
   </record>
   <record id="step_producer_fruit_flow.menu_producer_packed_receptions" model="ir.ui.menu">

@@ -26,6 +26,7 @@ class FruitReceptionReport(models.Model):
     fundo_id = fields.Many2one('step.fundo', string='Fundo', readonly=True)
     species_id = fields.Many2one('step.especie', string='Especie', readonly=True)
     variety_id = fields.Many2one('step.variedad', string='Variedad', readonly=True)
+    caliber_id = fields.Many2one('step.packing.fruit.caliber', string='Calibre', readonly=True)
     lot_id = fields.Many2one('stock.lot', string='Lote de stock', readonly=True)
     lot_reference = fields.Char(string='Lote declarado en recepción', readonly=True)
     ambiguous_lot = fields.Boolean(string='Varios lotes en la tarja', readonly=True)
@@ -43,7 +44,7 @@ class FruitReceptionReport(models.Model):
             SELECT l.id,l.id AS tag_line_id,l.picking_id,p.company_id,p.step_fruit_reception_kind AS reception_kind,
                 COALESCE(p.scheduled_date,p.date_done,p.date) AS reception_date,p.state,
                 p.fruit_season_id AS season_id,f.partner_id AS producer_id,p.fruit_fundo_id AS fundo_id,
-                p.fruit_species_id AS species_id,l.variety_id AS variety_id,
+                p.fruit_species_id AS species_id,l.variety_id AS variety_id,l.caliber_id,
                 COALESCE(l.stock_lot_id,CASE WHEN lots.lot_count=1 THEN lots.lot_id END) AS lot_id,
                 p.fruit_lot AS lot_reference,
                 (l.stock_lot_id IS NULL AND lots.lot_count>1) AS ambiguous_lot,

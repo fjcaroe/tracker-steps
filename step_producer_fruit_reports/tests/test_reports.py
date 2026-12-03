@@ -9,7 +9,7 @@ from psycopg2 import IntegrityError
 
 @tagged('post_install', '-at_install')
 class FruitReportsCase(TransactionCase):
-    def sample(self, kind='process', done=True):
+    def sample(self, kind='process', done=True, with_caliber=False):
         env=self.env(context=dict(self.env.context,no_reset_password=True,tracking_disable=True,mail_create_nosubscribe=True))
         company=env.company
         company.step_fruit_inventory_enabled=True
@@ -25,12 +25,14 @@ class FruitReportsCase(TransactionCase):
         if not warehouse:warehouse=env['stock.warehouse'].create({'name':'QA FRUIT WH','code':uuid4().hex[:5].upper(),'company_id':company.id})
         lot=env['stock.lot'].create({'name':'QA-LOT-'+uuid4().hex[:8],'product_id':product.id,'company_id':company.id})
         tags=env['stock.quant.package'].create([{'name':'QA-TAG-'+uuid4().hex[:8],'is_fruit_tag':True,'step_tag_kind':'C' if kind=='process' else 'E'} for n in (1,2)])
+        caliber = env['step.packing.fruit.caliber'].create({'name': 'QA calibre'}) if with_caliber else False
         picking=env['stock.picking'].create({'partner_id':producer.id,'picking_type_id':warehouse.in_type_id.id,
             'location_id':warehouse.in_type_id.default_location_src_id.id,'location_dest_id':warehouse.lot_stock_id.id,
             'step_fruit_reception_kind':kind,'fruit_fundo_id':fundo.id,'fruit_species_id':species.id,'fruit_variety_id':variety.id,
             'fruit_season_id':season.id,'fruit_lot':'QA DECLARED LOT','step_fruit_gross_kg':150,
             'fruit_tag_line_ids':[Command.create({'tag_number':tag.name,'package_id':tag.id,'product_id':product.id,
-                'packaging_id':packaging.id,'stock_lot_id':lot.id,'uom_id':product.uom_id.id,'quantity':qty,'kilos':qty*5,'box_count':qty}) for tag,qty in zip(tags,(10,20))]})
+                'packaging_id':packaging.id,'stock_lot_id':lot.id,'uom_id':product.uom_id.id,'quantity':qty,'kilos':qty*5,
+                'box_count':qty,'caliber_id': caliber.id if caliber and qty == 10 else False}) for tag,qty in zip(tags,(10,20))]})
         picking.scheduled_date = datetime(2026,11,24,15)
         if done:
             if kind == 'process':
@@ -54,7 +56,7 @@ class FruitReportsCase(TransactionCase):
 
     def test_process_and_packed_receipt_totals_and_dimensions(self):
         for kind in ('process','packed'):
-            picking=self.sample(kind);rows=self.rows(picking)
+            picking=self.sample(kind, with_caliber=kind == 'packed');rows=self.rows(picking)
             self.assertEqual(len(rows),2)
             self.assertEqual(sum(rows.mapped('packaging_qty')),30)
             self.assertEqual(sum(rows.mapped('kilos')),150)
@@ -82,6 +84,15 @@ class FruitReportsCase(TransactionCase):
             self.assertEqual(len(months), 1)
             self.assertEqual(months[0]['__range']['reception_date:month']['from'][:10], '2026-11-01')
             self.assertEqual((months[0]['packaging_qty'], months[0]['kilos']), (30, 150))
+            if kind == 'packed':
+                caliber = picking.fruit_tag_line_ids.caliber_id
+                self.assertTrue(caliber)
+                self.assertEqual(rows.caliber_id, caliber)
+                by_caliber = rows.read_group([('id', 'in', rows.ids)],
+                                             ['packaging_qty:sum', 'kilos:sum'], ['caliber_id'])
+                totals = {group['caliber_id'][0] if group['caliber_id'] else False:
+                          (group['packaging_qty'], group['kilos']) for group in by_caliber}
+                self.assertEqual(totals, {caliber.id: (10, 50), False: (20, 100)})
 
     def test_pending_receipts_are_separate_from_done(self):
         picking=self.sample(done=False);rows=self.rows(picking)
