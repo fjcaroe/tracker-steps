@@ -19,12 +19,15 @@
             <field name="filename" invisible="1"/>
             <field name="reviewed" invisible="1"/>
             <field name="has_commercial" invisible="1"/>
+            <field name="has_waste" invisible="1"/>
             <field name="weight_category_id" invisible="1"/>
           </group>
         </group>
         <group invisible="not reviewed">
           <field name="preview" nolabel="1"/>
           <field name="commercial_product_id" invisible="not has_commercial" required="has_commercial"
+                 options="{'no_create': True}"/>
+          <field name="waste_product_id" invisible="not has_waste" required="has_waste"
                  options="{'no_create': True}"/>
           <field name="pallet_type_id" options="{'no_create': True}"/>
         </group>
@@ -64,6 +67,9 @@
         <field name="step_external_process_folio" invisible="not step_external_process_folio"/>
         <field name="step_external_process_line" invisible="not step_external_process_folio"/>
       </field>
+      <xpath expr="//field[@name='step_packing_output_tag_ids']/list/field[@name='fruit_caliber_id']" position="after">
+        <field name="step_external_pallet_folio" optional="show"/>
+      </xpath>
     </field>
   </record>
 </odoo>

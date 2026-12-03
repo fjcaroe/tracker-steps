@@ -15,6 +15,9 @@ _COMMERCIAL = 'fruta iqf mermas bajo calibre'
 _YIELD = 'rendimiento'
 _OVERWEIGHT = {'excedente de fruta por deshidratacion', 'sobre peso'}
 _COMMERCIAL_YIELD = 'fruta comercial iqf'
+_DETAILED_RESULTS = {'2': 'commercial', '3': 'waste'}
+_RESULT_YIELD = {'commercial': _COMMERCIAL_YIELD, 'waste': 'desecho'}
+_DETAIL_COLUMNS = {'folio pallet': 'tag', 'embalaje': 'packaging', 'kg bruto': 'gross_kilos'}
 _REQUIRED_SECTIONS = {
     'fruta procesada': 'Fruta procesada',
     'fruta embalada': 'Fruta embalada',
@@ -69,6 +72,7 @@ def process_rows(file, filename):
     grouped = defaultdict(lambda: defaultdict(list))
     invalid_headers = {}
     yield_kilos = {}
+    detailed = False
     try:
         sheet = workbook.worksheets[0]
         if sheet.max_row and sheet.max_row > 10050:
@@ -93,6 +97,11 @@ def process_rows(file, filename):
                 missing = [key for key in expected if key not in headers]
                 repeated = [key for key in expected if headers.count(key) > 1]
                 if not (missing or repeated):
+                    if section == _COMMERCIAL and any(key in headers for key in ('folio pallet', 'embalaje')):
+                        if any(headers.count(key) != 1 for key in _DETAIL_COLUMNS):
+                            raise UserError(_('Fila %s de Fruta IQF / Merma. Incluya una columna de Folio pallet, Embalaje y KG Bruto.', number))
+                        expected = {**expected, **_DETAIL_COLUMNS}
+                        detailed = True
                     columns = {target: headers.index(key) for key, target in expected.items()}
                     invalid_headers.pop(section, None)
                 elif section in _REQUIRED_SECTIONS and 'n op' in headers:
@@ -103,11 +112,11 @@ def process_rows(file, filename):
                 concept = header_key(row['concept'])
                 if concept == 'sobrepeso':
                     concept = 'sobre peso'
-                if concept in _OVERWEIGHT or concept == _COMMERCIAL_YIELD:
+                if concept in _OVERWEIGHT or concept in _RESULT_YIELD.values():
                     try:
                         if concept in yield_kilos:
                             raise ValueError
-                        yield_kilos[concept] = excel_number(row['kilos'])
+                        yield_kilos[concept] = excel_number(row['kilos'] or 0)
                     except (TypeError, ValueError) as error:
                         raise UserError(_('Fila %s. Revise el valor o la repetición del concepto de rendimiento.', number)) from error
                 continue
@@ -121,6 +130,14 @@ def process_rows(file, filename):
                 boxes, kilos = excel_number(row['boxes']), excel_number(row['kilos'])
                 if not boxes.is_integer() or boxes <= 0 or kilos <= 0:
                     raise ValueError
+                if section == _COMMERCIAL:
+                    if 'tag' in row:
+                        row['result'] = _DETAILED_RESULTS.get(reference(row['kind']))
+                        row['gross_kilos'] = excel_number(row['gross_kilos'])
+                        if not row['result'] or float_compare(row['gross_kilos'], kilos, precision_digits=2) < 0:
+                            raise ValueError
+                    else:
+                        row['result'] = 'commercial'
                 if section == 'fruta embalada':
                     row['export_kilos'] = excel_number(row['export_kilos'])
                     if row['export_kilos'] <= 0 or header_key(row['kind']) != 'pallet':
@@ -164,12 +181,16 @@ def process_rows(file, filename):
                                 columns=', '.join(_COLUMN_LABELS.get(key, key.capitalize()) for key in repeated)))
     if incomplete:
         raise UserError('\n'.join(incomplete))
-    commercial = [row for group in grouped.values() for row in group.get(_COMMERCIAL, [])]
-    if _COMMERCIAL_YIELD in yield_kilos:
-        if float_compare(sum(row['kilos'] for row in commercial), yield_kilos[_COMMERCIAL_YIELD], precision_digits=2):
-            raise UserError(_('Los kilos netos de las tarjas comerciales deben coincidir con Fruta comercial IQF en Rendimiento.'))
-    elif any(reference(row['kind']) != '5' for row in commercial):
-        raise UserError(_('Incluya Fruta comercial IQF en Rendimiento para confirmar los kilos comerciales de este archivo.'))
+    non_export = [row for group in grouped.values() for row in group.get(_COMMERCIAL, [])]
+    for result, concept in _RESULT_YIELD.items():
+        if result == 'waste' and not detailed:
+            continue
+        rows = [row for row in non_export if row['result'] == result]
+        if concept in yield_kilos:
+            if float_compare(sum(row['kilos'] for row in rows), yield_kilos[concept], precision_digits=2):
+                raise UserError(_('Los kilos netos de las tarjas de %(concept)s deben coincidir con Rendimiento.', concept=concept))
+        elif rows and (detailed or any(reference(row['kind']) != '5' for row in rows)):
+            raise UserError(_('Incluya %(concept)s en Rendimiento para comprobar los kilos del archivo.', concept=concept))
     overweight = [yield_kilos.get(concept, 0) for concept in _OVERWEIGHT]
     if len(grouped) != 1 and any(overweight):
         raise UserError(_('El sobrepeso de Rendimiento corresponde a todo el archivo. Separe el Excel por OP y línea.'))
@@ -198,6 +219,9 @@ class ExternalPackingOutput(models.Model):
     step_external_pallet_reference = fields.Char(string='Referencia del pallet en el Excel', readonly=True, copy=False)
     step_external_pallet_export_kg = fields.Float(string='Kg de exportación informados',
         digits='Stock Weight', readonly=True, copy=False)
+    step_external_pallet_folio = fields.Char(string='Folio pallet Excel', readonly=True, copy=False, index=True)
+    step_external_pallet_gross_kg = fields.Float(string='Kg brutos informados',
+        digits='Stock Weight', readonly=True, copy=False)
 
 
 class ExternalPackingProcessImport(models.TransientModel):
@@ -221,11 +245,15 @@ class ExternalPackingProcessImport(models.TransientModel):
     commercial_product_id = fields.Many2one('product.product', string='Producto de fruta comercial',
         check_company=True,
         domain="[('is_storable', '=', True), ('tracking', '!=', 'serial'), ('uom_id.category_id', '=', weight_category_id)]")
+    waste_product_id = fields.Many2one('product.product', string='Producto de desecho',
+        check_company=True,
+        domain="[('is_storable', '=', True), ('tracking', '!=', 'serial'), ('uom_id.category_id', '=', weight_category_id)]")
     pallet_type_id = fields.Many2one('stock.package.type', string='Tipo de pallet',
         check_company=True, domain="[('step_export_boxes_per_pallet', '>', 0)]",
         help='Indique el tipo de pallet si la tarja E anterior no tiene capacidad configurada.')
     weight_category_id = fields.Many2one('uom.category', default=lambda self: self.env.ref('uom.product_uom_kgm').category_id)
     has_commercial = fields.Boolean(readonly=True)
+    has_waste = fields.Boolean(readonly=True)
     mapping_ids = fields.One2many('step.external.packing.process.mapping', 'wizard_id')
     reviewed = fields.Boolean(readonly=True)
     preview = fields.Char(readonly=True)
@@ -259,6 +287,7 @@ class ExternalPackingProcessImport(models.TransientModel):
         self.reviewed = False
         self.preview = False
         self.has_commercial = False
+        self.has_waste = False
         self.mapping_ids = [Command.clear()]
 
     def _read_process(self):
@@ -271,7 +300,9 @@ class ExternalPackingProcessImport(models.TransientModel):
         self.ensure_one()
         groups, overweight = self._read_process()
         outputs = [row for group in groups.values() for row in group['fruta embalada']]
-        commercial = sum(bool(group.get(_COMMERCIAL)) for group in groups.values())
+        non_export = [row for group in groups.values() for row in group.get(_COMMERCIAL, [])]
+        commercial = [row for row in non_export if row['result'] == 'commercial']
+        waste = [row for row in non_export if row['result'] == 'waste']
         existing = {(row.kind, normalized(row.source)): row for row in self.mapping_ids}
         saved = {(row.kind, row.source_key): row for row in self.template_id.alias_ids}
         commands = [Command.clear()]
@@ -280,7 +311,9 @@ class ExternalPackingProcessImport(models.TransientModel):
                 ('packaging', 'product.packaging', 'packaging_id'),
                 ('caliber', 'step.management.fruit.caliber', 'caliber_id')):
             candidates = masters._masters(model)
-            for source in sorted({reference(row[kind]) for row in outputs}):
+            rows = outputs + non_export if kind == 'packaging' else outputs
+            sources = {reference(row[kind]) for row in rows if kind in row}
+            for source in sorted(sources):
                 key = normalized(source)
                 previous = existing.get((kind, key)) or saved.get(('process_' + kind, key))
                 match = candidates.filtered(lambda item: normalized(item.name) == normalized(source))
@@ -289,14 +322,21 @@ class ExternalPackingProcessImport(models.TransientModel):
                         {normalized(item.product_id.name), normalized(item.product_id.default_code)})
                 elif kind == 'caliber' and not match:
                     match = candidates.filtered(lambda item: normalized(item.code) == key)
+                if kind == 'packaging' and not match:
+                    code, _, _label = source.partition(' ')
+                    match = candidates.filtered(lambda item: normalized(item.product_id.default_code) == normalized(code))
                 chosen = previous[field] if previous and previous[field] in candidates else match
                 commands.append(Command.create({'kind': kind, 'source': source,
                                                 field: chosen.id if len(chosen) == 1 else False}))
-        self.write({'reviewed': True, 'has_commercial': bool(commercial), 'mapping_ids': commands, 'preview':
-            _('%(orders)s OT, %(inputs)s tarjas de entrada, %(outputs)s pallets y %(commercial)s tarjas comerciales. '
-              'Sobrepeso total: %(overweight).2f kg.',
+        self.write({'reviewed': True, 'has_commercial': bool(commercial), 'has_waste': bool(waste),
+                    'mapping_ids': commands, 'preview':
+            _('%(orders)s OT, %(inputs)s tarjas de entrada, %(pallets)s pallets en %(outputs)s líneas, '
+              '%(commercial)s tarjas comerciales y %(waste)s de desecho. Sobrepeso total: %(overweight).2f kg.',
               orders=len(groups), inputs=sum(len(g['fruta procesada']) for g in groups.values()),
-              outputs=len(outputs), commercial=commercial, overweight=overweight)})
+              pallets=len({row['tag'] for row in outputs}), outputs=len(outputs), waste=len(waste),
+              commercial=sum('tag' in row for row in commercial) +
+                         sum(any('tag' not in row for row in group.get(_COMMERCIAL, [])) for group in groups.values()),
+              overweight=overweight)})
         action = self.env.ref('step_packing_ticket_revision.action_external_packing_process_import').read()[0]
         action.update(res_id=self.id, views=[(action['view_id'][0], 'form')])
         return action
@@ -372,11 +412,17 @@ class ExternalPackingProcessImport(models.TransientModel):
             current._lock_external_packages()
         return original, current
 
+    def _current_packages(self):
+        company = self.env.company
+        return [('step_tag_state', '!=', 'void'), '|', ('company_id', '=', company.id),
+                ('step_packing_production_id.company_id', '=', company.id)]
+
     def _find_pallet(self, name):
         packages = self.env['stock.quant.package']
-        company = self.env.company
-        domain = [('step_tag_state', '!=', 'void'), '|', ('company_id', '=', company.id),
-                  ('step_packing_production_id.company_id', '=', company.id)]
+        domain = self._current_packages()
+        if packages.sudo().search_count([('step_external_pallet_folio', 'in', [name, _pallet_base(name)]),
+                                        *domain], limit=1):
+            raise UserError(_('El folio %s ya identifica un pallet de varios calibres.', name))
         exact = packages.sudo().search([('name', '=', name), *domain])
         records = exact or packages.sudo().search([('name', '=', _pallet_base(name)), *domain])
         if not records:
@@ -450,28 +496,36 @@ class ExternalPackingProcessImport(models.TransientModel):
                 raise UserError(_('Seleccione un embalaje con producto almacenable y sin seguimiento por serie.'))
             quantity = (kg._compute_quantity(row['kilos'], product.uom_id, round=False)
                         if product.uom_id.category_id == kg.category_id else row['boxes'])
-            target = self._find_pallet(row['tag'])
+            target = packages if row['output_name'] != row['tag'] else self._find_pallet(row['tag'])
             pallet_type = target.package_type_id if target.package_type_id.step_export_boxes_per_pallet else self.pallet_type_id
             if target:
                 ot._check_external_completion(target, pallet_type, row['boxes'], first.step_producer_id,
                     first.especie_id, first.fruit_type, packaging, caliber)
-            name = f'{row["tag"]}-OT{ot.id}' if target and row['tag'] == target.name else row['tag']
+            name = f'{row["tag"]}-OT{ot.id}' if target and row['tag'] == target.name else row['output_name']
             packages.with_context(_external_multitag=IMPORT).create({
                 **tag_values, 'name': name, 'step_tag_kind': 'E', 'step_packing_result': 'export',
                 'package_type_id': pallet_type.id, 'step_external_completion_of_id': target.id,
                 'step_packaging_id': packaging.id, 'fruit_caliber_id': caliber.id, 'box_count': row['boxes'],
                 'step_external_pallet_reference': reference(row['reference']),
                 'step_external_pallet_export_kg': row['export_kilos'],
+                'step_external_pallet_folio': row['tag'] if row['output_name'] != row['tag'] else False,
                 'step_tag_line_ids': [Command.create({'producer_id': first.step_producer_id.id,
                     'product_id': product.id, 'quantity': quantity, 'boxes': row['boxes'], 'kilos': row['kilos']})],
             })
-        if commercial:
-            product = self.commercial_product_id
-            boxes = sum(row['boxes'] for row in commercial)
-            kilos = sum(row['kilos'] for row in commercial)
+        detailed = [row for row in commercial if 'tag' in row]
+        summary = [row for row in commercial if 'tag' not in row]
+        if summary:
+            detailed.append({'tag': folio, 'result': 'commercial',
+                             'boxes': sum(row['boxes'] for row in summary),
+                             'kilos': sum(row['kilos'] for row in summary)})
+        for row in detailed:
+            product = self.commercial_product_id if row['result'] == 'commercial' else self.waste_product_id
+            mapping = mappings.get(('packaging', normalized(row.get('packaging'))))
+            boxes, kilos = row['boxes'], row['kilos']
             packages.create({
-                **tag_values, 'name': folio, 'step_tag_kind': 'N', 'step_packing_result': 'commercial',
-                'box_count': boxes,
+                **tag_values, 'name': row['tag'], 'step_tag_kind': 'N', 'step_packing_result': row['result'],
+                'box_count': boxes, 'step_packaging_id': mapping.packaging_id.id if mapping else False,
+                'step_external_pallet_gross_kg': row.get('gross_kilos', 0),
                 'step_tag_line_ids': [Command.create({'producer_id': first.step_producer_id.id,
                     'product_id': product.id, 'quantity': kg._compute_quantity(kilos, product.uom_id, round=False),
                     'boxes': boxes, 'kilos': kilos})],
@@ -480,6 +534,58 @@ class ExternalPackingProcessImport(models.TransientModel):
         ot._check_external_completion_tags()
         ot._check_packing_tags()
         return ot
+
+    def _check_process_folios(self, groups, mappings):
+        source_names = set()
+        by_pallet = {}
+        result_names = set()
+        masters = self.env['step.external.fruit.reception.import']
+        packaging = masters._masters('product.packaging')
+        calibers = masters._masters('step.management.fruit.caliber')
+        products = {'commercial': self.commercial_product_id, 'waste': self.waste_product_id}
+        for key, group in groups.items():
+            for row in group['fruta procesada']:
+                if row['tag'] in source_names:
+                    raise UserError(_('Fila %(row)s. La tarja de entrada %(tag)s se repite.', row=row['number'], tag=row['tag']))
+                source_names.add(row['tag'])
+            for row in group['fruta embalada'] + group.get(_COMMERCIAL, []):
+                if 'result' in row:
+                    product = products[row['result']]
+                    if (not product.active or not product.is_storable or product.tracking == 'serial'
+                            or product.uom_id.category_id != self.env.ref('uom.product_uom_kgm').category_id):
+                        raise UserError(_('Fila %s. Seleccione un producto almacenable por peso y sin seguimiento por serie para esta salida.', row['number']))
+                    if 'tag' not in row:
+                        result_names.add(key[0])
+                        continue
+                    if row['tag'] in result_names:
+                        raise UserError(_('Fila %(row)s. El folio de fruta IQF / Merma %(tag)s se repite.', row=row['number'], tag=row['tag']))
+                    result_names.add(row['tag'])
+                selected_packaging = mappings.get(('packaging', normalized(row['packaging'])))
+                if not selected_packaging or selected_packaging.packaging_id not in packaging:
+                    raise UserError(_('Fila %s. Revise la equivalencia de embalaje.', row['number']))
+                if 'result' in row:
+                    continue
+                selected_caliber = mappings.get(('caliber', normalized(row['caliber'])))
+                if not selected_caliber or selected_caliber.caliber_id not in calibers:
+                    raise UserError(_('Fila %s. Revise la equivalencia de calibre.', row['number']))
+                order_key, rows_by_caliber = by_pallet.setdefault(row['tag'], (key, {}))
+                caliber = selected_caliber.caliber_id
+                if key != order_key or caliber in rows_by_caliber:
+                    raise UserError(_('Fila %(row)s. El pallet %(tag)s solo puede repetirse en la misma OP y línea con calibres distintos.',
+                                      row=row['number'], tag=row['tag']))
+                rows_by_caliber[caliber] = row
+        if source_names & (by_pallet.keys() | result_names) or by_pallet.keys() & result_names:
+            raise UserError(_('Un folio coincide entre las tarjas de entrada, pallets y tarjas de fruta IQF / Merma.'))
+        mixed = {name for name, (_key, rows) in by_pallet.items() if len(rows) > 1}
+        new_names = set()
+        for name, (_key, rows) in by_pallet.items():
+            for index, row in enumerate(rows.values(), 1):
+                row['output_name'] = f'{name}-C{index}' if name in mixed else name
+                if name in mixed:
+                    new_names.add(row['output_name'])
+        if new_names & (source_names | by_pallet.keys() | result_names):
+            raise UserError(_('Un folio generado para un calibre coincide con otro folio del Excel.'))
+        return source_names, set(by_pallet), result_names, mixed, new_names
 
     def action_import(self):
         self.ensure_one()
@@ -492,40 +598,14 @@ class ExternalPackingProcessImport(models.TransientModel):
         if self.order_id and len({folio for folio, _ in groups}) != 1:
             raise UserError(_('Seleccione una OP de Odoo solo al importar una única OP externa.'))
         mappings = {(line.kind, normalized(line.source)): line for line in self.mapping_ids}
-        seen = set()
-        out_names = set()
-        commercial_names = {folio for (folio, _line), group in groups.items() if group.get(_COMMERCIAL)}
-        if commercial_names:
-            product = self.commercial_product_id
-            if (not product.active or not product.is_storable or product.tracking == 'serial'
-                    or product.uom_id.category_id != self.env.ref('uom.product_uom_kgm').category_id):
-                raise UserError(_('Seleccione un producto almacenable por peso y sin seguimiento por serie para la fruta comercial.'))
-        masters = self.env['step.external.fruit.reception.import']
-        packaging = masters._masters('product.packaging')
-        calibers = masters._masters('step.management.fruit.caliber')
-        for group in groups.values():
-            for row in group['fruta procesada'] + group['fruta embalada']:
-                if row['tag'] in seen:
-                    raise UserError(_('La tarja %s se repite en el Excel. Revise los folios antes de importar.', row['tag']))
-                seen.add(row['tag'])
-            for row in group['fruta embalada']:
-                out_names.add(row['tag'])
-                selected_packaging = mappings.get(('packaging', normalized(row['packaging'])))
-                selected_caliber = mappings.get(('caliber', normalized(row['caliber'])))
-                if (not selected_packaging or not selected_packaging.packaging_id
-                        or selected_packaging.packaging_id not in packaging
-                        or not selected_caliber or not selected_caliber.caliber_id
-                        or selected_caliber.caliber_id not in calibers):
-                    raise UserError(_('Fila %s. Revise las equivalencias de embalaje y calibre.', row['number']))
-        if out_names & commercial_names:
-            raise UserError(_('Un folio de pallet coincide con el número de una tarja comercial en el Excel.'))
-        for name in sorted(seen | commercial_names | {_pallet_base(name) for name in out_names}):
+        source_names, out_names, result_names, mixed, new_names = self._check_process_folios(groups, mappings)
+        for name in sorted(source_names | out_names | result_names | new_names | {_pallet_base(name) for name in out_names}):
             self.env.cr.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', ['steps-process-tag:' + name])
-        if self.env['stock.quant.package'].sudo().search_count([
-                ('step_tag_state', '!=', 'void'),
-                '|', ('company_id', '=', company.id), ('step_packing_production_id.company_id', '=', company.id),
-                ('name', 'in', list(commercial_names)), ('step_tag_kind', 'in', ('E', 'N')),
-        ], limit=1):
+        packages = self.env['stock.quant.package'].sudo()
+        reserved = mixed | new_names | {_pallet_base(name) for name in mixed}
+        if packages.search_count([('name', 'in', list(reserved | result_names)),
+                                  *self._current_packages()], limit=1) or packages.search_count([
+                ('step_external_pallet_folio', 'in', list(reserved | result_names)), *self._current_packages()], limit=1):
             raise UserError(_('Un folio de salida ya existe. Revise el Excel para evitar duplicados.'))
         with self.env.cr.savepoint():
             orders = self.env['step.packing.production']

@@ -395,6 +395,66 @@ class ExternalReceiptCase(TransactionCase):
             'name': 'QA T193 Comercial IQF', 'is_storable': True,
             'uom_id': kg.id, 'uom_po_id': kg.id, 'tracking': 'lot',
         })
+        second_caliber = caliber.copy({'name': 'QA18+', 'code': 'T267-18'})
+        waste_product = commercial_product.copy({'name': 'QA T267 Desecho'})
+        detail_book = Workbook()
+        detail = detail_book.active
+        for row in process.iter_rows(max_row=6, values_only=True):
+            detail.append(row)
+        detail['K6'], detail['L6'], detail['M6'] = 5, 12, 12
+        detail.append([*next(detail.iter_rows(min_row=6, max_row=6, values_only=True))])
+        detail['K7'], detail['L7'], detail['M7'], detail['N7'] = 2, 3, 3, second_caliber.name
+        detail.append(['FRUTA IQF / MERMA'])
+        detail.append(['TIPO', 'FOLIO PALLET', 'Nº OP', 'LINEA', 'ESPECIE', 'VARIEDAD', 'EMBALAJE',
+                       'PRODUCTOR', 'Nº BANDEJAS', 'KG BRUTO', 'KG NETO'])
+        for kind, folio, gross, net in ((2, 'T267-IQF', 2.2, 2), (3, 'T267-MERMA', 3.25, 3)):
+            detail.append([kind, folio, 'QA193-OP5', 1, species.name, varieties[0].name, 'Caja externa',
+                           'Alias externo productor', 1, gross, net])
+        detail.append(['Rendimiento'])
+        detail.append(['Descripción', 'Kilos'])
+        detail.append(['Fruta comercial IQF', 2])
+        detail.append(['Desecho', 3])
+
+        def detailed_wizard():
+            data = BytesIO()
+            detail_book.save(data)
+            wizard = self.env['step.external.packing.process.import'].create(dict(
+                values, file=base64.b64encode(data.getvalue()), commercial_product_id=commercial_product.id,
+                waste_product_id=waste_product.id))
+            wizard.action_review()
+            wizard.mapping_ids.filtered(lambda line: line.kind == 'packaging').packaging_id = export_packaging
+            return wizard
+
+        detail['B15'] = 4
+        with self.assertRaisesRegex(UserError, 'desecho.*Rendimiento'):
+            detailed_wizard()
+        detail['B15'] = 3
+        detail['N7'] = caliber.name
+        with self.assertRaisesRegex(UserError, 'calibres distintos'), self.cr.savepoint():
+            detailed_wizard().action_import()
+        detail['N7'] = second_caliber.name
+        with self.assertRaisesRegex(UserError, '^Fin de ensayo T267$'), self.cr.savepoint():
+            wizard = detailed_wizard()
+            self.assertTrue(wizard.has_commercial and wizard.has_waste)
+            action = wizard.action_import()
+            mixed_order = self.env[action['res_model']].search(action['domain'])
+            tags = mixed_order.step_packing_output_tag_ids
+            self.assertEqual(set(tags.mapped('name')), {'T193-PALLET-C1', 'T193-PALLET-C2', 'T267-IQF', 'T267-MERMA'})
+            mixed = tags.filtered(lambda tag: tag.step_external_pallet_folio == 'T193-PALLET')
+            self.assertEqual(mixed.mapped('fruit_caliber_id'), caliber | second_caliber)
+            self.assertEqual(sum(mixed.mapped('step_actual_boxes')), 7)
+            self.assertEqual(mixed_order.step_packing_export_kg, 15)
+            self.assertEqual(mixed_order.step_packing_commercial_kg, 2)
+            self.assertEqual(mixed_order.step_packing_waste_kg, 3)
+            self.assertEqual(mixed_order.step_packing_loss_kg, 0.5)
+            waste = tags.filtered(lambda tag: tag.name == 'T267-MERMA')
+            self.assertEqual(waste.step_packaging_id, export_packaging)
+            self.assertEqual(waste.step_tag_line_ids.product_id, waste_product)
+            self.assertEqual(waste.step_external_pallet_gross_kg, 3.25)
+            self.assertFalse(tags.quant_ids)
+            with self.assertRaisesRegex(UserError, 'folio de salida ya existe'), self.cr.savepoint():
+                wizard.action_import()
+            raise UserError('Fin de ensayo T267')
         process_wizard.commercial_product_id = commercial_product
         process_wizard.action_import()
         order = self.env['step.packing.production'].search([('step_external_process_folio', '=', 'QA193-OP5'),

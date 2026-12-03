@@ -31,6 +31,10 @@
     <field name="inherit_id" ref="step_inventory_packing.view_quant_package_form_steps_fruit"/>
     <field name="arch" type="xml">
       <field name="step_tag_line_ids" position="before">
+        <group string="Informe Excel" invisible="not (step_external_pallet_folio or step_external_pallet_gross_kg)">
+          <field name="step_external_pallet_folio" invisible="not step_external_pallet_folio"/>
+          <field name="step_external_pallet_gross_kg" invisible="not step_external_pallet_gross_kg"/>
+        </group>
         <group string="Trazabilidad de procesos"
                invisible="not (step_external_remainder_id or step_external_completion_of_id or step_external_completed_id or step_external_completion_source_ids)">
           <field name="step_external_remainder_id" invisible="not step_external_remainder_id"/>

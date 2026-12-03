@@ -1,5 +1,16 @@
 # Operación y publicación de Odoo
 
+T267 actualiza reception-excel para importar procesos de Fruit Services en
+Cerro El Plomo, Desarrollo y QA-Cerro. Un folio repetido en la misma OP y línea
+se admite para calibres distintos del maestro. Cada calibre conserva sus cajas,
+kilos y embalaje en una tarja E identificable, con el folio de pallet original
+visible en la OT. La sección Fruta IQF / Merma admite los folios detallados 2
+(comercial) y 3 (desecho) y concilia sus kilos netos con Rendimiento. La carga
+deja la OT abierta y conserva la modalidad resumida anterior. Validar primero
+en las copias privadas usando Desarrollo como QA de ingeniería. Por el orden
+solicitado, publicar el mismo paquete certificado en Cerro y después en
+Desarrollo y QA-Cerro, con respaldo, bloqueo y verificación de paridad.
+
 T264 actualiza `harvest-operations` en Desarrollo, Cerro El Plomo y QA-Cerro.
 La pestaña Costeo en dólares presenta el costo empresa de cosecha propia y
 el costo total, incluidas bonificaciones, de contratistas. Usa la fecha local
