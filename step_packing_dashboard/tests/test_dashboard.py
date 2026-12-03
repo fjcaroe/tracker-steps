@@ -210,7 +210,7 @@ class DashboardCase(TransactionCase):
                 'quantity': 11, 'kilos': 55, 'box_count': 11, 'variety_id': self.variety.id,
             })],
         })
-        self.assertEqual(self.panel()['kpis']['received_export_kg'], 0)
+        self.assertEqual(self.panel(species_id=0)['kpis']['received_export_kg'], 0)
         receipt.action_prepare_fruit_stock()
         receipt.button_validate()
         self.assertEqual(receipt.state, 'done')
