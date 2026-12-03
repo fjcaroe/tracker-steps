@@ -68,6 +68,9 @@ class FruitProformaReport(models.AbstractModel):
 
         return {
             'doc_ids': docs.ids, 'doc_model': 'purchase.order', 'docs': docs,
+            # The printout identifies the legal buyer even for branch-only
+            # accountants. The template reads the identity, address and logo.
+            'buyer_by_document': {doc.id: doc.company_id.root_id.sudo() for doc in docs},
             'annex_by_document': annexes,
             'pricing_by_document': pricing,
             'format_quantity': lambda number: formatLang(localized.env, number or 0, digits=4),
