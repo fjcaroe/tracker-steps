@@ -9,8 +9,10 @@ class TestMonthlyPackingPrices(FruitProformaCase):
     def setUp(self):
         super().setUp()
         group = self.env['step.management.caliber.group'].create({'name': 'QA270', 'code': 'QA270'})
+        companies = [Command.set((self.root | self.branch).ids)]
         self.calibers = self.env['step.management.fruit.caliber'].create([
-            {'name': 'QA270 '+code, 'code': code, 'group_id': group.id} for code in ('QA270-A', 'QA270-B')
+            {'name': 'QA270 '+code, 'code': code, 'group_id': group.id, 'company_ids': companies}
+            for code in ('QA270-A', 'QA270-B')
         ])
         self.first, self.first_tag, _ = self._case(kilos=20, tag_values={'fruit_caliber_id': self.calibers[0].id})
         self.second, self.second_tag, _ = self._case(kilos=30, tag_values={'fruit_caliber_id': self.calibers[1].id})
