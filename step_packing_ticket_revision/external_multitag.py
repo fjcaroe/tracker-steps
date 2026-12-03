@@ -70,6 +70,15 @@ class ExternalPackingPackage(models.Model):
         for tag in self.filtered('step_external_completed_id'):
             tag.display_name = _('%s (aporte histórico)', tag.display_name)
 
+    def _step_mixed_caliber_parts(self):
+        self.ensure_one()
+        if self.step_external_completion_source_ids and not self.fruit_caliber_id:
+            parts = [(row.step_external_source_caliber_id, row.producer_id, row.kilos)
+                     for row in self.step_tag_line_ids]
+            if parts and all(caliber for caliber, _producer, _kilos in parts):
+                return parts
+        return super()._step_mixed_caliber_parts()
+
     def _lock_external_packages(self):
         if self:
             self.env.cr.execute('SELECT id FROM stock_quant_package WHERE id IN %s ORDER BY id FOR UPDATE',
@@ -160,6 +169,8 @@ class ExternalPackingProduction(models.Model):
         target.check_access('write')
         target._lock_external_packages()
         target._check_external_pallet_stock(self.company_id)
+        if not (target.fruit_caliber_id or target._step_mixed_caliber_parts()):
+            raise UserError(_('El pallet %s necesita un calibre por aporte antes de completarlo.', target.name))
         capacity = pallet_type.step_export_boxes_per_pallet
         if (target.step_tag_kind != 'E' or target.step_packing_result != 'export'
                 or target.especie_id != species or target.variedad_id != variety

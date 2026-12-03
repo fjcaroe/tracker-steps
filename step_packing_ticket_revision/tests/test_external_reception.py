@@ -5,7 +5,7 @@ from io import BytesIO
 from openpyxl import Workbook
 
 from odoo import Command
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 from ..external_multitag import IMPORT
@@ -566,6 +566,7 @@ class ExternalReceiptCase(TransactionCase):
                 {(producer, caliber, order, 8), (other_grower, second_caliber, addition, 2)},
             )
             self.assertFalse((output | component).quant_ids.filtered('quantity'))
+            self._check_mixed_caliber_settlement(pallet, season, result, producer, other_grower)
             raise UserError('Fin de ensayo T268')
 
         with self.assertRaisesRegex(UserError, 'variedad'), self.cr.savepoint():
@@ -628,3 +629,70 @@ class ExternalReceiptCase(TransactionCase):
         last = next_process('QA202-OP7', 8, 16, 'QA202-NUEVO', 1)
         self.assertEqual(last.step_packing_input_tag_ids, source.step_external_remainder_id)
         self.assertAlmostEqual(last.step_packing_input_kg, 16.4)
+
+    def _check_mixed_caliber_settlement(self, pallet, season, product, producer, other_grower):
+        company = self.env.company
+        receiver = self.env['res.partner'].create({
+            'name': 'QA T268 Recibidor', 'step_export_receiver': True,
+            'country_id': self.env.ref('base.us').id, 'l10n_cl_sii_taxpayer_type': '4',
+        })
+        program = self.env['step.export.sales.program'].create({
+            'name': 'QA T268 Programa', 'partner_id': receiver.id, 'season_id': season.id,
+            'species_id': pallet.especie_id.id, 'product_id': product.id,
+            'package_type_id': pallet.package_type_id.id, 'date_start': '2026-11-02', 'date_end': '2026-11-09',
+            'pallets_per_container': 1, 'boxes_per_pallet': 10, 'kg_per_box': 2.25, 'rate_to_usd': 1,
+            'line_ids': [Command.create({'week_start': '2026-11-02', 'container_qty': 1, 'price_per_kg': 5})],
+        })
+        program.action_validate()
+        program.action_activate()
+        shipment = self.env['step.export.export'].create({
+            'name': 'QA T268 Embarque', 'sales_program_id': program.id, 'date': '2026-11-03',
+            'line_ids': [Command.create({'product_id': product.id, 'pallet_qty': 1,
+                                        'boxes_per_pallet': 10, 'kg_per_box': 2.25})],
+        })
+        shipment.write({'state': 'invoiced', 'tag_ids': [Command.link(pallet.id)]})
+        account = self.env['account.account'].search([
+            ('company_ids', 'in', company.id), ('account_type', '=', 'income')], limit=1)
+        journal = self.env['account.journal'].search([
+            ('company_id', '=', company.id), ('type', '=', 'sale')], limit=1)
+        invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice', 'partner_id': receiver.id, 'journal_id': journal.id,
+            'currency_id': self.env.ref('base.USD').id, 'invoice_date': '2026-11-03',
+            'step_export_shipment_id': shipment.id,
+            'invoice_line_ids': [Command.create({'name': 'QA T268 Fruta', 'quantity': 1, 'price_unit': 90,
+                                                'account_id': account.id, 'tax_ids': [Command.clear()]})],
+        })
+        if 'l10n_latam_document_type_id' in invoice._fields and company.country_id.code == 'CL':
+            invoice.l10n_latam_document_type_id = self.env['l10n_latam.document.type'].search([
+                ('code', '=', '110')], limit=1)
+        invoice.action_post()
+
+        for mode in ('individual', 'pool'):
+            with self.assertRaisesRegex(UserError, 'Fin liquidación T268'), self.cr.savepoint():
+                settlement = self.env['step.export.receiver.settlement'].create({
+                    'receiver_id': receiver.id, 'sales_program_id': program.id, 'rate_to_usd': 1,
+                    'date': '2026-11-20', 'producer_price_mode': mode,
+                    'line_ids': [Command.create({'shipment_id': shipment.id, 'invoice_id': invoice.id,
+                                                'sales_amount': 90, 'expenses_usd': 0})],
+                })
+                with self.assertRaisesRegex(ValidationError, 'Distribuir por calibre'), self.cr.savepoint():
+                    settlement.action_validate()
+                settlement.action_prepare_grade_lines()
+                grades = {row.kg_qty: row for row in settlement.line_ids.grade_line_ids}
+                self.assertEqual(set(grades), {18, 4.5})
+                self.assertEqual(grades[18].tag_ids, pallet)
+                self.assertEqual(grades[4.5].tag_ids, pallet)
+                self.assertNotEqual(grades[18].caliber_id, grades[4.5].caliber_id)
+                with self.assertRaisesRegex(ValidationError, 'deben coincidir'), self.cr.savepoint():
+                    grades[18].kg_qty = 17
+                    grades[4.5].kg_qty = 5.5
+                    settlement.action_validate()
+                grades[18].sales_amount = 54
+                grades[4.5].sales_amount = 36
+                settlement.action_validate()
+                self.assertEqual(shipment.state, 'settled')
+                amounts = {row.producer_id: (row.line_ids.kg_qty, row.line_ids.allocated_fob_usd)
+                           for row in settlement.producer_settlement_ids}
+                self.assertEqual(amounts, {producer: (18, 54), other_grower: (4.5, 36)})
+                self.assertAlmostEqual(settlement.total_fob_usd, 90)
+                raise UserError('Fin liquidación T268')

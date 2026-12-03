@@ -21,6 +21,19 @@ try:
     assert Path(importlib.import_module('odoo.addons.' + name).__file__).resolve().parent == Path(ROOT) / name
     scoped = scoped_business_environment(env)
     installed_version = tuple(map(int, version.split('.')))
+    if 'step_export' in EXPECTED:
+        export = env['ir.module.module'].search([('name', '=', 'step_export'), ('state', '=', 'installed')])
+        assert export.latest_version == EXPECTED['step_export']
+        assert Path(importlib.import_module('odoo.addons.step_export').__file__).resolve().parent == Path(ROOT) / 'step_export'
+        action = env.ref('step_export.action_export_receiver_settlement')
+        menu = env['ir.ui.menu'].search([('action', '=', f'ir.actions.act_window,{action.id}')], limit=1)
+        assert menu
+        view = env.ref('step_export.view_export_receiver_settlement_form')
+        form = etree.fromstring(env[action.res_model].get_view(view_id=view.id, view_type='form')['arch'])
+        assert form.xpath("//button[@name='action_prepare_grade_lines']")
+        assert form.xpath("//field[@name='grade_line_ids']/list/field[@name='caliber_id']")
+        print('T268_SETTLEMENT_REGISTRY_OK ' + json.dumps({'version': export.latest_version,
+              'menu': True, 'native_grade_form': True}))
     if installed_version >= (18, 0, 1, 2, 9):
         packed_menu = scoped.ref('step_inventory_packing.menu_steps_fruit_packed_reception')
         assert packed_menu.id in scoped['ir.ui.menu']._visible_menu_ids()
@@ -143,7 +156,8 @@ try:
             package_arch = etree.fromstring(scoped[package.model].get_view(view_id=package.id, view_type='form')['arch'])
             assert package_arch.xpath("//field[@name='step_external_completion_source_ids']")
             assert package_arch.xpath("//field[@name='step_external_source_variety_id']")
-            assert package_arch.xpath("//field[@name='step_external_source_caliber_id']")
+            if installed_version >= (18, 0, 1, 2, 15):
+                assert package_arch.xpath("//field[@name='step_external_source_caliber_id']")
         if installed_version >= (18, 0, 1, 2, 13):
             assert ot_arch.xpath("//field[@name='step_packing_output_tag_ids']/list/field[@name='step_external_pallet_folio']")
             assert package_arch.xpath("//field[@name='step_external_pallet_gross_kg']")

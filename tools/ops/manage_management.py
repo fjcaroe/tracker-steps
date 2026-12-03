@@ -460,6 +460,8 @@ def main():
     parser.add_argument('run_id')
     parser.add_argument('--kind', choices=('management', 'export', 'homepage', 'settings', 'producers', 'fruit-reception', 'packing', 'payroll-attendance', 'payroll-days', 'payroll-review', 'payroll-parameters', 'payroll-rounding', 'payroll-fixes', 'payroll-personal-time', 'payroll-movement-hours', 'payroll-contract-cause', 'previred-indicators', 'previred-fix', 'previred-simpledigital', 'previred-movement-dates', 'previred-revision', 'tarja', 'sale-format', 'client-revision', 'estimate-report', 'contract-report', 'fruit-reports', 'estimate-revision', 'fruit-categories', 'daily-estimate', 'shipment-provision', 'budget-design', 'shipping-design', 'document-design', 'purchase-mode', 'producer-change', 'balance-analytic', 'export-control', 'email-login', 'dispatch-improvements', 'export-dashboard', 'agro-analytics', 'harvest-planning', 'harvest-operations', 'harvest-app', 'agriculture-records', 'treasury-seasons', 'estimate-cancel-folios', 'supply-comparison', 'packing-fruit-proforma', 'producer-advances', 'bcch-rates', 'packing-proforma-policy', 'packing-holding-contract', 'journal-branches', 'packing-material-rules', 'packing-output-lots', 'reception-lots', 'reception-excel', 'monthly-accounting-books', 'harvest-container-control', 'packing-tag-folio', 'packing-material-consumption', 'packing-document-corrections', 'packing-producer-documents', 'packing-process-report', 'packing-tag-split', 'packing-fruit-masters', 'reception-packaging-match', 'reception-variety', 'agriculture-holding', 'reception-report', 'bpa-masters', 'bpa-inventory', 'export-branches', 'activities-company', 'activities-dashboard', 'activities-accounting-list', 'payroll-steps-layout', 'payroll-simpledigital-base', 'holding-purchase', 'packing-company', 'packing-dashboard', 'agriculture-multicompany', 'product-bpa', 'manual-contact', 'company-form', 'species-tariff', 'packaging-master', 'invoice-payments', 'packing-controls', 'packing-stock', 'reception-revision', 'packing-tare', 'export-catalog-currency', 'packing-ot-layout', 'dispatch-design', 'sag-prototype', 'sag-lot', 'traceability', 'sag-traceability'), default='management')
     parser.add_argument('--monthly-fruit-plan', type=Path, help='Private unchanged customer case; required for Cerro T170 accounting validation')
+    parser.add_argument('--with-mixed-pallet-settlement', action='store_true',
+                        help='Include Exportaciones in the mixed-pallet reception-excel release')
     parser.add_argument('--with-master-access', action='store_true', help='Include Steps application profiles with reception-excel')
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include receipt correction and dispatch catalog modules with reception-excel')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
@@ -494,6 +496,8 @@ def main():
         parser.error('--with-fruit-report-date requires --kind reception-excel')
     if args.with_interplant and args.kind != 'reception-excel':
         parser.error('--with-interplant requires --kind reception-excel')
+    if args.with_mixed_pallet_settlement and args.kind != 'reception-excel':
+        parser.error('--with-mixed-pallet-settlement requires --kind reception-excel')
     if args.with_receipt_dispatch and args.kind != 'reception-excel':
         parser.error('--with-receipt-dispatch requires --kind reception-excel')
     if args.packing_caliber_baseline:
@@ -767,6 +771,12 @@ def main():
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES += ('step_packing_reception_revision',)
         BUSINESS += ('step_freight_dispatch_type', 'step_dispatch_guide')
+    if args.with_mixed_pallet_settlement:
+        MODULES += ('step_export',)
+        BUSINESS += ('step_export_export', 'step_export_receiver_settlement',
+                     'step_export_receiver_settlement_line', 'step_export_receiver_settlement_grade',
+                     'step_export_producer_settlement', 'step_export_producer_settlement_line',
+                     'account_move', 'account_move_line')
     assert os.geteuid() == 0 and re.fullmatch('[a-z0-9_]{1,24}', args.run_id)
     registry = json.loads((HERE / 'environments.json').read_text())
     assert args.action != 'qa' or args.environment == registry['policy']['qa'], 'Only Desarrollo is QA'

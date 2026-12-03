@@ -1,5 +1,7 @@
 """Receiver and producer settlements with traceable accounting adjustments."""
 
+from collections import defaultdict
+
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_is_zero
@@ -98,18 +100,7 @@ class ReceiverSettlement(models.Model):
                     raise ValidationError(_("El embarque debe pertenecer al programa y empresa de la liquidación."))
                 if line.sales_amount < 0 or line.expenses_usd < 0 or not 0 <= line.commission_rate <= 1:
                     raise ValidationError(_("Ventas y gastos no pueden ser negativos; comisión entre 0 y 100 %."))
-                if line.use_grade_detail:
-                    selected_tags = line.grade_line_ids.mapped("tag_ids")
-                    if set(selected_tags.ids) != set(shipment.tag_ids.ids):
-                        raise ValidationError(_("El detalle por calibre debe incluir cada tarja exactamente una vez."))
-                    if sum(len(grade.tag_ids) for grade in line.grade_line_ids) != len(shipment.tag_ids):
-                        raise ValidationError(_("Una tarja no puede repetirse en dos calidades o calibres."))
-                    if any(grade.sales_amount <= 0 for grade in line.grade_line_ids):
-                        raise ValidationError(_("Ingrese las ventas por categoría y calibre."))
-                    if not float_is_zero(sum(line.grade_line_ids.mapped("kg_qty")) -
-                                         sum(tag._step_liquidation_kg() for tag in shipment.tag_ids),
-                                         precision_rounding=0.001):
-                        raise ValidationError(_("Los kilos por calibre deben coincidir con las tarjas."))
+                line._check_grade_detail()
                 if line.fob_usd < 0:
                     raise ValidationError(_("El FOB no puede ser negativo."))
                 if line.invoice_id.state != "posted" or line.invoice_id.move_type != "out_invoice":
@@ -131,21 +122,15 @@ class ReceiverSettlement(models.Model):
             for line in record.line_ids:
                 if line.grade_line_ids:
                     continue
-                tags = line.shipment_id.tag_ids
-                total_kg = sum(tag._step_liquidation_kg() for tag in tags)
-                if not total_kg:
+                groups = line._grade_groups()
+                total_kg = sum(sum(tags.values()) for tags in groups.values())
+                if total_kg <= 0:
                     raise ValidationError(_("El embarque necesita tarjas con kilos para detallar la liquidación."))
-                groups = {}
-                for tag in tags:
-                    key = (tag.fruit_category_id.id, tag.fruit_caliber_id.id)
-                    groups.setdefault(key, self.env["stock.quant.package"])
-                    groups[key] |= tag
                 for (category_id, caliber_id), group_tags in groups.items():
-                    kg = sum(tag._step_liquidation_kg() for tag in group_tags)
+                    kg = sum(group_tags.values())
                     self.env["step.export.receiver.settlement.grade"].create({
-                        "line_id": line.id, "category_id": category_id or False,
-                        "caliber_id": caliber_id or False,
-                        "tag_ids": [(6, 0, group_tags.ids)], "kg_qty": kg,
+                        "line_id": line.id, "category_id": category_id,
+                        "caliber_id": caliber_id, "tag_ids": [(6, 0, list(group_tags))], "kg_qty": kg,
                         "sales_amount": line.sales_amount * kg / total_kg,
                         "expense_per_kg_usd": line.expenses_usd / total_kg,
                         "commission_rate": line.commission_rate,
@@ -155,54 +140,62 @@ class ReceiverSettlement(models.Model):
 
     def _generate_producer_settlements(self):
         for record in self:
-            allocation = {}
-            tag_values = []
+            allocation = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0]))
+            contributions = []
             for line in record.line_ids:
                 shipment = line.shipment_id
-                tags = shipment.tag_ids.filtered(
-                    lambda tag: tag._step_producer_shares() and tag._step_liquidation_kg() > 0)
+                tags = shipment.tag_ids
                 total_kg = sum(tag._step_liquidation_kg() for tag in tags)
+                grades = {tag: grade for grade in line.grade_line_ids for tag in grade.tag_ids}
+                grades_by_key = {(grade.category_id.id, grade.caliber_id.id): grade
+                                 for grade in line.grade_line_ids}
+                mixed = {tag: parts for tag in tags if (parts := tag._step_mixed_caliber_parts())}
+                grade_weights = {grade: grade.kg_qty if mixed else sum(
+                    tag._step_liquidation_kg() for tag in grade.tag_ids) for grade in line.grade_line_ids}
                 for tag in tags:
-                    tag_kg = tag._step_liquidation_kg()
-                    if line.use_grade_detail:
-                        grade = line.grade_line_ids.filtered(lambda row: tag in row.tag_ids)
-                        group_kg = sum(row._step_liquidation_kg() for row in grade.tag_ids)
-                        grade_fob = grade.fob_usd * tag_kg / group_kg
-                        claim_share = line.claim_usd * tag_kg / total_kg
-                        expense_share = line.exterior_expenses_usd * tag_kg / total_kg
-                        amount = grade_fob - claim_share - expense_share
-                    else:
-                        amount = line.fob_usd * tag_kg / total_kg
-                    tag_values.append((tag, shipment, tag_kg, amount))
-            pool_rates = {}
+                    parts = mixed.get(tag)
+                    if not parts:
+                        parts = [(tag.fruit_caliber_id, producer, tag._step_liquidation_kg() * share)
+                                 for producer, share in tag._step_producer_shares()]
+                    for caliber, producer, kilos in parts:
+                        if line.use_grade_detail:
+                            grade = (grades_by_key[tag.fruit_category_id.id, caliber.id]
+                                     if tag in mixed else grades[tag])
+                            group_kg = grade_weights[grade]
+                            amount = (grade.fob_usd * kilos / group_kg
+                                      - (line.claim_usd + line.exterior_expenses_usd) * kilos / total_kg)
+                        else:
+                            amount = line.fob_usd * kilos / total_kg
+                        key = record._step_pool_key(tag, shipment, caliber)
+                        contributions.append((tag, producer, key, kilos, amount))
+            pool = defaultdict(lambda: [0.0, 0.0])
             if record.producer_price_mode == "pool":
-                for tag, shipment, kg, amount in tag_values:
-                    key = record._step_pool_key(tag, shipment)
-                    current_kg, current_amount = pool_rates.get(key, (0.0, 0.0))
-                    pool_rates[key] = (current_kg + kg, current_amount + amount)
-            for tag, shipment, tag_kg, amount in tag_values:
+                for _tag, _producer, key, kilos, amount in contributions:
+                    pool[key][0] += kilos
+                    pool[key][1] += amount
+            for tag, producer, key, kilos, amount in contributions:
                 if record.producer_price_mode == "pool":
-                    pool_kg, pool_fob = pool_rates[record._step_pool_key(tag, shipment)]
-                    amount = tag_kg * pool_fob / pool_kg
-                for producer, share in tag._step_producer_shares():
-                    allocation.setdefault(producer.id, []).append(
-                        (tag, amount * share, tag_kg * share))
+                    pool_kg, pool_fob = pool[key]
+                    amount = kilos * pool_fob / pool_kg
+                allocation[producer.id][tag.id][0] += amount
+                allocation[producer.id][tag.id][1] += kilos
             for producer_id, entries in allocation.items():
                 self.env["step.export.producer.settlement"].create({
                     "receiver_settlement_id": record.id, "producer_id": producer_id,
-                    "line_ids": [(0, 0, {"tag_id": tag.id, "allocated_fob_usd": amount,
-                                          "kg_qty": kg})
-                                 for tag, amount, kg in entries],
+                    "line_ids": [(0, 0, {"tag_id": tag_id, "allocated_fob_usd": amount,
+                                          "kg_qty": kilos})
+                                 for tag_id, (amount, kilos) in entries.items()],
                 })
 
-    def _step_pool_key(self, tag, shipment):
+    def _step_pool_key(self, tag, shipment, caliber=None):
         """Las siete dimensiones comerciales del anexo de Productores."""
         self.ensure_one()
         when = shipment.departure_date or shipment.date
         week = fields.Date.to_date(when).isocalendar()[:2]
+        if caliber is None:
+            caliber = tag.fruit_caliber_id
         return (tag.variedad_id.id, week, shipment.transport_type,
-                tag.package_type_id.id, tag.fruit_caliber_id.id,
-                tag.fruit_category_id.id, tag.fruit_type)
+                tag.package_type_id.id, caliber.id, tag.fruit_category_id.id, tag.fruit_type)
 
     def action_account(self):
         for record in self:
@@ -350,6 +343,46 @@ class ReceiverSettlementLine(models.Model):
                 weight = line.shipment_id.kg_qty / total_kg if total_kg else 1 / len(claim.shipment_ids)
                 amount += claim.accepted_amount_usd * weight
             line.claim_usd = amount
+
+    def _grade_groups(self):
+        self.ensure_one()
+        groups = defaultdict(lambda: defaultdict(float))
+        for tag in self.shipment_id.tag_ids:
+            parts = tag._step_mixed_caliber_parts()
+            if parts:
+                for caliber, _producer, kilos in parts:
+                    groups[tag.fruit_category_id.id, caliber.id][tag.id] += kilos
+            else:
+                groups[tag.fruit_category_id.id, tag.fruit_caliber_id.id][tag.id] = tag._step_liquidation_kg()
+        return groups
+
+    def _check_grade_detail(self):
+        self.ensure_one()
+        tags = self.shipment_id.tag_ids
+        mixed = any(tag._step_mixed_caliber_parts() for tag in tags)
+        if not self.use_grade_detail:
+            if mixed:
+                raise ValidationError(_("Use Distribuir por calibre e ingrese las ventas de cada calibre del pallet mixto."))
+            return
+        grades = self.grade_line_ids
+        if any(grade.sales_amount <= 0 for grade in grades):
+            raise ValidationError(_("Ingrese las ventas por categoría y calibre."))
+        if mixed:
+            rows = {(grade.category_id.id, grade.caliber_id.id): grade for grade in grades}
+            expected = self._grade_groups()
+            if len(rows) != len(grades) or rows.keys() != expected.keys() or any(
+                    set(rows[key].tag_ids.ids) != set(group)
+                    or not float_is_zero(rows[key].kg_qty - sum(group.values()), precision_rounding=0.001)
+                    for key, group in expected.items()):
+                raise ValidationError(_("Los calibres, tarjas y kilos deben coincidir con los aportes del embarque."))
+            return
+        if set(grades.tag_ids.ids) != set(tags.ids):
+            raise ValidationError(_("El detalle por calibre debe incluir cada tarja exactamente una vez."))
+        if sum(len(grade.tag_ids) for grade in grades) != len(tags):
+            raise ValidationError(_("Una tarja no puede repetirse en dos calidades o calibres."))
+        if not float_is_zero(sum(grades.mapped("kg_qty")) - sum(tag._step_liquidation_kg() for tag in tags),
+                             precision_rounding=0.001):
+            raise ValidationError(_("Los kilos por calibre deben coincidir con las tarjas."))
 
     @api.depends("sales_amount", "settlement_id.rate_to_usd", "expenses_usd", "commission_rate",
                  "exterior_expense_line_ids.amount_usd",
@@ -511,3 +544,11 @@ class SettlementAccountMove(models.Model):
     _inherit = "account.move"
 
     step_export_settlement_id = fields.Many2one("step.export.receiver.settlement", string="Liquidación recibidor")
+
+
+class SettlementPackage(models.Model):
+    _inherit = "stock.quant.package"
+
+    def _step_mixed_caliber_parts(self):
+        self.ensure_one()
+        return []

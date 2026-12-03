@@ -21,6 +21,8 @@ def main():
     parser.add_argument('--commit', default='HEAD')
     parser.add_argument('--kind', choices=('management', 'payroll', 'freight', 'export', 'homepage', 'settings', 'producers', 'fruit-reception', 'packing', 'cerro-stack', 'payroll-attendance', 'payroll-days', 'payroll-review', 'payroll-parameters', 'payroll-rounding', 'payroll-fixes', 'payroll-personal-time', 'payroll-movement-hours', 'payroll-contract-cause', 'previred-indicators', 'previred-fix', 'previred-simpledigital', 'previred-movement-dates', 'previred-revision', 'tarja', 'sale-format', 'client-revision', 'estimate-report', 'contract-report', 'fruit-reports', 'estimate-revision', 'fruit-categories', 'daily-estimate', 'shipment-provision', 'budget-design', 'shipping-design', 'document-design', 'purchase-mode', 'producer-change', 'balance-analytic', 'export-control', 'email-login', 'dispatch-improvements', 'export-dashboard', 'agro-analytics', 'harvest-planning', 'harvest-operations', 'harvest-app', 'agriculture-records', 'treasury-seasons', 'estimate-cancel-folios', 'supply-comparison', 'packing-fruit-proforma', 'producer-advances', 'bcch-rates', 'packing-proforma-policy', 'packing-holding-contract', 'journal-branches', 'packing-material-rules', 'packing-output-lots', 'reception-lots', 'reception-excel', 'monthly-accounting-books', 'harvest-container-control', 'packing-tag-folio', 'packing-material-consumption', 'packing-document-corrections', 'packing-producer-documents', 'packing-process-report', 'packing-tag-split', 'packing-fruit-masters', 'reception-packaging-match', 'reception-variety', 'agriculture-holding', 'reception-report', 'bpa-masters', 'bpa-inventory', 'export-branches', 'activities-company', 'activities-dashboard', 'activities-accounting-list', 'payroll-steps-layout', 'payroll-simpledigital-base', 'holding-purchase', 'packing-company', 'packing-dashboard', 'agriculture-multicompany', 'product-bpa', 'manual-contact', 'company-form', 'species-tariff', 'packaging-master', 'invoice-payments', 'packing-controls', 'packing-stock', 'reception-revision', 'packing-tare', 'export-catalog-currency', 'packing-ot-layout', 'dispatch-design', 'sag-prototype', 'sag-lot', 'traceability', 'sag-traceability'), default='management')
     parser.add_argument('--environment', choices=('development', 'demo-sys', 'sys', 'steps', 'cerro', 'qa-cerro'))
+    parser.add_argument('--with-mixed-pallet-settlement', action='store_true',
+                        help='Include Exportaciones in the mixed-pallet reception-excel release')
     parser.add_argument('--with-master-access', action='store_true', help='Include the installed Steps application profiles')
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include the receipt correction and dispatch catalog modules')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
@@ -32,6 +34,8 @@ def main():
         parser.error('--with-fruit-report-date requires --kind reception-excel')
     if args.with_interplant and args.kind != 'reception-excel':
         parser.error('--with-interplant requires --kind reception-excel')
+    if args.with_mixed_pallet_settlement and args.kind != 'reception-excel':
+        parser.error('--with-mixed-pallet-settlement requires --kind reception-excel')
     if args.with_receipt_dispatch and args.kind != 'reception-excel':
         parser.error('--with-receipt-dispatch requires --kind reception-excel')
     if args.kind == 'invoice-payments':
@@ -99,6 +103,8 @@ def main():
             modules += ('step_application_profiles',)
         if args.with_receipt_dispatch:
             modules += ('step_packing_reception_revision',)
+        if args.with_mixed_pallet_settlement:
+            modules += ('step_export',)
     if args.kind == 'reception-lots':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules = ('step_packing_reception_revision',)

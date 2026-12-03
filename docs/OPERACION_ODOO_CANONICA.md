@@ -1,5 +1,16 @@
 # Operación y publicación de Odoo
 
+T268 completa pallets de Packing importados por Excel con aportes de distintos
+productores y calibres, cuando coincidan especie, variedad, tipo de fruta y
+producto. Conserva folio, cajas, kilos, inventario y la tarja de cada OT de
+origen. La respuesta 10981 confirma el calibre del propio aporte para la
+liquidación. El detalle del recibidor usa los kilos de cada calibre y las
+ventas ingresadas por calibre. El precio pool agrupa por ese calibre. La
+asignación al productor conserva el folio y suma sus aportes. Preservar las
+liquidaciones y documentos anteriores. Publicar el mismo paquete
+`reception-excel --with-mixed-pallet-settlement` en Desarrollo, Cerro y
+QA-Cerro, con copia fresca de cada destino, respaldo, bloqueo y paridad.
+
 T267 actualiza reception-excel para importar procesos de Fruit Services en
 Cerro El Plomo, Desarrollo y QA-Cerro. Un folio repetido en la misma OP y línea
 se admite para calibres distintos del maestro. Cada calibre conserva sus cajas,
