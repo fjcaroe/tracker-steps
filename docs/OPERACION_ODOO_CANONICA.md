@@ -1,5 +1,12 @@
 # Operación y publicación de Odoo
 
+T280 amplía Registros de cosecha con Costo cosecheros, Otros costos, Total
+costo y Costo kilo. El total incluye el costo de las labores complementarias
+imputadas a la OT desde Actividades, Maquinaria e Inventario. El pie y el KPI
+usan el total del período filtrado. Mantener la vista en pesos y USD y la
+advertencia de cotizaciones faltantes. Certificar después de integrar el
+consumo de Inventario de T279 y comprobar OC00005-25-nov de Cerro.
+
 T278 vincula Horas Máquina con una OT de cosecha de la misma empresa en
 Desarrollo, Cerro El Plomo y QA-Cerro. La OT de cosecha incorpora una vez
 el total nativo de los registros de maquinaria costeados o contabilizados.

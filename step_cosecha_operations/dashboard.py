@@ -90,7 +90,7 @@ class HarvestDashboard(models.Model):
     def _dashboard_metrics(self, use_usd=False):
         self.ensure_one()
         own = self.type_tarea == 'propio'
-        lines, _cost_field = self._harvest_worksheet_cost_lines()
+        lines, cost_field = self._harvest_worksheet_cost_lines()
         employees = lines.mapped('employee_id')
         if not employees:
             crew = self.salary_id if own else self.salary_id_contrac
@@ -101,15 +101,27 @@ class HarvestDashboard(models.Model):
         employees |= self.tarja_registry_line.mapped('employee_id')
         workers = len(employees)
         hours = sum((line.hrs or 0.0) + ((line.hrs_extra or 0.0) if own else 0.0) for line in lines)
-        cost = None
+        cost = harvesters_cost = other_cost = None
         missing_quote = False
         if self.state in ('costo', 'cont'):
-            missing_quote = use_usd and bool(self.harvest_cost_base) and not self.harvest_usd_rate_date
+            company_currency = self.harvest_company_currency_id
+            harvesters_base = company_currency.round(sum(lines.mapped(cost_field)))
+            other_base = company_currency.round(self.harvest_cost_base - harvesters_base)
+            missing_quote = use_usd and bool(harvesters_base or other_base) and not self.harvest_usd_rate_date
             if not missing_quote:
                 cost = self.harvest_cost_usd if use_usd else self.harvest_cost_base
+                if use_usd:
+                    harvesters_cost = self.harvest_usd_id.round(
+                        harvesters_base / self.harvest_usd_rate
+                    ) if self.harvest_usd_rate else 0.0
+                    # Allocate the rounding difference so the two visible sums match the native total.
+                    other_cost = self.harvest_usd_id.round(cost - harvesters_cost)
+                else:
+                    harvesters_cost, other_cost = harvesters_base, other_base
         kilos = self.harvest_actual_kilos
         return {'workers': workers, 'hours': hours,
             'average_kg': kilos / hours * self.company_id.harvest_hours_per_day if hours > 0 else None,
+            'harvesters_cost': harvesters_cost, 'other_cost': other_cost,
             'total_cost': cost, 'cost_per_kg': cost / kilos if cost is not None and kilos > 0 else None,
             'missing_quote': missing_quote}
 
@@ -127,6 +139,8 @@ class HarvestDashboard(models.Model):
             'hours': hours,
             'kilos': sum(row['kilos'] for row in rows),
             'average_kg': sum(row['kilos'] for row in measured) / measured_hours * hours_per_day if measured_hours else None,
+            'harvesters_cost': currency.round(sum(row['harvesters_cost'] for row in costed)) if cost is not None else None,
+            'other_cost': currency.round(sum(row['other_cost'] for row in costed)) if cost is not None else None,
             'total_cost': cost,
             'cost_per_kg': cost / costed_kilos if cost is not None and costed_kilos > 0 else None,
             'missing_quotes': missing_quotes,

@@ -1,6 +1,6 @@
 {
     'name': 'Steps - Operación de cosecha contratista',
-    'version': '18.0.1.3.6',
+    'version': '18.0.1.3.7',
     'license': 'LGPL-3',
     'depends': ['step_cosecha_planning', 'step_packing', 'step_machinery'],
     'data': ['security/ir.model.access.csv', 'views/operations.xml', 'views/harvest_tariffs.xml', 'views/dashboard_settings.xml',
