@@ -53,6 +53,12 @@
         <field name="mode">primary</field>
         <field name="priority">110</field>
         <field name="arch" type="xml">
+            <xpath expr="//field[@name='order_line']/list/field[@name='product_packaging_id']" position="after">
+                <field name="step_export_caliber_id" readonly="not product_id" options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/form//field[@name='product_packaging_id']" position="after">
+                <field name="step_export_caliber_id" invisible="not product_id" options="{'no_create': True}"/>
+            </xpath>
             <xpath expr="//field[@name='order_line']/list/field[@name='product_packaging_id']" position="attributes">
                 <attribute name="domain">[('product_id', '=', product_id), ('step_packaging_group', '=', 'export'), '|', ('company_id', '=', False), ('company_id', 'parent_of', parent.company_id)] + ([('step_export_kg_per_box', '&gt;', 0)] if parent.step_box_pricing else [])</attribute>
                 <attribute name="context">{'list_view_ref': 'step_export.view_step_export_packaging_list', 'form_view_ref': 'step_export.view_step_export_packaging_form'}</attribute>

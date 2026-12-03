@@ -142,6 +142,39 @@ class DocumentCase(TransactionCase):
         self.assertEqual(order.env['account.move'].search_count([]), count)
         self.assertEqual(order.action_print_export_invoice()['report_name'], 'step_export_document_revision.commercial_invoice')
 
+    def test_export_line_caliber_uses_the_company_master(self):
+        order, _ = self.sample()
+        editor = new_test_user(order.env, login='qa-doc-caliber',
+            groups='sales_team.group_sale_salesman,product.group_stock_packaging',
+            company_id=order.company_id.id, company_ids=[Command.set(order.company_id.ids)])
+        order.user_id = editor
+        line = order.order_line
+        group = order.env['step.management.caliber.group'].create({'name': 'QA Calibres', 'code': 'QA273'})
+        caliber = order.env['step.management.fruit.caliber'].create({
+            'name': 'QA 18 mm', 'code': 'QA273-18', 'group_id': group.id})
+        foreign_env = self.env
+        other_group = foreign_env['step.management.caliber.group'].create({'name': 'QA Calibres', 'code': 'QA273'})
+        other = foreign_env['step.management.fruit.caliber'].create({
+            'name': 'QA 20 mm ajeno', 'code': 'QA273-20', 'group_id': other_group.id})
+        self.assertFalse(line.step_export_caliber_id)
+        self.assertEqual(caliber.with_user(editor).name_search('QA 18 mm'), [(caliber.id, caliber.display_name)])
+        self.assertFalse(caliber.with_user(editor).name_search('QA 20 mm ajeno'))
+
+        line.with_user(editor).write({'step_export_caliber_id': caliber.id})
+        self.assertEqual(line.step_export_caliber_id, caliber)
+        self.assertEqual((line.product_uom_qty, line.step_document_kg, order.amount_untaxed), (10, 50, 30))
+        with self.assertRaises(UserError), self.cr.savepoint():
+            line.with_user(editor).write({'step_export_caliber_id': other.id})
+
+        action = order.env.ref('step_export.action_export_sale_orders')
+        form_id = dict((kind, view_id) for view_id, kind in action.views)['form']
+        tree = etree.fromstring(order.with_user(editor).get_view(view_id=form_id, view_type='form')['arch'])
+        fields = tree.xpath(".//field[@name='order_line']/list/field/@name")
+        self.assertEqual(fields.index('step_export_caliber_id'), fields.index('product_packaging_id') + 1)
+        self.assertTrue(tree.xpath(".//field[@name='order_line']/form//field[@name='step_export_caliber_id']"))
+        ordinary = order.with_user(editor).get_view(view_id=order.env.ref('sale.view_order_form').id, view_type='form')
+        self.assertNotIn('step_export_caliber_id', ordinary['arch'])
+
     def test_packing_pdf_excel_parity_and_no_formulas(self):
         _, packing = self.sample(); rows = packing._document_rows()
         self.assertEqual(rows[0][0], 'QA-CSP'); self.assertEqual(rows[0][3], '2026-10-15')

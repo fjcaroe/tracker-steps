@@ -1,5 +1,12 @@
 # Operación y publicación de Odoo
 
+T273 agrega Calibre después de Embalaje en las líneas de Notas de venta
+y proformas de Exportaciones. Reutilizar el maestro de calibres de fruta
+y su ámbito de empresa. Permitir notas existentes sin calibre y conservar
+cantidades, embalaje y precios. Certificar `document-design` en Desarrollo,
+Cerro El Plomo y QA-Cerro, con prueba de selección y guardado en copia,
+publicación con respaldo y comprobación de la vista efectiva y su paridad.
+
 T272 usa `packing-dashboard` en Desarrollo, Cerro El Plomo y QA-Cerro. El
 panel separa kilos de exportación producidos en OT terminadas y kilos de
 recepciones de fruta embalada validadas, según la fecha de cada operación y

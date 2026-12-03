@@ -1,6 +1,6 @@
 {
     'name': 'Steps - Documentos comerciales y Packing List',
-    'version': '18.0.1.0.3',
+    'version': '18.0.1.0.4',
     'license': 'LGPL-3',
     'depends': ['step_export_shipping_design', 'step_sale_export_report', 'step_packing_operations',
                 'step_cosecha_planning'],

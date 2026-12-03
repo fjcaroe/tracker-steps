@@ -107,6 +107,8 @@ class Order(models.Model):
 
 class OrderLine(models.Model):
     _inherit = 'sale.order.line'
+    step_export_caliber_id = fields.Many2one(
+        'step.management.fruit.caliber', string='Calibre', check_company=True, ondelete='restrict')
     step_document_kg = fields.Float(compute='_compute_document_kg', string='Kilos', digits=(16, 3))
     step_document_uom_id = fields.Many2one(related='product_id.uom_id', string='UdM')
     step_document_kg_per_box = fields.Float(string='Kg por caja acordados', digits=(16, 3),
