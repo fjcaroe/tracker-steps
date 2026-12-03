@@ -482,8 +482,7 @@ def main():
     parser.add_argument('--shared-producer-reception', type=Path, help='Private T194 Cerro receipt and existing operator identities')
     args = parser.parse_args()
     if args.t267_cerro_first:
-        assert (args.action, args.environment, args.kind, args.run_id) == (
-            'deploy', 'cerro', 'reception-excel', 't267_63ceb2aa')
+        assert (args.action, args.environment, args.kind) == ('deploy', 'cerro', 'reception-excel')
         assert args.development_proof
     if args.with_master_access and args.kind != 'reception-excel':
         parser.error('--with-master-access requires --kind reception-excel')
@@ -1262,9 +1261,8 @@ def main():
                 assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
                 assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
             elif args.t267_cerro_first:
-                assert proof['commit'] == '63ceb2aaa896d9453084f7f3e7a701654447c27a'
-                assert release_sha == 'b59cd6823ab8826aa0ba345281dc12be94c97ac9df53c33583f018f23e540866'
                 assert proof['versions'] == {'step_packing_ticket_revision': '18.0.1.2.14'}
+                assert args.run_id == 't267_' + proof['commit'][:8]
                 expected = stage.parent / ('management_development_' + args.run_id)
                 assert args.development_proof.resolve() == expected.resolve()
                 certified = json.loads((expected / 'qa_passed.json').read_text())

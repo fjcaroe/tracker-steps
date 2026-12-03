@@ -72,7 +72,7 @@
       <xpath expr="//field[@name='step_packing_output_tag_ids']/list/field[@name='fruit_caliber_id']" position="after">
         <field name="step_external_pallet_folio" optional="show"/>
       </xpath>
-      <xpath expr="//group[group/field[@name='step_packing_loss_kg']]" position="after">
+      <xpath expr="//notebook[@name='fruit_details']" position="after">
         <group string="Desecho del Excel" invisible="not step_external_waste_ids">
           <field name="step_external_waste_ids" nolabel="1" colspan="2" readonly="1">
             <list>
