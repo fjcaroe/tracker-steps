@@ -4,6 +4,20 @@ from odoo.exceptions import UserError, ValidationError
 from .claims import RECEIPT_BASES
 
 
+
+def producer_bill_product(product, company):
+    kg = product.env.ref('uom.product_uom_kgm')
+    base = product.product_tmpl_id.step_export_base_product_id
+    if base and len(base.product_variant_ids) != 1:
+        raise UserError(_('El producto base debe identificar una única variante para facturar por kg.'))
+    billed = (base.product_variant_ids if base else product).with_company(company)
+    if billed.uom_id.category_id != kg.category_id:
+        raise UserError(_('Vincule %s con su producto base de compra en unidad de peso antes de facturar por kg.') % product.display_name)
+    account = billed.property_account_expense_id or billed.categ_id.property_account_expense_categ_id
+    if not account or account.deprecated:
+        raise UserError(_('Configure la cuenta de compra del producto o su categoría: %s.') % billed.display_name)
+    return billed, account
+
 def company_commands(current, commands):
     selected = set(current)
     for command in commands:
@@ -69,7 +83,18 @@ class Pricelist(models.Model):
             if record.date_init and record.date_end and record.date_end < record.date_init:
                 raise ValidationError(_('Revise las fechas de vigencia de la lista.'))
 
-    def _advance_price(self, product, market, packaging, kilos, day, species):
+    def _advance_exchange_rate(self, company, day):
+        self.ensure_one()
+        currency = self.currency_id
+        if currency != company.currency_id:
+            ancestors = company.sudo().search([('id', 'parent_of', company.id)])
+            if not self.env['res.currency.rate'].search_count([
+                    ('currency_id', '=', currency.id), ('name', '<=', day),
+                    '|', ('company_id', '=', False), ('company_id', 'in', ancestors.ids)], limit=1):
+                raise UserError(_('Configure el tipo de cambio de la moneda de la lista para la fecha de proforma.'))
+        return currency._convert(1, company.currency_id, company, day, round=False)
+
+    def _advance_price(self, product, market, packaging, kilos, day, species, *, caliber=None):
         self.ensure_one()
         if (not self.step_advance_price or not self.active or self.env.company not in self.step_advance_company_ids
                 or self.date_init and day < self.date_init or self.date_end and day > self.date_end
@@ -79,6 +104,10 @@ class Pricelist(models.Model):
         kg = self.env.ref('uom.product_uom_kgm')
         candidates = []
         for rule in self.item_ids:
+            # Existing advances keep their generic rules. Monthly purchases
+            # require an explicit price for the caliber of the source tag.
+            if rule.step_advance_caliber_id.id != (caliber.id if caliber is not None else False):
+                continue
             if (rule.date_start and day < rule.date_start.date() or rule.date_end and day > rule.date_end.date()
                     or rule.step_advance_market_id and rule.step_advance_market_id != market
                     or rule.step_advance_packaging_id and rule.step_advance_packaging_id != packaging):
@@ -91,6 +120,10 @@ class Pricelist(models.Model):
                    -(rule.date_start.toordinal() if rule.date_start else 0))
             candidates.append((key, rule))
         if not candidates:
+            if caliber:
+                raise UserError(_('Sin precio para %(product)s, calibre %(caliber)s, mercado %(market)s, embalaje %(packaging)s y fecha %(date)s.',
+                                  product=product.display_name, caliber=caliber.display_name,
+                                  market=market.display_name or '-', packaging=packaging.display_name or '-', date=day))
             if self.env.context.get('advance_basis') in RECEIPT_BASES:
                 raise UserError(_('La lista no tiene una tarifa aplicable a %(product)s recibido el %(date)s. '
                                   'Configure un precio por kilo para el producto recibido y su embalaje si corresponde.',
@@ -125,6 +158,14 @@ class PricelistItem(models.Model):
     uom_id = fields.Many2one(required=False)
     step_advance_market_id = fields.Many2one('step.fruit.market', string='Mercado', ondelete='restrict')
     step_advance_packaging_id = fields.Many2one('product.packaging', string='Embalaje', ondelete='restrict')
+    step_advance_caliber_id = fields.Many2one('step.management.fruit.caliber', string='Calibre', ondelete='restrict')
+
+    @api.constrains('step_advance_caliber_id', 'compute_price', 'pricelist_id')
+    def _check_monthly_caliber_rule(self):
+        for rule in self.filtered('step_advance_caliber_id'):
+            if not rule.pricelist_id.step_advance_price or rule.compute_price != 'fixed':
+                raise ValidationError(_('El calibre se configura con un precio fijo en una lista de productores.'))
+
 
     @api.model_create_multi
     def create(self, values_list):

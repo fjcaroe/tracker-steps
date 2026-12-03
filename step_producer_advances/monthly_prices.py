@@ -1,0 +1,116 @@
+"""Price native monthly Packing proformas from producer lists by caliber."""
+from odoo import api, fields, models, _
+from odoo.exceptions import UserError, ValidationError
+from odoo.tools.float_utils import float_round
+
+from .claims import lock_companies
+from .pricelist import producer_bill_product
+
+
+class MonthlyPackingPrices(models.TransientModel):
+    _inherit = 'step.packing.monthly.fruit.bill'
+
+    step_monthly_pricing = fields.Selection([
+        ('contract', 'Contrato'), ('pricelist', 'Lista de precios'),
+    ], string='Precio según', required=True, default='contract')
+    step_monthly_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios USD')
+    step_monthly_price_date = fields.Date(string='Fecha de proforma', default=fields.Date.context_today)
+
+    @api.onchange('step_monthly_pricing')
+    def _onchange_monthly_pricing(self):
+        if self.step_monthly_pricing == 'pricelist':
+            self.contract_id = False
+        else:
+            self.step_monthly_pricelist_id = False
+
+    def _fruit_prepare_documents(self, ignore_legacy=False, only_orders=None, reuse_draft=True):
+        self.ensure_one()
+        if self.step_monthly_pricing != 'pricelist':
+            return super()._fruit_prepare_documents(ignore_legacy, only_orders, reuse_draft)
+        if not self.env.user.has_group('account.group_account_user') or self.company_id not in self.env.companies:
+            raise UserError(_('La preparación mensual requiere acceso a Contabilidad y a la empresa seleccionada.'))
+        if self.contract_id:
+            raise ValidationError(_('Quite el contrato al preparar la proforma con una lista de precios.'))
+        prices = self.step_monthly_pricelist_id
+        prices.check_access('read')
+        if (not prices.step_advance_price or not prices.active or prices.currency_id != self.env.ref('base.USD')
+                or not prices.especie_id or self.company_id not in prices.step_advance_company_ids
+                or not self.step_monthly_price_date):
+            raise ValidationError(_('Seleccione una lista de productores en USD para la especie y compañía, y la fecha de proforma.'))
+        lock_companies(self.company_id)
+        prices.flush_recordset()
+        self.env.cr.execute('SELECT id FROM product_pricelist WHERE id=%s FOR SHARE', [prices.id])
+        if prices.item_ids:
+            self.env.cr.execute('SELECT id FROM product_pricelist_item WHERE id=ANY(%s) ORDER BY id FOR SHARE',
+                                [prices.item_ids.ids])
+        rate = float_round(prices._advance_exchange_rate(self.company_id, self.step_monthly_price_date),
+                           precision_digits=12)
+        if rate <= 0:
+            raise ValidationError(_('El tipo de cambio de la moneda de la lista debe ser positivo.'))
+        scoped = self.with_company(self.company_id).with_context(_monthly_pricing_rate=rate)
+        return super(MonthlyPackingPrices, scoped)._fruit_prepare_documents(ignore_legacy, only_orders, reuse_draft)
+
+    def _fruit_monthly_source_domain(self):
+        domain = super()._fruit_monthly_source_domain()
+        if self.step_monthly_pricing == 'pricelist':
+            return domain + [('fruit_species_id', '=', self.step_monthly_pricelist_id.especie_id.id)]
+        return domain
+
+    def _fruit_monthly_existing(self, quotes):
+        quotes = super()._fruit_monthly_existing(quotes)
+        if self.step_monthly_pricing == 'pricelist':
+            return quotes.filtered(lambda quote: quote.step_monthly_pricelist_id == self.step_monthly_pricelist_id)
+        return quotes.filtered(lambda quote: not quote.step_monthly_pricelist_id)
+
+    def _fruit_monthly_draft_domain(self):
+        domain = super()._fruit_monthly_draft_domain()
+        if self.step_monthly_pricing != 'pricelist':
+            return domain + [('step_monthly_pricelist_id', '=', False)]
+        return domain + [('step_monthly_pricelist_id', '=', self.step_monthly_pricelist_id.id),
+                         ('date_order', '=', fields.Datetime.to_datetime(self.step_monthly_price_date)),
+                         ('step_monthly_exchange_rate', '=', self.env.context['_monthly_pricing_rate'])]
+
+    def _fruit_monthly_draft_values(self):
+        if self.step_monthly_pricing != 'pricelist':
+            return super()._fruit_monthly_draft_values()
+        return {'step_monthly_pricelist_id': self.step_monthly_pricelist_id.id,
+                'step_monthly_exchange_rate': self.env.context['_monthly_pricing_rate'],
+                'date_order': fields.Datetime.to_datetime(self.step_monthly_price_date)}
+
+    def _fruit_monthly_prices(self, production, tags):
+        if self.step_monthly_pricing != 'pricelist':
+            return super()._fruit_monthly_prices(production, tags)
+        kg = self.env.ref('uom.product_uom_kgm')
+        prices = self.step_monthly_pricelist_id
+        rate = self.env.context['_monthly_pricing_rate']
+        rows = []
+        for tag in production.step_packing_output_tag_ids & tags:
+            if tag.step_fruit_proforma_id and tag.step_fruit_proforma_id.step_fruit_state != 'cancel':
+                continue
+            if (tag.especie_id != prices.especie_id or not tag.fruit_caliber_id or not tag.step_tag_line_ids
+                    or tag.step_tag_state in ('created', 'void')):
+                raise UserError(_('OT %(order)s, tarja %(tag)s: revise la especie, el calibre y el estado de la tarja.',
+                                  order=production.name, tag=tag.name))
+            for detail in tag.step_tag_line_ids:
+                if detail.producer_id != production.fruit_grower_id or detail.kilos <= 0:
+                    raise UserError(_('OT %(order)s, tarja %(tag)s: revise el productor y los kilos de la tarja.',
+                                      order=production.name, tag=tag.name))
+                product = detail.product_id.with_company(self.company_id)
+                try:
+                    price, rule = prices.with_context(advance_variety_group=tag.variedad_id.grupo_variedad_id.id)._advance_price(
+                        product, tag.step_advance_market_id, tag.step_packaging_id, detail.kilos, production.date,
+                        tag.especie_id, caliber=tag.fruit_caliber_id)
+                except UserError as error:
+                    raise UserError(_('OT %(order)s, tarja %(tag)s. %(reason)s',
+                                      order=production.name, tag=tag.name, reason=str(error))) from error
+                billed, account = producer_bill_product(product, self.company_id)
+                converted = price * rate
+                rows.append({
+                    'tag_id': tag.id, 'tag_line_id': detail.id, 'product_id': billed.id, 'uom_id': kg.id,
+                    'quantity': detail.kilos, 'price_unit': converted, 'amount': converted * detail.kilos,
+                    'expense_id': account.id, 'caliber_id': tag.fruit_caliber_id.id,
+                    'caliber_name': tag.fruit_caliber_id.display_name, 'priced_product_id': product.id,
+                    'price_rule_id': rule.id, 'pricelist_id': prices.id, 'source_currency_id': prices.currency_id.id,
+                    'source_price': price, 'source_amount': price * detail.kilos, 'exchange_rate': rate,
+                })
+        return self.company_id.currency_id, rows

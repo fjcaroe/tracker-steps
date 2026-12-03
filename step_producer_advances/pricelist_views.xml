@@ -13,6 +13,7 @@
                     <field name="categ_id" invisible="applied_on != '2_product_category'" required="applied_on == '2_product_category'"/>
                     <field name="step_advance_market_id" options="{'no_create':True}"/>
                     <field name="step_advance_packaging_id" options="{'no_create':True}"/>
+                    <field name="step_advance_caliber_id" options="{'no_create':True}"/>
                     <field name="compute_price"/><field name="fixed_price" invisible="compute_price != 'fixed'"/>
                     <field name="percent_price" invisible="compute_price != 'percentage'"/>
                     <field name="base" invisible="compute_price != 'formula'"/>
@@ -43,7 +44,7 @@
             <notebook><page string="Reglas de precio"><field name="item_ids"
                 context="{'form_view_ref':'step_producer_advances.advance_price_rule_form','default_uom_id':%(uom.product_uom_kgm)d}">
                 <list><field name="name"/><field name="step_advance_market_id"/><field name="step_advance_packaging_id"/>
-                    <field name="fixed_price"/><field name="uom_id"/><field name="min_quantity"/>
+                    <field name="step_advance_caliber_id"/><field name="fixed_price"/><field name="uom_id"/><field name="min_quantity"/>
                     <field name="date_start"/><field name="date_end"/></list>
             </field></page></notebook>
         </sheet></form></field>

@@ -55,7 +55,7 @@ class MonthlyFruitProforma(models.TransientModel):
             raise ValidationError(_('Seleccione una empresa habilitada y un período dentro del mismo mes.'))
         domain = [('company_id', '=', self.company_id.id),
                   ('state', 'in', ['closed', 'costed', 'accounted']),
-                  ('date', '>=', self.date_start), ('date', '<=', self.date_end)]
+                  ('date', '>=', self.date_start), ('date', '<=', self.date_end)] + self._fruit_monthly_source_domain()
         if self.producer_ids:
             domain.append(('fruit_grower_id', 'in', self.producer_ids.ids))
         if self.contract_id:
@@ -99,6 +99,36 @@ class MonthlyFruitProforma(models.TransientModel):
     def action_prepare_bills(self):
         return self._fruit_prepare()
 
+    def _fruit_monthly_source_domain(self):
+        return []
+
+    def _fruit_monthly_existing(self, quotes):
+        return quotes
+
+    def _fruit_monthly_draft_values(self):
+        return {'date_order': fields.Datetime.now()}
+
+    def _fruit_monthly_prices(self, production, tags):
+        contract = production.contract_id if production.valuation_snapshot else (self.contract_id or production.contract_id)
+        if not contract:
+            raise UserError(_('La OT %s no tiene precios de cierre. Seleccione el contrato para preparar su proforma.') % production.name)
+        contract.check_access('read')
+        prices = production.valuation_snapshot or production._contract_prices(contract, for_billing=True)
+        rows = []
+        for price in prices:
+            tag = tags.browse(price['tag_id'])
+            if tag not in tags:
+                raise ValidationError(_('Los precios de cierre contienen una tarja ajena a la OT.'))
+            if tag.step_fruit_proforma_id and tag.step_fruit_proforma_id.step_fruit_state != 'cancel':
+                continue
+            source = self.env['step.producer.purchase.contract.product'].browse(price['contract_line_id'])
+            account = self._billing_expense_account(source)
+            if not account:
+                raise UserError(_('Configure la cuenta de gastos del producto o su categoría: %s.') % source.product_id.display_name)
+            rows.append(dict(price, product_id=price.get('bill_product_id', price['product_id']),
+                             expense_id=account.id, contract_id=contract.id))
+        return contract.currency_id, rows
+
     def _fruit_monthly_draft_domain(self):
         return []
 
@@ -129,40 +159,30 @@ class MonthlyFruitProforma(models.TransientModel):
             tags.check_access('write')
             self.env.cr.execute('SELECT id FROM stock_quant_package WHERE id=ANY(%s) ORDER BY id FOR UPDATE', [tags.ids])
             tags.invalidate_recordset(['step_fruit_proforma_id'])
-        existing = tags.step_fruit_proforma_id.filtered(lambda quote: quote.step_fruit_state != 'cancel')
+        existing = self._fruit_monthly_existing(
+            tags.step_fruit_proforma_id.filtered(lambda quote: quote.step_fruit_state != 'cancel'))
         existing.filtered(lambda quote: quote.step_fruit_state == 'draft').action_fruit_refresh_taxes()
         groups = defaultdict(list)
         for production in orders.filtered(lambda row: not row.purchase_bill_id or row.purchase_bill_id.state == 'cancel'):
-            contract = production.contract_id if production.valuation_snapshot else (self.contract_id or production.contract_id)
-            if not contract:
-                raise UserError(_('La OT %s no tiene precios de cierre. Seleccione el contrato para preparar su proforma.') % production.name)
-            contract.check_access('read')
-            prices = production.valuation_snapshot or production._contract_prices(contract, for_billing=True)
+            currency, prices = self._fruit_monthly_prices(production, tags)
+            if not prices:
+                continue
             receipts = self._fruit_origin_receipts(production.step_packing_output_tag_ids)
             guides = sorted(set(receipts.mapped('fruit_guide_number')) - {False, ''})
             for price in prices:
-                tag = self.env['stock.quant.package'].browse(price['tag_id'])
-                if tag not in tags:
-                    raise ValidationError(_('Los precios de cierre contienen una tarja ajena a la OT.'))
-                if tag.step_fruit_proforma_id and tag.step_fruit_proforma_id.step_fruit_state != 'cancel':
-                    continue
+                tag = tags.browse(price['tag_id'])
                 species = tag.especie_id
                 subject, retention = species._fruit_vat_policy_for(self.company_id, validate=True)
                 code = '46' if subject else '33'
-                source = self.env['step.producer.purchase.contract.product'].browse(price['contract_line_id'])
-                account = self._billing_expense_account(source)
-                if not account:
-                    raise UserError(_('Configure la cuenta de gastos del producto o su categoría: %s.') % source.product_id.display_name)
-                product = self.env['product.product'].browse(price.get('bill_product_id', price['product_id']))
+                product = self.env['product.product'].browse(price['product_id'])
                 row = dict(price, tag_name=tag.name, ot_name=production.name,
-                           product_name=product.display_name, product_id=product.id,
+                           product_name=product.display_name,
                            species_name=species.display_name, variety_name=tag.variedad_id.display_name or '-',
                            uom_name=self.env['uom.uom'].browse(price['uom_id']).display_name,
                            receipt_guides=guides, variety_id=tag.variedad_id.id,
-                           production_id=production.id, contract_id=contract.id,
-                           expense_id=account.id, tax_ids=self._fruit_tax_ids(product, subject, retention).ids,
+                           production_id=production.id, tax_ids=self._fruit_tax_ids(product, subject, retention).ids,
                            receipt_ids=receipts.ids)
-                groups[(production.fruit_grower_id.id, species.id, contract.currency_id.id, code, retention.id)].append(row)
+                groups[(production.fruit_grower_id.id, species.id, currency.id, code, retention.id)].append(row)
         production_groups = defaultdict(set)
         for key, rows in groups.items():
             for row in rows:
@@ -186,7 +206,7 @@ class MonthlyFruitProforma(models.TransientModel):
                     'step_fruit_proforma': True,
                     'name': self.env['ir.sequence'].next_by_code('step.packing.fruit.proforma.' + code),
                     'partner_id': producer, 'company_id': self.company_id.id, 'currency_id': currency,
-                    'picking_type_id': warehouse.in_type_id.id, 'date_order': fields.Datetime.now(),
+                    'picking_type_id': warehouse.in_type_id.id, **self._fruit_monthly_draft_values(),
                     'step_fruit_species_id': species, 'step_fruit_dte_code': code,
                     'step_fruit_period_start': self.date_start, 'step_fruit_period_end': self.date_end,
                     'step_fruit_withholding_tax_id': retention or False})
@@ -211,14 +231,14 @@ class MonthlyFruitProforma(models.TransientModel):
                           'price_unit': amount / qty, 'discount': 0, 'date_planned': fields.Datetime.now(),
                           'taxes_id': [Command.set(mapped.ids)], 'step_fruit_variety_id': variety or False,
                           'step_fruit_expense_account_id': expense, 'step_fruit_source_rows': rows,
-                          'step_fruit_contract_line_ids': [Command.set(list({row['contract_line_id'] for row in rows}))],
+                          'step_fruit_contract_line_ids': [Command.set(sorted({row['contract_line_id'] for row in rows if row.get('contract_line_id')}))],
                           'step_fruit_tag_line_ids': [Command.set(source_tags.step_tag_line_ids.ids)]}
                 old = quote.order_line.filtered(lambda line: line.step_fruit_variety_id.id == variety)
                 commands.append(Command.update(old.id, values) if old else Command.create(values))
             guide_refs = sorted({guide for row in all_rows for guide in row['receipt_guides']})
             quote.with_context(_fruit_proforma=_FRUIT).write({
                 'order_line': commands,
-                'step_fruit_contract_ids': [Command.set(list({row['contract_id'] for row in all_rows}))],
+                'step_fruit_contract_ids': [Command.set(sorted({row['contract_id'] for row in all_rows if row.get('contract_id')}))],
                 'step_fruit_tag_ids': [Command.set(list({row['tag_id'] for row in all_rows}))],
                 'step_fruit_production_ids': [Command.set(list({row['production_id'] for row in all_rows}))],
                 'step_fruit_receipt_ids': [Command.set(list({ident for row in all_rows for ident in row['receipt_ids']}))],

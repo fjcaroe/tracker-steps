@@ -1,5 +1,17 @@
 # Operación y publicación de Odoo
 
+T270 usa el paquete `producer-advances` en Desarrollo, Cerro El Plomo y
+QA-Cerro. Packing → Facturación reutiliza el maestro de listas de
+Productores. En Preparar compra mensual, Contrato conserva el flujo
+vigente. Lista de precios toma kilos de salida de las OT del período y
+requiere una tarifa fija USD para el calibre de cada tarja. La vigencia
+se coteja con la fecha de la OT y la conversión a moneda de la compañía
+usa la fecha de proforma. Guardar regla, calibre, kilos, tarifa y tipo de
+cambio en el anexo de origen. Mantener resumen por variedad, impuestos,
+revisión, factura en borrador y controles de duplicados. Certificar el
+mismo paquete en copias de los tres destinos y publicar con respaldo,
+bloqueo y paridad. Configurar los precios reales desde el menú autorizado.
+
 T269 identifica todas las tarjas de entrada ya asignadas a otra OT en la
 carga de procesos por Excel. El aviso señala OP, fila, folio del archivo y
 la parte vigente cuando es distinta. Verificar el Excel reportado en copia

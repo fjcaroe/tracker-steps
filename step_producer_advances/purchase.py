@@ -14,6 +14,10 @@ class PurchaseOrder(models.Model):
     step_advance_proforma = fields.Boolean('Proforma anticipo productor', readonly=True, copy=False, index=True)
     step_advance_basis = fields.Selection(BASIS, string='Calcular por', readonly=True, copy=False)
     step_advance_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios', readonly=True)
+    step_monthly_pricelist_id = fields.Many2one('product.pricelist', string='Lista mensual de precios',
+                                              readonly=True, copy=False, ondelete='restrict', index=True)
+    step_monthly_exchange_rate = fields.Float(string='Tipo de cambio de la lista mensual',
+                                              digits=(24, 12), readonly=True, copy=False)
     step_advance_excluded_product_ids = fields.Many2many(
         'product.product', 'step_adv_order_excluded_product_rel', string='Productos excluidos',
         readonly=True, copy=False)
@@ -30,7 +34,7 @@ class PurchaseOrder(models.Model):
         'step_advance_proforma', 'step_advance_basis', 'step_advance_pricelist_id', 'step_advance_cutoff',
         'step_advance_net_due', 'step_advance_vat_due', 'step_advance_source_currency_id',
         'step_advance_exchange_rate', 'step_advance_excluded_product_ids',
-        'step_fruit_receipt_ids',
+        'step_fruit_receipt_ids', 'step_monthly_pricelist_id', 'step_monthly_exchange_rate',
     }
 
     @api.model_create_multi

@@ -78,6 +78,25 @@ try:
     print('MANAGEMENT_REGISTRY_OK '+json.dumps({'ticket':175,'versions':EXPECTED,
         'existing_profile':business.uid,'ui':ui,'copy_flow':flow,'reported_dates':reported,'live_business_writes':False}))
     version = tuple(map(int, EXPECTED['step_producer_advances'].split('.')))
+    if version >= (18, 0, 1, 2, 3):
+        menu = business.ref('step_producer_advances.menu_monthly_producer_pricelists')
+        assert menu.id in business['ir.ui.menu']._visible_menu_ids()
+        defaults = safe_eval(menu.action.context)
+        assert defaults['default_step_advance_price'] and defaults['default_currency_id'] == business.ref('base.USD').id
+        form = business.ref('step_producer_advances.advance_pricelist_form')
+        arch = etree.fromstring(business[form.model].get_view(form.id, 'form')['arch'])
+        assert arch.xpath("//field[@name='item_ids']/list/field[@name='step_advance_caliber_id']")
+        rule = business.ref('step_producer_advances.advance_price_rule_form')
+        arch = etree.fromstring(business[rule.model].get_view(rule.id, 'form')['arch'])
+        assert arch.xpath("//field[@name='step_advance_caliber_id']")
+        monthly = business.ref('step_packing_operations.view_monthly_fruit_bill')
+        arch = etree.fromstring(business[monthly.model].get_view(monthly.id, 'form')['arch'])
+        assert arch.xpath("//field[@name='step_monthly_pricing']")
+        assert arch.xpath("//field[@name='step_monthly_pricelist_id']")
+        assert arch.xpath("//button[@name='action_prepare_bills']")
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
+            'ticket':270, 'price_menu':True,'USD_default':True,'caliber_rule':True,'monthly_form':True,
+        }))
     if version >= (18, 0, 1, 1, 0):
         copy = env.cr.dbname.startswith('MANAGEMENT_QA_')
         tariffs = verify_activity_tariffs(business, copy)

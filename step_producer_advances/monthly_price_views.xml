@@ -1,0 +1,43 @@
+<odoo>
+    <record id="action_monthly_producer_pricelists" model="ir.actions.act_window">
+        <field name="name">Listas de precios productores</field>
+        <field name="res_model">product.pricelist</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain" eval="[('step_advance_price','=',True),('currency_id','=',ref('base.USD'))]"/>
+        <field name="context" eval="{'default_step_advance_price':True,'default_currency_id':ref('base.USD')}"/>
+        <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'list','view_id':ref('advance_pricelist_list')}),(0,0,{'view_mode':'form','view_id':ref('advance_pricelist_form')})]"/>
+    </record>
+    <menuitem id="menu_monthly_producer_pricelists" name="Listas de precios productores"
+              parent="step_packing_fruit_proforma.fruit_billing_menu" action="action_monthly_producer_pricelists"
+              sequence="30" groups="account.group_account_user"/>
+    <record id="view_monthly_fruit_pricing" model="ir.ui.view">
+        <field name="name">step.packing.monthly.fruit.bill.pricing</field>
+        <field name="model">step.packing.monthly.fruit.bill</field>
+        <field name="inherit_id" ref="step_packing_fruit_proforma.fruit_monthly_wizard_form"/>
+        <field name="arch" type="xml">
+            <field name="contract_id" position="before">
+                <field name="company_id" invisible="1"/>
+                <field name="step_monthly_pricing"/>
+                <field name="step_monthly_pricelist_id" invisible="step_monthly_pricing != 'pricelist'"
+                       required="step_monthly_pricing == 'pricelist'" options="{'no_create':True}"
+                       domain="[('step_advance_price','=',True),('currency_id','=',%(base.USD)d),('especie_id','!=',False),('step_advance_company_ids','in',[company_id])]"/>
+                <field name="step_monthly_price_date" invisible="step_monthly_pricing != 'pricelist'"
+                       required="step_monthly_pricing == 'pricelist'"/>
+            </field>
+            <field name="contract_id" position="attributes">
+                <attribute name="invisible">step_monthly_pricing != 'contract'</attribute>
+            </field>
+        </field>
+    </record>
+    <record id="view_fruit_proforma_monthly_list" model="ir.ui.view">
+        <field name="name">purchase.order.fruit.proforma.monthly.prices</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="step_packing_fruit_proforma.fruit_proforma_form"/>
+        <field name="arch" type="xml">
+            <field name="step_fruit_contract_ids" position="after">
+                <field name="step_monthly_pricelist_id" invisible="not step_monthly_pricelist_id"/>
+                <field name="step_monthly_exchange_rate" invisible="not step_monthly_pricelist_id"/>
+            </field>
+        </field>
+    </record>
+</odoo>

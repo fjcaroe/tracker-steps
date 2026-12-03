@@ -10,6 +10,7 @@ from odoo.osv import expression
 from odoo.tools import float_compare
 from odoo.addons.step_packing_fruit_proforma.purchase import _controlled
 from odoo.addons.step_packing_fruit_proforma.species import purchase_taxes
+from .pricelist import producer_bill_product
 from .claims import BASIS, RECEIPT_BASES, lock_companies, source_key
 
 
@@ -225,13 +226,7 @@ class PrepareAdvance(models.TransientModel):
 
     def _price_rows(self, rows):
         kg = self.env.ref('uom.product_uom_kgm')
-        currency = self.pricelist_id.currency_id
-        if currency != self.company_id.currency_id:
-            ancestors = self.company_id.sudo().search([('id', 'parent_of', self.company_id.id)])
-            if not self.env['res.currency.rate'].search_count([
-                    ('currency_id', '=', currency.id), ('name', '<=', self.proforma_date),
-                    '|', ('company_id', '=', False), ('company_id', 'in', ancestors.ids)], limit=1):
-                raise UserError(_('Configure el tipo de cambio de la moneda de la lista para la fecha de proforma.'))
+        self.pricelist_id._advance_exchange_rate(self.company_id, self.proforma_date)
         for row in rows:
             product = self.env['product.product'].browse(row['priced_product_id']).with_company(self.company_id)
             market = self.env['step.fruit.market'].browse(row['market_id'])
@@ -241,15 +236,7 @@ class PrepareAdvance(models.TransientModel):
             price, rule = self.pricelist_id.with_context(
                 advance_variety_group=variety.grupo_variedad_id.id, advance_basis=self.basis)._advance_price(
                 product, market, packaging, row['quantity'], fields.Date.to_date(row['receipt_day']), species)
-            base = product.product_tmpl_id.step_export_base_product_id
-            if base and len(base.product_variant_ids) != 1:
-                raise UserError(_('El producto base debe identificar una única variante para facturar por kg.'))
-            billed = (base.product_variant_ids if base else product).with_company(self.company_id)
-            if billed.uom_id.category_id != kg.category_id:
-                raise UserError(_('Vincule %s con su producto base de compra en unidad de peso antes de facturar por kg.') % product.display_name)
-            account = billed.property_account_expense_id or billed.categ_id.property_account_expense_categ_id
-            if not account or account.deprecated:
-                raise UserError(_('Configure la cuenta de compra del producto o su categoría: %s.') % billed.display_name)
+            billed, account = producer_bill_product(product, self.company_id)
             subject, retention = species._fruit_vat_policy_for(self.company_id, validate=True)
             taxes = purchase_taxes(billed, self.company_id, subject, retention)
             converted = self.pricelist_id.currency_id._convert(price, self.company_id.currency_id,
