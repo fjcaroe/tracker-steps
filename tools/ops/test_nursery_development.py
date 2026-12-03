@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 
+from manage_ecoplantas_greenhouse import credentials, deliveries, preserve, snapshot
 from move_ecoplantas_to_development import (
     HERE, TARGET, config, dump, file_hash, get_user, odoo, package_hash, private_db,
     put_overlay, query, run, write_config,
@@ -19,7 +20,7 @@ MODULE = "step_nursery_operations"
 ODOO = "/opt/odoo18/odoo-bin"
 
 
-def check(run_id, pilot_file=None):
+def check(run_id, pilot_file=None, commit=None):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
@@ -72,6 +73,7 @@ def check(run_id, pilot_file=None):
             query(db, "UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;")
             uuid = "SELECT value FROM ir_config_parameter WHERE key='database.uuid'"
             assert query(db, uuid) != query(TARGET["database"], uuid)
+            rows, passwords, mail = snapshot(db), credentials(db), deliveries(db)
             install = MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
             odoo(conf, db, os_user, ODOO, stage / "test.log",
                  args=("-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
@@ -80,16 +82,20 @@ def check(run_id, pilot_file=None):
             assert result, str(stage / "test.log")
             assert not query(db, "SELECT id FROM ir_cron WHERE active UNION ALL SELECT id FROM ir_mail_server WHERE active")
             pilot = run_pilot(conf, db, os_user, stage, pilot_file, exercise=True) if pilot_file else None
+            preserve(db, rows, passwords, mail)
         finally:
             run("sudo", "-u", "postgres", "dropdb", "--if-exists", db)
             (stage / "development.dump").unlink()
             conf.unlink()
     assert file_hash(source_config) == source_hash
     proof = {"package_sha256": identity, "test_count": int(result.group(1)), "database": "development copy"}
-    (stage / "result.json").write_text(json.dumps(proof) + "\n")
     if pilot_file:
-        proof.update(pilot=pilot, payload_sha256=file_hash(pilot_file), config_sha256=source_hash)
-        (stage / "result.json").write_text(json.dumps(proof) + "\n")
+        assert commit and re.fullmatch("[a-f0-9]{40}", commit) and run_id == "ep" + commit[:8]
+        proof.update(pilot=pilot, payload_sha256=file_hash(pilot_file), config_sha256=source_hash, commit=commit)
+        proof["tool_sha256"] = {name: file_hash(HERE / name) for name in (
+            "ecoplantas_pilot_data.py", "test_nursery_development.py", "deploy_ecoplantas_pilot.py",
+        )}
+    (stage / "result.json").write_text(json.dumps(proof) + "\n")
     print("NURSERY_QA_OK " + json.dumps(proof), flush=True)
 
 
@@ -106,7 +112,7 @@ assert repeat['records'] == result['records'] and not repeat['created']
 result['views'] = verify_pilot(env, spec, company.id, result)
 """
     if exercise:
-        code += "result['exercise'] = exercise_pilot(env, spec, company.id, result)\\n".replace("\\n", "\n")
+        code += "result['exercise'] = exercise_pilot(env, spec, company.id, result)\n"
         code += "env.cr.rollback()\n"
     else:
         code += "env.cr.commit()\n"
@@ -130,7 +136,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id")
     parser.add_argument("--pilot-file", type=Path)
+    parser.add_argument("--commit")
     arguments = parser.parse_args()
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        check(arguments.run_id, arguments.pilot_file)
+        check(arguments.run_id, arguments.pilot_file, arguments.commit)

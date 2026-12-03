@@ -66,7 +66,7 @@ def load_pilot(env, spec, company_id):
             "name": LABEL + label, "default_code": "PILV-" + code, "uom_id": uom.id, "uom_po_id": uom.id,
             "categ_id": category.id, "is_storable": True, "tracking": tracking,
             "sale_ok": sale, "purchase_ok": purchase, "standard_price": cost, "list_price": price,
-            "route_ids": [Command.set(routes.ids)],
+            "invoice_policy": "delivery" if sale else "order", "route_ids": [Command.set(routes.ids)],
         })
         return products[key]
 
@@ -118,6 +118,7 @@ def load_pilot(env, spec, company_id):
         bom = keep("bom_" + key, "mrp.bom", {
             "code": "PILV-" + row["code"], "product_tmpl_id": item.product_tmpl_id.id,
             "product_id": item.id, "product_qty": 1, "product_uom_id": unit.id, "consumption": "warning",
+            "produce_delay": row["lead_days"],
         })
         boms[key] = bom
         for component, qty in row["components"].items():
@@ -172,7 +173,7 @@ def load_pilot(env, spec, company_id):
         keep("quality_" + key, "quality.point", {
             "title": LABEL + label, "team_id": quality_team.id,
             "product_ids": [Command.set([p.id for k, p in products.items()
-                                        if k in boms or stage == "receipt" and k.startswith("seed")])],
+                                        if (k.startswith("seed") if stage == "receipt" else k in boms)])],
             "picking_type_ids": [Command.set(picking_types[stage].ids)],
             "test_type_id": scoped.ref("quality_control.test_type_passfail").id,
             "measure_on": "product", "measure_frequency_type": "all",
@@ -198,11 +199,31 @@ def load_pilot(env, spec, company_id):
         keep("request_" + key, "maintenance.request", values)
 
     if "mrp.production.schedule" in scoped:
+        if company.manufacturing_period != "day" or company.manufacturing_period_to_display_day != 120:
+            company.with_env(scoped).write({"manufacturing_period": "day", "manufacturing_period_to_display_day": 120})
         for key in boms:
             keep("schedule_" + key, "mrp.production.schedule", {
                 "product_id": products[key].id, "warehouse_id": warehouse.id, "bom_id": boms[key].id,
-                "forecast_target_qty": 0, "min_to_replenish_qty": 0,
+                "forecast_target_qty": 0, "min_to_replenish_qty": 500,
             })
+    for key in ("seed_lettuce", "substrate", "starter"):
+        safety = {"seed_lettuce": 1030000, "substrate": 36000, "starter": 1000}[key]
+        keep("reorder_" + key, "stock.warehouse.orderpoint", {
+            "warehouse_id": warehouse.id, "location_id": warehouse.lot_stock_id.id,
+            "product_id": products[key].id, "product_min_qty": safety, "product_max_qty": safety,
+            "trigger": "manual", "route_id": buy.id,
+        })
+    analytic = scoped["account.analytic.account"]
+    analytics_plan = analytic.search([("company_id", "=", company.id)], limit=1).plan_id
+    assert analytics_plan, "A company analytic plan is required"
+    for code, label in (
+        ("100", "Administración"), ("200", "Ventas"), ("300", "Producción"),
+        ("310", "Invernadero 1"), ("320", "Invernadero 2"), ("330", "Invernadero 3"),
+        ("400", "Calidad"), ("500", "Mantención"), ("600", "Logística"),
+    ):
+        keep("analytic_" + code, "account.analytic.account", {
+            "name": LABEL + label, "code": "PILV-CC" + code, "plan_id": analytics_plan.id,
+        })
     reviewer_group = scoped.ref("step_ecoplantas_greenhouse.group_greenhouse")
     reviewers = reviewer_group.users.filtered(lambda user: user.active and not user.share and company in user.company_ids)
     assert reviewers, "Use an existing EcoPlantas reviewer"
@@ -262,6 +283,19 @@ def exercise_pilot(env, spec, cid, result):
             assert len(chamber_slots) >= 3
         proof[key] = {"seed_units": seeds, "substrate_l": substrate, "water_l": water,
                       "chamber_batches": len(chamber_slots), "native_mo": production.id}
+    # Execute automatic procurement for a dedicated input in QA. In the live
+    # evaluation all pilot replenishment rules stay manual.
+    point = lookup("stock.warehouse.orderpoint", "reorder_starter")
+    supplier = point.product_id.seller_ids.partner_id
+    point.qty_to_order = 20000
+    point.action_replenish_auto()
+    demand = scoped["purchase.order.line"].search([
+        ("company_id", "=", cid), ("product_id", "=", point.product_id.id),
+        ("partner_id", "=", supplier.id), ("order_id.state", "=", "draft"),
+    ])
+    assert sum(demand.mapped("product_qty")) >= 20000
+    proof["replenishment"] = {"native_rfq": True, "grams": sum(demand.mapped("product_qty"))}
+
     # Native receipts and lot tracing using the customer's purchase example.
     receipt_order = lookup("purchase.order", "purchase_OC5001")
     receipt_order.button_confirm()
@@ -305,4 +339,92 @@ def exercise_pilot(env, spec, cid, result):
     assert (loan.quantity_out, loan.quantity_returned, loan.quantity_pending) == (10, 3, 7)
     proof["receipt"] = {"quantity": move.quantity, "lot": lot.name}
     proof["custody"] = {"delivered": 10, "returned": 3, "pending": 7}
+
+    outage = lookup("maintenance.request", "request_outage")
+    chamber = lookup("mrp.workcenter", "workcenter_chamber")
+    block_stage = scoped["maintenance.stage"].search([("create_leaves", "=", True), ("done", "=", False)], limit=1)
+    if not block_stage:
+        block_stage = scoped["maintenance.stage"].create({"name": "PILOTO-QA", "create_leaves": True})
+    outage.write({"stage_id": block_stage.id, "maintenance_for": "workcenter",
+                  "workcenter_id": chamber.id, "block_workcenter": True})
+    assert outage.leave_ids
+    first, _last = chamber._get_first_available_slot(outage.schedule_date, 60)
+    assert first >= max(outage.leave_ids.mapped("date_to"))
+    proof["maintenance"] = {"center_blocked": True, "production_slot_moved": True}
+
+    production = plans.browse(result["plans"]["MRP10000"]).production_id
+    for raw in production.move_raw_ids.filtered(lambda item: item.product_id != lot.product_id):
+        component = raw.product_id
+        component_lot = scoped["stock.lot"]
+        if component.tracking == "lot":
+            component_lot = scoped["stock.lot"].create({
+                "name": "PILOTO-QA-" + component.default_code, "product_id": component.id, "company_id": cid,
+            })
+        scoped["stock.quant"]._update_available_quantity(
+            component, production.location_src_id, raw.product_uom_qty, lot_id=component_lot,
+        )
+    production.action_assign()
+    production_lot = scoped["stock.lot"].create({
+        "name": "PILOTO-LECHUGA-QA", "company_id": cid, "product_id": production.product_id.id,
+    })
+    checks = scoped["quality.check"].search([("production_id", "=", production.id)])
+    assert checks
+    checks.do_pass()
+    production.lot_producing_id = production_lot
+    production.qty_producing = production.product_qty
+    production._set_qty_producing()
+    for workorder in production.workorder_ids:
+        workorder.button_finish()
+    production.with_context(skip_backorder=True).button_mark_done()
+    assert production.state == "done" and lot in production.move_raw_ids.move_line_ids.lot_id
+
+    shipment = sale.picking_ids.filtered(lambda transfer: transfer.picking_type_id.code == "outgoing")
+    shipment.ensure_one()
+    shipment.action_assign()
+    assert production_lot in shipment.move_line_ids.lot_id
+    shipment.check_ids.do_pass()
+    shipment.move_ids.picked = True
+    shipment.with_context(skip_backorder=True).button_validate()
+    assert shipment.state == "done"
+    claim = scoped["quality.alert"].create({
+        "title": "PILOTO-QA Reclamo 1.500 bandejas", "product_tmpl_id": production.product_id.product_tmpl_id.id,
+        "partner_id": sale.partner_id.id, "lot_id": production_lot.id,
+        "team_id": result["records"]["quality_team"],
+    })
+    assert claim.lot_id == production_lot
+    failed_lot = scoped["stock.lot"].create({
+        "name": "PILOTO-QA-GERMINACION-BAJA", "company_id": cid, "product_id": lot.product_id.id,
+        "step_nursery_seed": True, "step_nursery_sample": 100, "step_nursery_germinated": 61,
+    })
+    scoped["stock.quant"]._update_available_quantity(lot.product_id, production.location_src_id, 1000, lot_id=failed_lot)
+    failed = scoped["quality.alert"].create({
+        "title": "PILOTO-QA Falla de germinación", "product_tmpl_id": lot.product_id.product_tmpl_id.id,
+        "lot_id": failed_lot.id, "team_id": result["records"]["quality_team"],
+    })
+    loss = scoped["stock.scrap"].create({
+        "product_id": lot.product_id.id, "product_uom_id": lot.product_id.uom_id.id,
+        "lot_id": failed_lot.id, "scrap_qty": 1000, "location_id": production.location_src_id.id,
+        "step_nursery_waste_kind": "abnormal",
+    })
+    loss.action_validate()
+    assert failed.lot_id.step_nursery_germination_pct == 61 and loss.state == "done"
+    proof["germination_failure"] = {"percent": 61, "discarded": 1000,
+                                     "valuation": -sum(loss.move_ids.stock_valuation_layer_ids.mapped("value"))}
+    wizard = scoped["stock.return.picking"].with_context(active_id=shipment.id, active_model="stock.picking",
+                                                          active_ids=shipment.ids).create({})
+    wizard.product_return_moves.quantity = 1500
+    if "to_refund" in wizard.product_return_moves._fields:
+        wizard.product_return_moves.to_refund = True
+    returned = scoped["stock.picking"].browse(wizard.action_create_returns()["res_id"])
+    returned.action_assign()
+    returned.move_ids.picked = True
+    returned.button_validate()
+    assert returned.state == "done" and production_lot in returned.move_line_ids.lot_id
+    costs = production._step_nursery_cost_values()
+    assert costs["sold"] == 8500 and costs["tray_cost"] > 0
+    assert costs["estimated_revenue"] > 0 and costs["sales_order_ids"] == [Command.set(sale.ids)]
+    invoice = sale.with_context(raise_if_nothing_to_invoice=True)._create_invoices()
+    assert invoice and invoice.state == "draft" and invoice.invoice_origin == sale.name
+    proof["cycle"] = {"produced": production.product_qty, "returned": 1500, "delivered_net": costs["sold"],
+                      "tray_cost": costs["tray_cost"], "draft_invoice": True, "lot_trace": True}
     return proof

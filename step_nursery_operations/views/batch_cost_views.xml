@@ -36,6 +36,11 @@
                     <field name="useful"/><field name="sold"/>
                 </group></group>
                 <group string="Distribución de costo"><field name="abnormal_cost"/><field name="sales_cost"/><field name="balance_cost"/></group>
+                <group string="Margen sobre entregas netas">
+                    <field name="customer_ids" widget="many2many_tags"/>
+                    <field name="sales_order_ids" widget="many2many_tags"/>
+                    <field name="estimated_revenue"/><field name="operating_margin"/>
+                </group>
                 <field name="allocation_ids" widget="many2many_tags"/>
                 <footer><button string="Cerrar" special="cancel" class="btn-secondary"/></footer>
             </form>

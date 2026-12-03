@@ -137,12 +137,23 @@ class MrpProduction(models.Model):
             ("lot_id", "=", native.lot_producing_id.id), ("product_id", "=", native.product_id.id),
             "|", ("location_id.usage", "=", "customer"), ("location_dest_id.usage", "=", "customer"),
         ])
-        sold = sum(
-            (1 if line.location_dest_id.usage == "customer" else -1)
-            * line.product_uom_id._compute_quantity(line.quantity, unit, round=False)
-            for line in delivered
-            if line.move_id.sale_line_id or line.move_id.origin_returned_move_id.sale_line_id
-        )
+        sold = revenue = 0.0
+        sales = self.env["sale.order"]
+        for shipment in delivered:
+            move = shipment.move_id
+            sale_line = move.sale_line_id or move.origin_returned_move_id.sale_line_id
+            if not sale_line:
+                continue
+            direction = 1 if shipment.location_dest_id.usage == "customer" else -1
+            quantity = shipment.product_uom_id._compute_quantity(shipment.quantity, unit, round=False)
+            sold += direction * quantity
+            sales |= sale_line.order_id
+            ordered = sale_line.product_uom._compute_quantity(sale_line.product_uom_qty, unit, round=False)
+            if ordered:
+                revenue += sale_line.currency_id._convert(
+                    direction * quantity * sale_line.price_subtotal / ordered, currency,
+                    native.company_id, sale_line.order_id.date_order, round=False,
+                )
         if sold < 0 or sold > useful:
             raise UserError(_("Las entregas netas no concuerdan con las unidades útiles del lote."))
         total = currency.round(material_cost + work_cost + overhead_cost)
@@ -159,6 +170,10 @@ class MrpProduction(models.Model):
                 else native.step_nursery_plan_ids[:1].cycle_id.cells_per_tray
             ),
             "sales_cost": sales_cost, "balance_cost": useful_total - sales_cost,
+            "estimated_revenue": currency.round(revenue),
+            "operating_margin": currency.round(revenue - sales_cost),
+            "sales_order_ids": [Command.set(sales.ids)],
+            "customer_ids": [Command.set(sales.partner_id.commercial_partner_id.ids)],
             "allocation_ids": [Command.set(overhead_rows.ids)],
         }
 
@@ -182,5 +197,9 @@ class NurseryBatchCostReport(models.TransientModel):
     tray_cost = fields.Float(string="Costo por bandeja completa", digits=(16, 4), readonly=True)
     sales_cost = fields.Monetary(string="Costo de entregas netas", readonly=True)
     balance_cost = fields.Monetary(string="Costo de saldo útil", readonly=True)
+    estimated_revenue = fields.Monetary(string="Ingreso neto según pedidos", readonly=True)
+    operating_margin = fields.Monetary(string="Margen operativo estimado", readonly=True)
+    sales_order_ids = fields.Many2many("sale.order", string="Pedidos vinculados", readonly=True)
+    customer_ids = fields.Many2many("res.partner", string="Clientes atendidos", readonly=True)
     allocation_ids = fields.Many2many("step.nursery.batch.allocation.line", "step_nursery_cost_report_alloc_rel",
                                      string="Repartos de respaldo", readonly=True)
