@@ -349,15 +349,12 @@ def main():
         manifest = 'step_export/__manifest__.py'
         settlement = 'step_export/models/step_export_settlement.py'
         base_version = ast.literal_eval(export_files[manifest].decode())['version']
-        new_version = ast.literal_eval(entries[manifest].decode())['version']
         base_hash = hashlib.sha256()
         for name in sorted(export_files, key=PurePosixPath):
             if PurePosixPath(name).suffix in {'.py', '.xml', '.csv', '.js', '.scss', '.css'}:
                 base_hash.update(name.removeprefix('step_export/').encode())
                 base_hash.update(export_files[name].replace(b'\r\n', b'\n'))
         export_base = {'commit': base_commit, 'version': base_version, 'sha256': base_hash.hexdigest()}
-        export_files[manifest] = export_files[manifest].replace(
-            base_version.encode(), new_version.encode(), 1)
         export_files[settlement] = entries[settlement]
         entries = {name: data for name, data in entries.items() if not name.startswith('step_export/')}
         entries.update(export_files)
