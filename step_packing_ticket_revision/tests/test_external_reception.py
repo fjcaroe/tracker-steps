@@ -398,7 +398,10 @@ class ExternalReceiptCase(TransactionCase):
             'uom_id': kg.id, 'uom_po_id': kg.id, 'tracking': 'lot',
         })
         second_caliber = caliber.copy({'name': 'QA18+', 'code': 'T267-18'})
-        waste_product = commercial_product.copy({'name': 'QA T267 Desecho'})
+        waste_product = self.env['product.product'].create({
+            'name': 'QA T267 Desecho', 'is_storable': True, 'uom_id': kg.id,
+            'uom_po_id': kg.id, 'tracking': 'lot',
+        })
         detail_book = Workbook()
         detail = detail_book.active
         for row in process.iter_rows(max_row=6, values_only=True):
