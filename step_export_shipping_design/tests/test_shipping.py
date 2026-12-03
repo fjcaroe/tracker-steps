@@ -91,8 +91,12 @@ class ShippingCase(TransactionCase):
         shipment,order=self.sample()
         self.assertEqual(order.name,'257');self.assertEqual(shipment.shipment_number,'257')
         self.assertEqual(shipment.commercial_folio,'257');self.assertEqual(order.export_document_number,'257')
-        self.assertEqual(len(shipment.documentation_ids),5)
-        shipment.documentation_ids[0].write({'originals':5,'status':'sent','date':'2026-11-13'})
+        base_kinds = {'dus', 'bl', 'phyto', 'origin', 'bill'}
+        instruction_docs = shipment.documentation_ids.filtered(lambda document: document.kind in base_kinds)
+        self.assertCountEqual(instruction_docs.mapped('kind'), base_kinds)
+        instruction_docs.filtered(lambda document: document.kind == 'dus').write({
+            'originals': 5, 'status': 'sent', 'date': '2026-11-13',
+        })
         self.assertEqual(shipment.box_qty,9600);self.assertEqual(shipment.kg_qty,14400)
         shipment.action_validate_shipment();self.assertEqual(shipment.state,'validated')
         values=order._prepare_invoice()
@@ -123,7 +127,11 @@ class ShippingCase(TransactionCase):
         duplicate = shipment.env['res.partner'].create({
             'name': order.partner_id.name, 'step_export_receiver': True,
         })
-        values = shipment.copy_data({'folio_sale_order_id': source.id, 'receiver_id': duplicate.id})[0]
+        values = shipment.copy_data({
+            'folio_sale_order_id': source.id,
+            'receiver_id': duplicate.id,
+            'line_ids': [Command.create(line) for line in shipment.line_ids.copy_data()],
+        })[0]
         model = shipment.env['step.export.export']
         with self.assertRaisesRegex(ValidationError, 'mismo recibidor'), self.env.cr.savepoint():
             model.create(dict(values))
