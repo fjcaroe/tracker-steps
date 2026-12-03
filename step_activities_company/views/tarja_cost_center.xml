@@ -4,14 +4,17 @@
         <field name="model">step.tarja</field>
         <field name="inherit_id" ref="step_hr.view_step_tarja_form"/>
         <field name="arch" type="xml">
+            <field name="pricelist_id" position="after">
+                <field name="step_tariff_cost_center_ids" invisible="1"/>
+            </field>
             <xpath expr="//page[@name='tarja_registry']//field[@name='tarja_line']/list/field[@name='cost_id']" position="attributes">
-                <attribute name="domain">[('id', 'in', cost_id_domain)] if parent.pricelist_id else [('company_id', '=', parent.company_id), ('active', '=', True), ('root_plan_id.name', 'in', ['Centro de costos', 'Centro Costos'])]</attribute>
+                <attribute name="domain">[('active', '=', True)] + ([('id', 'in', parent.step_tariff_cost_center_ids)] if parent.step_tariff_cost_center_ids else [('company_id', '=', parent.company_id), ('root_plan_id.name', 'in', ['Centro de costos', 'Centro Costos'])])</attribute>
             </xpath>
             <xpath expr="//page[@name='tarja_line']//field[@name='tarja_line']/list/field[@name='cost_id']" position="attributes">
-                <attribute name="domain">[('id', 'in', cost_id_domain)] if parent.pricelist_id else [('company_id', '=', parent.company_id), ('active', '=', True), ('root_plan_id.name', 'in', ['Centro de costos', 'Centro Costos'])]</attribute>
+                <attribute name="domain">[('active', '=', True)] + ([('id', 'in', parent.step_tariff_cost_center_ids)] if parent.step_tariff_cost_center_ids else [('company_id', '=', parent.company_id), ('root_plan_id.name', 'in', ['Centro de costos', 'Centro Costos'])])</attribute>
             </xpath>
             <xpath expr="//page[@name='tarja_cost_line']//field[@name='tarja_cost_line']/list/field[@name='cost_id']" position="attributes">
-                <attribute name="domain">[('id', 'in', cost_id_domain)] if parent.pricelist_id else [('company_id', '=', parent.company_id), ('active', '=', True), ('root_plan_id.name', 'in', ['Centro de costos', 'Centro Costos'])]</attribute>
+                <attribute name="domain">[('active', '=', True)] + ([('id', 'in', parent.step_tariff_cost_center_ids)] if parent.step_tariff_cost_center_ids else [('company_id', '=', parent.company_id), ('root_plan_id.name', 'in', ['Centro de costos', 'Centro Costos'])])</attribute>
             </xpath>
         </field>
     </record>

@@ -471,6 +471,7 @@ def main():
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include receipt correction and dispatch catalog modules with reception-excel')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
+    parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--wait-for-lease', action='store_true', help='Queue this authorized ticket operation before reading its source baseline')
     parser.add_argument('--normalize-user-id', type=int)
     parser.add_argument('--expected-user-login')
@@ -501,6 +502,8 @@ def main():
         parser.error('--with-fruit-report-date requires --kind reception-excel')
     if args.with_interplant and args.kind != 'reception-excel':
         parser.error('--with-interplant requires --kind reception-excel')
+    if args.with_activity_costs and args.kind != 'harvest-operations':
+        parser.error('--with-activity-costs requires --kind harvest-operations')
     if args.with_mixed_pallet_settlement and args.kind != 'reception-excel':
         parser.error('--with-mixed-pallet-settlement requires --kind reception-excel')
     if args.with_receipt_dispatch and args.kind != 'reception-excel':
@@ -768,6 +771,9 @@ def main():
         MODULES += ('step_packing_interplant',)
         BUSINESS += ('step_dispatch_guide', 'stock_picking', 'stock_move_line', 'stock_quant')
         BUSINESS += ('step_export_export', 'step_dispatch_guide_step_export_export_rel')
+    if args.with_activity_costs:
+        assert args.environment in ('development', 'cerro', 'qa-cerro')
+        MODULES += ('step_activities_company',)
     if args.with_master_access:
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES += ('step_application_profiles',)
@@ -916,6 +922,8 @@ def main():
     if args.kind in ('activities-company', 'activities-dashboard', 'activities-accounting-list'):
         assert query(database, "SELECT 1 FROM ir_module_module WHERE name='step_hr' AND state='installed'"), 'Use the installed Activities app'
     installed = json.loads(query(database, "SELECT COALESCE(json_object_agg(name,latest_version),'{}'::json) FROM ir_module_module WHERE state='installed' AND name IN (%s)" % ','.join("'%s'" % name for name in MODULES)))
+    if args.with_activity_costs:
+        assert set(installed) == set(MODULES), 'T274 updates the installed Activities and Harvest modules'
     if args.kind == 'packing':
         PACKING_INITIAL_MIGRATION = tuple(map(int, installed['step_packing_operations'].split('.'))) < (18, 0, 2, 8, 0)
     if args.kind == 'export':

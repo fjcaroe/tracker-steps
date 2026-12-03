@@ -16,6 +16,16 @@ la exportación bajo 80 %. Verificar ambas tarjetas y sus tarjas, la tabla y
 el acceso a la OT con el perfil existente. Publicar el mismo paquete
 certificado en copias frescas, con respaldo, bloqueo y paridad.
 
+T274 publica `harvest-operations --with-activity-costs` en Desarrollo,
+Cerro El Plomo y QA-Cerro. En las actividades propias y de contratistas,
+OT Cosecha exige una orden nativa de la misma empresa. Al entrar a Costeo,
+sumar el importe de la actividad una sola vez al costo de la OT, además
+del costeo propio de Cosecha. Conservar el flujo contable de cada módulo
+y la auditoría de las OT. Con una tarifa que no limita los centros,
+ofrecer el maestro activo del plan Centro de costos de la empresa.
+Probar ambos registros, aislamiento, retorno de Costeo y el caso
+reportado en copia antes de publicar.
+
 T271 ajusta el PDF mensual de Packing en Desarrollo, Cerro El Plomo y
 QA-Cerro. En el comprador y encabezado usar la casa matriz nativa de la
 sucursal. Mostrar el tipo de cambio guardado, calibre después de variedad,

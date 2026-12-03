@@ -53,7 +53,7 @@ def verify_cost_centers(scoped):
     nodes = etree.fromstring(form['arch']).xpath("//list/field[@name='cost_id']")
     assert len(nodes) == 3
     company = scoped.company
-    context = {'parent': SimpleNamespace(company_id=company.id, pricelist_id=False),
+    context = {'parent': SimpleNamespace(company_id=company.id, pricelist_id=False, step_tariff_cost_center_ids=[]),
                'cost_id_domain': []}
     accounts = scoped['account.analytic.account']
     expected = accounts.search([
@@ -62,10 +62,18 @@ def verify_cost_centers(scoped):
     ])
     for node in nodes:
         context['parent'].pricelist_id = False
+        context['parent'].step_tariff_cost_center_ids = []
         domain = safe_eval(node.get('domain'), context)
         assert {item[0] for item in accounts.name_search(args=domain, limit=None)} == set(expected.ids)
         context['parent'].pricelist_id = 1
-        assert safe_eval(node.get('domain'), context) == [('id', 'in', [])]
+        domain = safe_eval(node.get('domain'), context)
+        if 'step_tariff_cost_center_ids' in tarjas._fields:
+            assert {item[0] for item in accounts.name_search(args=domain, limit=None)} == set(expected.ids)
+            context['parent'].step_tariff_cost_center_ids = expected[:1].ids or [-1]
+            assert safe_eval(node.get('domain'), context) == [
+                ('active', '=', True), ('id', 'in', context['parent'].step_tariff_cost_center_ids)]
+        else:
+            assert domain == [('id', 'in', [])]
     example = tarjas.search([('pricelist_id', '=', False), ('tarja_line', '!=', False)], limit=1, order='id desc')
     if company.name == 'EcoPlantas':
         assert example and expected, 'The reported no-tariff form and cost center catalog must be available'

@@ -1,0 +1,25 @@
+<odoo>
+    <record id="activity_harvest_form" model="ir.ui.view">
+        <field name="name">step.tarja.harvest.cost</field>
+        <field name="model">step.tarja</field>
+        <field name="inherit_id" ref="step_hr.view_step_tarja_form"/>
+        <field name="arch" type="xml">
+            <field name="folio" position="after">
+                <field name="step_is_harvest_activity" readonly="state == 'conta' or invoice_id"/>
+                <field name="step_harvest_registry_id" invisible="not step_is_harvest_activity"
+                       required="step_is_harvest_activity" readonly="state == 'conta' or invoice_id"
+                       domain="[('company_id', '=', company_id)]" options="{'no_create': True}"/>
+            </field>
+        </field>
+    </record>
+    <record id="harvest_linked_activity_cost_form" model="ir.ui.view">
+        <field name="name">step.cosecha.registry.activity.cost</field>
+        <field name="model">step.cosecha.registry</field>
+        <field name="inherit_id" ref="step_cosecha_operations.harvest_costing_form"/>
+        <field name="arch" type="xml">
+            <field name="harvest_cost_base" position="before">
+                <field name="harvest_activity_cost"/>
+            </field>
+        </field>
+    </record>
+</odoo>

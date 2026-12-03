@@ -27,7 +27,10 @@ def main():
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include the receipt correction and dispatch catalog modules')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
+    parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     args = parser.parse_args()
+    if args.with_activity_costs and args.kind != 'harvest-operations':
+        parser.error('--with-activity-costs requires --kind harvest-operations')
     if args.with_master_access and args.kind != 'reception-excel':
         parser.error('--with-master-access requires --kind reception-excel')
     if args.with_fruit_report_date and args.kind != 'reception-excel':
@@ -207,6 +210,9 @@ def main():
         modules = ('step_agriculture_records','step_bpa_irrigation','step_bpa_inventory','step_qa','step_agro_traceability','step_budget_design','step_cosecha','step_cosecha_operations')
     if args.kind == 'harvest-operations':
         modules = ('step_cosecha_operations',)
+        if args.with_activity_costs:
+            assert args.environment in ('development', 'cerro', 'qa-cerro')
+            modules += ('step_activities_company',)
     if args.kind == 'harvest-app':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules = ('step_cosecha_operations', 'step_harvest_launcher')

@@ -185,6 +185,26 @@ try:
             'harvest_min_quantity': {}, 'harvest_unit_price': {}, 'harvest_salary_base': {},
             'total_trato': {}, 'variable_trato': {}, 'cost_empresa': {}}}})
     report_verified = 'step.harvest.report' in env and check_harvest_report()
+    if 'step_activities_company' in EXPECTED:
+        tariffs = env['step.tarja']
+        order_field = tariffs._fields['step_harvest_registry_id']
+        assert order_field.comodel_name == 'step.cosecha.registry' and order_field.check_company
+        for menu_name in ('menu_step_tarja', 'menu_step_tarja_contra'):
+            action = env.ref('step_hr.' + menu_name).action
+            assert action.res_model == tariffs._name
+            form_id = dict((kind, view) for view, kind in action.views)['form']
+            arch = etree.fromstring(tariffs.get_view(view_id=form_id, view_type='form')['arch'])
+            assert arch.xpath("//field[@name='step_is_harvest_activity']")
+            order, = arch.xpath("//field[@name='step_harvest_registry_id']")
+            assert order.get('required') == 'step_is_harvest_activity'
+            assert order.get('domain') == "[('company_id', '=', company_id)]"
+            centers = arch.xpath("//list/field[@name='cost_id']")
+            assert len(centers) == 3 and all('step_tariff_cost_center_ids' in node.get('domain') for node in centers)
+        harvest_form = env.ref('step_cosecha.view_step_cosecha_registry_form')
+        arch = etree.fromstring(env[harvest_form.model].get_view(view_id=harvest_form.id, view_type='form')['arch'])
+        assert arch.xpath("//page[@name='harvest_usd']//field[@name='harvest_activity_cost']")
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
+            'ticket': 274, 'own_and_contractor_forms': True, 'center_fallback': True, 'harvest_cost': True}))
     lifecycle = 'mobile_state_date' in env['step.cosecha.registry']._fields
     crew_attendance = 'harvest_crew_id' in env['hr.attendance']._fields if 'hr.attendance' in env else False
     if lifecycle:

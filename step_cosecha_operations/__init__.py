@@ -4,6 +4,7 @@ from . import dashboard
 from . import costing
 from . import contractors
 from . import usd_costing
+from . import activity_costs
 from . import harvest_report
 
 

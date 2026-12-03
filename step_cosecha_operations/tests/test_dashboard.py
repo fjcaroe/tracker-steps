@@ -2,7 +2,7 @@ from datetime import date
 from unittest.mock import patch
 
 from odoo import fields, Command
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 from odoo.tests.common import new_test_user
 
@@ -32,6 +32,41 @@ class HarvestDashboardCase(TransactionCase):
     def dashboard(self, **values):
         with patch.object(fields.Date, 'context_today', return_value=date(2026, 11, 24)):
             return self.registry.get_dashboard_data(**values)
+
+    def test_costed_activities_add_native_cost_once_to_the_linked_harvest_order(self):
+        order, alternate = self.harvest(state='costo'), self.harvest(state='costo')
+        activities = self.env['step.tarja']
+        link = {'step_is_harvest_activity': True, 'step_harvest_registry_id': order.id}
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            activities.create({'step_is_harvest_activity': True})
+
+        own = activities.create({'tarja_type': 'propio', 'salary_id': False, **link,
+            'tarja_line': [Command.create({'quantity': 1, 'tarifa': 250})]})
+        contractor = activities.create({'tarja_type': 'contratista', 'salary_id_contrac': False,
+            'partner_id': False, **link, 'tarja_cost_line': [Command.create({'quantity': 2, 'tarifa': 300})]})
+        foreign = self.env['res.company'].create({'name': 'QA274 Empresa ajena'})
+        foreign_order = self.harvest(company_id=foreign.id)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            own.step_harvest_registry_id = foreign_order
+
+        self.assertFalse(order.harvest_activity_cost)
+        own.action_auto()
+        contractor.action_auto()
+        self.assertFalse(order.harvest_activity_cost)
+        (own | contractor).action_costeo()
+        self.assertEqual(order.harvest_activity_cost, 850)
+        self.assertEqual(order.harvest_cost_base, 850)
+        self.assertEqual(order._dashboard_metrics()['total_cost'], 850)
+        (own | contractor).action_costeo()
+        self.assertEqual(order.harvest_activity_cost, 850)
+        contractor.step_harvest_registry_id = alternate
+        self.assertEqual((order.harvest_activity_cost, alternate.harvest_activity_cost), (250, 600))
+        contractor.action_to_costeo()
+        self.assertFalse(alternate.harvest_activity_cost)
+        own.state = 'conta'
+        with self.assertRaises(UserError), self.cr.savepoint():
+            own.write({'step_is_harvest_activity': False, 'step_harvest_registry_id': False})
+        self.assertFalse((own | contractor).invoice_id)
 
     def test_today_and_yesterday_are_bounded_local_calendar_days(self):
         yesterday = self.harvest(date='2026-11-24 02:59:59')

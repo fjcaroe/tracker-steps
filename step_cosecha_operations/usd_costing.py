@@ -35,7 +35,7 @@ class HarvestUSDCost(models.Model):
         self.harvest_usd_id = self.env.ref('base.USD')
 
     @api.depends(
-        'type_tarea', 'company_id.currency_id.rounding',
+        'type_tarea', 'company_id.currency_id.rounding', 'harvest_activity_cost',
         'registry_line.cost_empresa', 'registry_tarja_line.harvest_total_cost',
         'registry_line.contract_id.sueldo_base',
         'registry_line.contract_id.resource_calendar_id.attendance_ids.hour_from',
@@ -50,8 +50,8 @@ class HarvestUSDCost(models.Model):
         for order in self:
             lines, cost_field = order._harvest_worksheet_cost_lines()
             order.harvest_cost_base = order.company_id.currency_id.round(
-                sum(lines.mapped(cost_field))
-            ) if lines else 0.0
+                sum(lines.mapped(cost_field)) + order.harvest_activity_cost
+            ) if order.company_id else 0.0
 
     def _harvest_worksheet_cost_lines(self):
         self.ensure_one()

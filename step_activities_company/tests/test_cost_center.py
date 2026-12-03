@@ -28,17 +28,22 @@ class TestCostCenterWithoutTariff(TransactionCase):
         )
         nodes = etree.fromstring(form['arch']).xpath("//list/field[@name='cost_id']")
         self.assertEqual(len(nodes), 3)
-        context = {'parent': SimpleNamespace(company_id=company.id, pricelist_id=False),
-                   'cost_id_domain': [activity.id]}
+        context = {'parent': SimpleNamespace(company_id=company.id, step_tariff_cost_center_ids=[])}
         fixtures = [('id', 'in', (eligible | foreign | archived | activity).ids)]
         for node in nodes:
-            context['parent'].pricelist_id = False
+            context['parent'].step_tariff_cost_center_ids = []
             without_tariff = safe_eval(node.get('domain'), context)
             self.assertEqual(accounts.search(fixtures + without_tariff), eligible)
-            context['parent'].pricelist_id = 1
-            self.assertEqual(safe_eval(node.get('domain'), context), [('id', 'in', activity.ids)])
+            context['parent'].step_tariff_cost_center_ids = (activity | archived).ids
+            configured = safe_eval(node.get('domain'), context)
+            self.assertEqual(accounts.search(fixtures + configured), activity)
         task = self.env['step.tarja'].create({'name': 'QA Tarea sin tarifa', 'company_id': company.id})
         line = self.env['step.tarja.line'].create({'tarja_id': task.id, 'cost_id': eligible.id, 'hrs': 8})
         self.assertEqual(line.cost_id, eligible)
         self.assertFalse(task.pricelist_id)
         self.assertEqual(line.tarifa, 0)
+        tariff = self.env['product.pricelist'].create({'name': 'QA Tarifa sin centros'})
+        task.pricelist_id = tariff
+        self.assertFalse(task.step_tariff_cost_center_ids)
+        tariff.cost_ids = activity
+        self.assertEqual(task.step_tariff_cost_center_ids, activity)
