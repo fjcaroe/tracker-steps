@@ -10,6 +10,10 @@ asignación al productor conserva el folio y suma sus aportes. Preservar las
 liquidaciones y documentos anteriores. Publicar el mismo paquete
 `reception-excel --with-mixed-pallet-settlement` en Desarrollo, Cerro y
 QA-Cerro, con copia fresca de cada destino, respaldo, bloqueo y paridad.
+El paquete conserva el Export 18.0.2.9.8 instalado como base de la
+actualización y aplica el cambio de liquidación. El gestor comprueba la
+huella de esa base antes de ensayar y publicar, preservando la titularidad
+de los maestros de formatos que usan estas instalaciones.
 
 T267 actualiza reception-excel para importar procesos de Fruit Services en
 Cerro El Plomo, Desarrollo y QA-Cerro. Un folio repetido en la misma OP y línea

@@ -4,7 +4,7 @@ import ast
 import hashlib
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
 import tarfile
 import xml.etree.ElementTree as ET
@@ -329,20 +329,48 @@ def main():
             parser.error('Demo-SYS replica SyS; este publicador solo prepara NÃ³mina para ese destino')
         modules = tuple(name for name in modules if name not in (
             'step_inventory_packing', 'step_packing_operations', 'step_producer_fruit_flow'))
-    raw = subprocess.check_output(['git', 'archive', '--format=tar', commit, *modules], cwd=root)
-    entries = {}
-    with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
-        for member in archive.getmembers():
-            if not member.isfile() or Path(member.name).suffix not in (SUFFIXES | ({'.xlsx'} if args.kind == 'bpa-masters' else set())):
-                continue
-            data = archive.extractfile(member).read()
-            if member.name.endswith('.py'):
-                ast.parse(data.decode('utf-8'), member.name)
-            elif member.name.endswith(('.xml', '.svg')):
-                ET.fromstring(data)
-            entries[member.name] = data
+    def source_files(revision, names):
+        raw = subprocess.check_output(['git', 'archive', '--format=tar', revision, *names], cwd=root)
+        files = {}
+        suffixes = SUFFIXES | ({'.xlsx'} if args.kind == 'bpa-masters' else set())
+        with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+            for member in archive.getmembers():
+                if member.isfile() and Path(member.name).suffix in suffixes:
+                    files[member.name] = archive.extractfile(member).read()
+        return files
+
+    entries = source_files(commit, modules)
+    export_base = None
+    if args.with_mixed_pallet_settlement:
+        # The release targets still use the original pallet-format master XML
+        # IDs. Apply only the settlement change to their installed Export code.
+        base_commit = '890f4e570d85ccd077c29057e701ab652aa99093'
+        export_files = source_files(base_commit, ('step_export',))
+        manifest = 'step_export/__manifest__.py'
+        settlement = 'step_export/models/step_export_settlement.py'
+        base_version = ast.literal_eval(export_files[manifest].decode())['version']
+        new_version = ast.literal_eval(entries[manifest].decode())['version']
+        base_hash = hashlib.sha256()
+        for name in sorted(export_files, key=PurePosixPath):
+            if PurePosixPath(name).suffix in {'.py', '.xml', '.csv', '.js', '.scss', '.css'}:
+                base_hash.update(name.removeprefix('step_export/').encode())
+                base_hash.update(export_files[name].replace(b'\r\n', b'\n'))
+        export_base = {'commit': base_commit, 'version': base_version, 'sha256': base_hash.hexdigest()}
+        export_files[manifest] = export_files[manifest].replace(
+            base_version.encode(), new_version.encode(), 1)
+        export_files[settlement] = entries[settlement]
+        entries = {name: data for name, data in entries.items() if not name.startswith('step_export/')}
+        entries.update(export_files)
+
+    for name, data in entries.items():
+        if name.endswith('.py'):
+            ast.parse(data.decode('utf-8'), name)
+        elif name.endswith(('.xml', '.svg')):
+            ET.fromstring(data)
     versions = {name: ast.literal_eval(entries[name + '/__manifest__.py'].decode())['version'] for name in modules}
     proof = {'commit': commit, 'versions': versions, 'files': {name: hashlib.sha256(data).hexdigest() for name, data in entries.items()}}
+    if export_base:
+        proof['export_base'] = export_base
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(args.output, 'w:gz') as archive:
         for name, data in [*sorted(entries.items()), ('release.json', json.dumps(proof, indent=2).encode())]:
