@@ -410,6 +410,24 @@ class ExternalPackingProcessImport(models.TransientModel):
         while current.step_external_remainder_id:
             current = current.step_external_remainder_id
             current._lock_external_packages()
+        if current.step_tag_state == 'repalletized':
+            division = packages.search([
+                ('company_id', '=', self.env.company.id), ('is_fruit_tag', '=', True),
+                ('step_tag_kind', '=', 'C'), ('step_tag_state', '=', 'validated'),
+                ('step_process_reception_id', '=', original.step_process_reception_id.id),
+                ('step_tag_line_ids.source_package_id', '=', current.id),
+                ('name', 'in', [f'{current.name}-1', f'{current.name}-2']),
+            ])
+            division._lock_external_packages()
+            matches = division.filtered(lambda part: part.step_tag_state == 'validated'
+                and len(part.step_tag_line_ids) == 1 and part.step_tag_line_ids.source_package_id == current
+                and part.step_actual_boxes == row['boxes']
+                and not float_compare(part.step_actual_kg, row['kilos'], precision_digits=2))
+            if len(matches) == 1:
+                current = matches
+            elif division:
+                raise UserError(_('Fila %(row)s. La tarja %(tag)s se dividió. Indique el folio de la parte vigente si las cajas y los kilos no identifican una única parte.',
+                                  row=row['number'], tag=row['tag']))
         return original, current
 
     def _current_packages(self):

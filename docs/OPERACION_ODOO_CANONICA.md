@@ -6,7 +6,11 @@ se admite para calibres distintos del maestro. Cada calibre conserva sus cajas,
 kilos y embalaje en una tarja E identificable, con el folio de pallet original
 visible en la OT. La sección Fruta IQF / Merma admite los folios detallados 2
 (comercial) y 3 (desecho) y concilia sus kilos netos con Rendimiento. La carga
-deja la OT abierta y conserva la modalidad resumida anterior. Validar primero
+deja la OT abierta y conserva la modalidad resumida anterior.
+Una tarja C dividida manualmente se reconoce por la guía y su vínculo nativo
+de origen cuando una única parte vigente coincide en cajas y kilos. Las
+existencias, reservas y asignaciones se validan como para cualquier entrada.
+Validar primero
 en las copias privadas usando Desarrollo como QA de ingeniería. Por el orden
 solicitado, publicar el mismo paquete certificado en Cerro y después en
 Desarrollo y QA-Cerro, con respaldo, bloqueo y verificación de paridad.

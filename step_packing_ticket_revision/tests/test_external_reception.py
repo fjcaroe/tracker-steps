@@ -8,6 +8,8 @@ from odoo import Command
 from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
+from ..external_multitag import IMPORT
+
 
 @tagged('post_install', '-at_install')
 class ExternalReceiptCase(TransactionCase):
@@ -537,6 +539,14 @@ class ExternalReceiptCase(TransactionCase):
         self.assertEqual(application.consumed_id, multi.step_packing_input_tag_ids)
         self.assertEqual(source.step_external_remainder_id.step_actual_boxes, 8)
         self.assertAlmostEqual(source.step_external_remainder_id.step_actual_kg, 16.4)
+        remaining = source.step_external_remainder_id
+        mutable_source = source.with_context(_external_multitag=IMPORT)
+        mutable_source.step_external_remainder_id = False
+        split_row = {'tag': source.name, 'guide': 'QA189-GUIA', 'number': 3, 'boxes': 8, 'kilos': 16.4}
+        self.assertEqual(process_wizard._find_input(split_row), (source, remaining))
+        with self.assertRaisesRegex(UserError, 'Indique el folio de la parte vigente'):
+            process_wizard._find_input(dict(split_row, kilos=16))
+        mutable_source.step_external_remainder_id = remaining
         multi.action_prepare_materials()
         multi.action_approve_materials()
         multi.action_step_packing_close()
