@@ -8,10 +8,10 @@ from odoo.addons.step_packing_fruit_proforma.tests.common import FruitProformaCa
 class TestMonthlyPackingPrices(FruitProformaCase):
     def setUp(self):
         super().setUp()
-        group = self.env['step.management.caliber.group'].create({'name': 'QA270', 'code': 'QA270'})
-        companies = [Command.set((self.root | self.branch).ids)]
+        scope = {'company_id': self.root.id, 'company_ids': [Command.set((self.root | self.branch).ids)]}
+        group = self.env['step.management.caliber.group'].create({'name': 'QA270', 'code': 'QA270', **scope})
         self.calibers = self.env['step.management.fruit.caliber'].create([
-            {'name': 'QA270 '+code, 'code': code, 'group_id': group.id, 'company_ids': companies}
+            {'name': 'QA270 '+code, 'code': code, 'group_id': group.id, **scope}
             for code in ('QA270-A', 'QA270-B')
         ])
         self.first, self.first_tag, _ = self._case(kilos=20, tag_values={'fruit_caliber_id': self.calibers[0].id})
