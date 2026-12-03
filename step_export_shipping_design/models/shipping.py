@@ -131,6 +131,7 @@ class Shipment(models.Model):
     booking = fields.Char(string='Booking (reserva)')
     folio_sale_order_id = fields.Many2one('sale.order', string='Nota de venta del folio', check_company=True, copy=False)
     commercial_folio = fields.Char(related='folio_sale_order_id.export_document_number', string='Folio comercial único')
+    folio_commercial_partner_id = fields.Many2one(related='folio_sale_order_id.partner_id.commercial_partner_id')
     temperature = fields.Float(string='Temperatura °C')
     ventilation = fields.Char(string='Ventilación')
     controlled_atmosphere = fields.Char(string='Atmósfera controlada')
@@ -149,6 +150,23 @@ class Shipment(models.Model):
     gross_kg = fields.Float(string='Kg brutos')
     documentation_ids = fields.One2many('step.export.shipping.document', 'shipment_id', string='Documentación requerida', copy=True)
     freight_ids = fields.One2many('step.export.shipping.freight', 'shipment_id', string='Desglose flete', copy=True)
+
+    @api.onchange('folio_sale_order_id')
+    def _onchange_folio_receiver(self):
+        for shipment in self:
+            source = shipment.folio_sale_order_id
+            commercial_partner = shipment.folio_commercial_partner_id
+            if (not source or source.company_id != shipment.company_id
+                    or shipment.receiver_id.commercial_partner_id == commercial_partner):
+                continue
+            program_receiver = shipment.sales_program_id.partner_id
+            shipment.receiver_id = (program_receiver if program_receiver.commercial_partner_id == commercial_partner
+                                    else source.partner_id)
+
+    @api.onchange('sales_program_id')
+    def _onchange_sales_program_instruction(self):
+        super()._onchange_sales_program_instruction()
+        self._onchange_folio_receiver()
 
     @api.model_create_multi
     def create(self, vals_list):

@@ -1,5 +1,11 @@
 # Operación y publicación de Odoo
 
+T276 usa `shipping-design` en Desarrollo, Cerro y QA-Cerro. El instructivo
+propone el recibidor del folio seleccionado y limita su selector al mismo
+contacto comercial. Verificar el folio 260 en una copia fresca de Cerro,
+con el programa genérico de Corea, el contacto nativo de la nota y el flujo
+hasta Validado. Publicar con respaldo y bloqueo, sin crear ese embarque en vivo.
+
 T273 agrega Calibre después de Embalaje en las líneas de Notas de venta
 y proformas de Exportaciones. Reutilizar el maestro de calibres de fruta
 y su ámbito de empresa. Permitir notas existentes sin calibre y conservar

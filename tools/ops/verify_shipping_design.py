@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from lxml import etree
 from odoo.tests.common import new_test_user
+from odoo.tools.safe_eval import safe_eval
 from odoo.addons.step_export_shipping_design.tests.test_shipping import ShippingCase
 
 try:
@@ -19,6 +20,12 @@ try:
     assert record.env.ref('step_export.menu_step_export_shipping_instruction').id in record.env['ir.ui.menu']._visible_menu_ids()
     arch=etree.fromstring(record.get_view(view_id=record.env.ref('step_export.view_step_export_export_form').id,view_type='form')['arch'].encode())
     assert all(arch.xpath('.//field[@name="%s"]'%n) for n in ('booking','freight_payment','documentation_ids','freight_ids','quality_id','folio_sale_order_id'))
+    if tuple(map(int, EXPECTED['step_export_shipping_design'].split('.'))) >= (18, 0, 1, 0, 2):
+        receiver, = arch.xpath('.//field[@name="receiver_id"]')
+        assert arch.xpath('.//field[@name="folio_commercial_partner_id" and @invisible="1"]')
+        receiver_domain = safe_eval(receiver.get('domain'), {'folio_commercial_partner_id': order.partner_id.commercial_partner_id.id})
+        assert ('commercial_partner_id', '=', order.partner_id.commercial_partner_id.id) in receiver_domain
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 276, 'shipment_form': True, 'folio_receiver_domain': True}))
     assert arch.xpath('.//button[@name="action_complete_instruction_freights"]')
     assert dict(record._fields['freight_payment']._description_selection(record.env))=={'collect':'Collect','prepaid':'Prepaid'}
     assert record.shipment_number==order.export_document_number=='257'

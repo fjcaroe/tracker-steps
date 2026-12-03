@@ -117,6 +117,25 @@ class ShippingCase(TransactionCase):
         second=order.copy();self.assertFalse(second.export_folio)
         self.assertEqual(order.company_id.export_folio_mode,'document')
 
+    def test_folio_uses_the_native_receiver_when_contacts_have_the_same_name(self):
+        shipment, order = self.sample()
+        source = order.copy({'export_folio': 258, 'step_export_shipment_id': False})
+        duplicate = shipment.env['res.partner'].create({
+            'name': order.partner_id.name, 'step_export_receiver': True,
+        })
+        values = shipment.copy_data({'folio_sale_order_id': source.id, 'receiver_id': duplicate.id})[0]
+        model = shipment.env['step.export.export']
+        with self.assertRaisesRegex(ValidationError, 'mismo recibidor'), self.env.cr.savepoint():
+            model.create(dict(values))
+        draft = model.new({'company_id': shipment.company_id.id, 'sales_program_id': shipment.sales_program_id.id,
+                           'receiver_id': duplicate.id, 'folio_sale_order_id': source.id})
+        draft._onchange_folio_receiver()
+        self.assertEqual(draft.receiver_id, source.partner_id)
+        saved = model.create(dict(values, receiver_id=draft.receiver_id.id))
+        self.assertEqual(saved.shipment_number, '258')
+        saved.action_validate_shipment()
+        self.assertEqual(saved.state, 'validated')
+
     @mute_logger('odoo.sql_db')
     def test_folio_unique_and_frozen(self):
         shipment,order=self.sample()
