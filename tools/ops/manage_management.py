@@ -261,6 +261,11 @@ def snapshot(database):
                     'sale_order':['step_price_kg','step_box_pricing'], 'sale_order_line':['step_document_kg_per_box']}
                 if table in additions:
                     row = "(to_jsonb(t)-ARRAY[%s])" % ','.join("'%s'" % name for name in additions[table])
+            if TICKET_REVISION == 'document-design' and table == 'sale_order_line':
+                # T273 adds an optional relation. Any populated caliber still
+                # participates in the row hash, including on later upgrades.
+                row = ("(CASE WHEN to_jsonb(t)->>'step_export_caliber_id' IS NULL "
+                       f"THEN {row}-'step_export_caliber_id' ELSE {row} END)")
             if TICKET_REVISION == 'agriculture-multicompany' and table == 'res_partner':
                 # A new empty field is equivalent to an absent column. Keep
                 # any actual group assignments in the preservation check.
