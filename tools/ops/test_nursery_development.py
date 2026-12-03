@@ -81,6 +81,9 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
             logfile = (stage / "test.log").read_text()
             result = re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", logfile)
             assert result, str(stage / "test.log")
+            # Installation can introduce an active native cron even though the
+            # copy was neutralized before installation.
+            query(db, "UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;")
             assert not query(db, "SELECT id FROM ir_cron WHERE active UNION ALL SELECT id FROM ir_mail_server WHERE active")
             pilot = run_pilot(conf, db, os_user, stage, pilot_file, exercise=True) if pilot_file else None
             preserve(db, rows, passwords, mail)

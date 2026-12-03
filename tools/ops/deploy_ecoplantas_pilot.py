@@ -76,11 +76,15 @@ def deploy(run_id, commit, payload):
         run("pg_restore", "--list", backup / "development.dump", stdout=subprocess.DEVNULL)
         store_copy(current, database, backup / "development-filestore")
         before, users, mail = snapshot(database), credentials(database), deliveries(database)
+        cron_ids = [int(value) for value in query(database, "SELECT id FROM ir_cron ORDER BY id").splitlines()]
+        assert cron_ids
         put_overlay(current, release)
         write_config(current, conf)
         new_modules = [name for name in (*NATIVE, MODULE) if name not in installed]
         odoo(conf, database, user, ODOO, backup / "modules.log",
              args=("-i", ",".join(new_modules), "--stop-after-init"))
+        old_crons = ",".join(str(key) for key in cron_ids)
+        query(database, "UPDATE ir_cron SET active=false WHERE id NOT IN (" + old_crons + ") AND active")
         used = modules(database)
         assert used[MODULE] == version and all(used.get(key) == value for key, value in installed.items())
         result = run_pilot(conf, database, user, backup, payload, exercise=False)
