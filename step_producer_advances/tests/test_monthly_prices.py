@@ -21,11 +21,9 @@ class TestMonthlyPackingPrices(FruitProformaCase):
             'name': 'QA270 precios USD por calibre', 'currency_id': self.env.ref('base.USD').id,
             'step_advance_price': True, 'step_advance_company_ids': [Command.set(self.branch.ids)],
             'date_init': '2026-11-01', 'date_end': '2026-11-30', 'especie_id': self.species.id,
+            'item_ids': [Command.create(self._rule_values(99)),
+                         Command.create(self._rule_values(1.5, self.calibers[0]))],
         })
-        self.price_list.item_ids = [
-            Command.create(self._rule_values(99)),
-            Command.create(self._rule_values(1.5, self.calibers[0])),
-        ]
 
     def _rule_values(self, price, caliber=None):
         return {'applied_on': '3_global', 'compute_price': 'fixed', 'fixed_price': price,

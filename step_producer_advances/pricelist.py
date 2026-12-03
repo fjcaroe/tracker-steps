@@ -44,7 +44,8 @@ class Pricelist(models.Model):
 
     @api.model_create_multi
     def create(self, values_list):
-        for values in values_list:
+        pending_rules = {}
+        for index, values in enumerate(values_list):
             if values.get('step_advance_price', self.env.context.get('default_step_advance_price')):
                 companies = company_commands([], values.get('step_advance_company_ids',
                     [Command.set(self.env.company.ids)]))
@@ -52,7 +53,19 @@ class Pricelist(models.Model):
                 values.update(step_advance_price=True, company_id=companies[0] if len(companies) == 1 else False,
                     step_advance_company_ids=[Command.set(companies)], group_type=False, partner_id=False,
                     partner_ids=[Command.clear()], escalonado=False, cost_ids=[Command.clear()], cosecha=False)
-        return super().create(values_list)
+                commands = values.get('item_ids', self.env.context.get('default_item_ids'))
+                if commands:
+                    pending_rules[index] = commands
+                    values['item_ids'] = []
+        if not pending_rules:
+            return super().create(values_list)
+        # The native price rules check company scope during creation. Save
+        # that relation before applying the rules submitted in the same form.
+        with self.env.cr.savepoint():
+            records = super().create(values_list)
+            for index, commands in pending_rules.items():
+                records[index].write({'item_ids': commands})
+        return records
 
     def write(self, values):
         if 'step_advance_price' in values and any(row.step_advance_price != bool(values['step_advance_price']) for row in self):
