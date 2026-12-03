@@ -1,5 +1,14 @@
 # Operación y publicación de Odoo
 
+T271 ajusta el PDF mensual de Packing en Desarrollo, Cerro El Plomo y
+QA-Cerro. En el comprador y encabezado usar la casa matriz nativa de la
+sucursal. Mostrar el tipo de cambio guardado, calibre después de variedad,
+tarifa unitaria USD si viene de esa lista y precio en CLP a dos decimales.
+Mantener importes y documentos existentes. Certificar el paquete
+`producer-advances`, revisar el PDF y el anexo corto/largo en las copias
+y comprobar la proforma reportada en la copia de Cerro antes de publicar
+con respaldo, bloqueo y paridad.
+
 T270 usa el paquete `producer-advances` en Desarrollo, Cerro El Plomo y
 QA-Cerro. Packing → Facturación reutiliza el maestro de listas de
 Productores. En Preparar compra mensual, Contrato conserva el flujo

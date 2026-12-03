@@ -44,7 +44,8 @@
     <template id="report_fruit_proforma">
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="doc">
-                <t t-set="o" t-value="doc"/><t t-set="company" t-value="doc.company_id"/>
+                <t t-set="o" t-value="doc"/><t t-set="company" t-value="doc.company_id.root_id"/>
+                <t t-set="pricing" t-value="pricing_by_document[doc.id]"/>
                 <t t-call="step_packing_fruit_proforma.fruit_report_layout" t-lang="doc.env.lang">
                     <div class="page">
                         <style>
@@ -54,7 +55,7 @@
                             .fruit-proforma .metadata td { padding: 3px 8px 3px 0; }
                             .fruit-proforma .summary th, .fruit-proforma .summary td { padding: 7px 6px; }
                             .fruit-proforma .annex { font-size: 9px; table-layout: fixed; width: 100%; }
-                            .fruit-proforma .annex th, .fruit-proforma .annex td { padding: 5px 4px; overflow-wrap: break-word; }
+                            .fruit-proforma .annex th, .fruit-proforma .annex td { padding: 5px 4px; word-wrap: break-word; }
                             .fruit-proforma thead { display: table-header-group; }
                             .fruit-proforma tr { page-break-inside: avoid; }
                         </style>
@@ -68,9 +69,9 @@
                             </div>
                             <div class="notice">Documento de revisión sin efecto contable. No constituye una factura ni un DTE emitido.</div>
                             <div class="row mb-3">
-                                <div class="col-6"><strong>Sucursal / comprador</strong>
-                                    <div t-field="doc.company_id.partner_id" t-options="{'widget':'contact','fields':['name','address'],'no_marker':True}"/>
-                                    <div t-if="doc.company_id.vat">RUT: <span t-field="doc.company_id.vat"/></div>
+                                <div class="col-6" name="buyer"><strong>Comprador</strong>
+                                    <div t-field="company.partner_id" t-options="{'widget':'contact','fields':['name','address'],'no_marker':True}"/>
+                                    <div t-if="company.vat">RUT: <span t-field="company.vat"/></div>
                                 </div>
                                 <div class="col-6"><strong>Productor / proveedor</strong>
                                     <div t-field="doc.partner_id" t-options="{'widget':'contact','fields':['name','address'],'no_marker':True}"/>
@@ -82,6 +83,10 @@
                                     <td><strong>Especie</strong></td><td><span t-field="doc.step_fruit_species_id"/></td></tr>
                                 <tr><td><strong>Moneda</strong></td><td><span t-field="doc.currency_id.name"/></td>
                                     <td><strong>Contratos</strong></td><td t-out="', '.join(doc.step_fruit_contract_ids.mapped('name'))"/></tr>
+                                <tr t-if="pricing['exchange_rate'] is not None" name="exchange_rate">
+                                    <td><strong>Tipo de cambio</strong></td>
+                                    <td colspan="3">1 USD = <span t-out="format_source_price(pricing['exchange_rate'])"/> <span t-field="doc.currency_id.name"/></td>
+                                </tr>
                                 <tr t-if="doc.step_fruit_withholding_tax_id"><td><strong>Retención</strong></td><td colspan="3"><span t-field="doc.step_fruit_withholding_tax_id"/></td></tr>
                             </tbody></table>
                             <h5>Resumen por especie y variedad</h5>
@@ -91,7 +96,7 @@
                                 <tbody><tr t-foreach="doc.order_line.filtered(lambda line: not line.display_type)" t-as="line">
                                     <td><span t-field="doc.step_fruit_species_id"/></td><td><span t-field="line.step_fruit_variety_id"/><span t-if="not line.step_fruit_variety_id">Sin variedad</span></td>
                                     <td><span t-field="line.product_id"/></td><td class="text-end" t-out="format_quantity(line.product_qty)"/>
-                                    <td><span t-field="line.product_uom"/></td><td class="text-end" t-out="format_price(line.price_unit)"/>
+                                    <td><span t-field="line.product_uom"/></td><td class="text-end" t-out="format_unit_price(line.price_unit, doc.currency_id)"/>
                                     <td class="text-end"><span t-field="line.price_subtotal"/></td>
                                 </tr></tbody>
                             </table>
@@ -111,14 +116,23 @@
                                 <h3>Anexo de tarjas y guías</h3>
                                 <div class="mb-2"><strong t-field="doc.name"/> · <span t-field="doc.partner_id"/> · <span t-field="doc.step_fruit_species_id"/></div>
                                 <table class="table table-sm annex">
-                                    <thead><tr><th style="width: 11%">Tarja</th><th style="width: 11%">OT</th><th style="width: 19%">Producto de tarja</th>
-                                        <th style="width: 10%">Variedad</th><th class="text-end" style="width: 10%">Cantidad</th><th style="width: 7%">Unidad</th>
-                                        <th class="text-end" style="width: 10%">Precio</th><th class="text-end" style="width: 10%">Neto</th><th style="width: 12%">Guías de recepción</th></tr></thead>
+                                    <thead><tr><th style="width: 10%">Tarja</th><th t-att-style="'width: 10%' if pricing['show_usd'] else 'width: 11%'">OT</th>
+                                        <th t-att-style="'width: 16%' if pricing['show_usd'] else 'width: 18%'">Producto de tarja</th>
+                                        <th t-att-style="'width: 8%' if pricing['show_usd'] else 'width: 9%'">Variedad</th>
+                                        <th style="width: 6%">Calibre</th>
+                                        <th class="text-end" t-att-style="'width: 8%' if pricing['show_usd'] else 'width: 9%'">Cantidad</th>
+                                        <th style="width: 5%">Unidad</th>
+                                        <th t-if="pricing['show_usd']" class="text-end" style="width: 9%">Precio unitario USD</th>
+                                        <th class="text-end" t-att-style="'width: 9%' if pricing['show_usd'] else 'width: 10%'">Precio <span t-field="doc.currency_id.name"/></th>
+                                        <th class="text-end" t-att-style="'width: 9%' if pricing['show_usd'] else 'width: 10%'">Neto</th>
+                                        <th t-att-style="'width: 10%' if pricing['show_usd'] else 'width: 12%'">Guías de recepción</th></tr></thead>
                                     <tbody><tr t-foreach="annex_by_document[doc.id]" t-as="row">
                                         <td t-out="row.get('tag_name') or '-'"/><td t-out="row.get('ot_name') or '-'"/>
                                         <td t-out="row.get('product_name') or '-'"/><td t-out="row.get('variety_name') or 'Sin variedad'"/>
+                                        <td t-out="row.get('caliber_name') or '-'"/>
                                         <td class="text-end" t-out="format_quantity(row.get('quantity'))"/><td t-out="row.get('uom_name') or ''"/>
-                                        <td class="text-end" t-out="format_price(row.get('price_unit'))"/>
+                                        <td t-if="pricing['show_usd']" class="text-end" t-out="format_source_price(row['usd_price']) if row['usd_price'] is not None else '-'"/>
+                                        <td class="text-end" t-out="format_unit_price(row.get('price_unit'), doc.currency_id)"/>
                                         <td class="text-end" t-out="format_money(row.get('amount'), doc.currency_id)"/>
                                         <td t-out="row['receipt_guides'] or '-'"/>
                                     </tr></tbody>

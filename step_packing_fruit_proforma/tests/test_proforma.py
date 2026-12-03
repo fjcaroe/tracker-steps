@@ -6,6 +6,7 @@ no supplier invoice is posted and no fiscal folio or message is sent.
 """
 from unittest.mock import patch
 
+from lxml import etree
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
@@ -15,11 +16,56 @@ from odoo.addons.step_packing_operations.models.contract_valuation import _VALUA
 from odoo.addons.step_packing_operations.models.process_control import _INTERNAL
 
 
+from ..guards import _FRUIT
 from .common import FruitProformaCase
 
 
 @tagged('post_install', '-at_install', 'step_packing_fruit_proforma')
 class TestMonthlyFruitProforma(FruitProformaCase):
+    def test_monthly_report_buyer_and_tarja_prices(self):
+        scope = {'company_id': self.root.id, 'company_ids': [Command.set((self.root | self.branch).ids)]}
+        group = self.env['step.management.caliber.group'].create({'name': 'QA271', 'code': 'QA271', **scope})
+        caliber = self.env['step.management.fruit.caliber'].create({
+            'name': 'Calibre asociado', 'code': 'QA271-JD', 'group_id': group.id, **scope})
+        production, _, _ = self._case(tag_values={'fruit_caliber_id': caliber.id})
+        order = self._prepare(production)
+        accountant = self._as_accountant(order)
+        report_name = 'step_packing_fruit_proforma.report_fruit_proforma'
+        report = accountant.env['ir.actions.report']
+        parser = accountant.env['report.' + report_name]
+
+        def render():
+            html, _ = report._render_qweb_html(report_name, order.ids)
+            tree = etree.HTML(html)
+            return tree, tree.xpath("//table[contains(@class, 'annex')]")[0]
+
+        tree, annex = render()
+        self.assertIn(self.root.partner_id.name, tree.xpath("normalize-space(//div[@name='buyer'])"))
+        self.assertNotIn(self.branch.partner_id.name, tree.xpath("normalize-space(//div[@name='buyer'])"))
+        self.assertEqual(annex.xpath('normalize-space(thead/tr/th[5])'), 'Calibre')
+        self.assertEqual(annex.xpath('normalize-space(tbody/tr/td[5])'), caliber.display_name)
+        self.assertFalse(tree.xpath("//tr[@name='exchange_rate']"))
+        self.assertNotIn('Precio unitario USD', annex.xpath('normalize-space(thead)'))
+
+        line = order.order_line
+        amount = order.amount_untaxed
+        original_price = line.price_unit
+        line.with_context(_fruit_proforma=_FRUIT).write({
+            'step_fruit_source_rows': [dict(line.step_fruit_source_rows[0],
+                caliber_name='Calibre original', source_price=1.5,
+                exchange_rate=1033.620000000001, source_currency_id=self.env.ref('base.USD').id)],
+        })
+        tree, annex = render()
+        self.assertTrue(tree.xpath("//tr[@name='exchange_rate']"))
+        self.assertIn('1 USD =', tree.xpath("normalize-space(//tr[@name='exchange_rate'])"))
+        self.assertEqual(annex.xpath('normalize-space(tbody/tr/td[5])'), 'Calibre original')
+        self.assertIn('Precio unitario USD', annex.xpath('normalize-space(thead)'))
+        renderer = parser._get_report_values(order.ids)
+        self.assertRegex(renderer['format_unit_price'](1550.430000000002, self.env.ref('base.CLP')),
+                         r'1[,.]550[,.]43')
+        self.assertEqual(line.price_unit, original_price)
+        self.assertEqual(order.amount_untaxed, amount)
+
     def test_preparation_creates_purchase_proforma_without_accounting_or_stock(self):
         production, tag, source = self._case()
         before_stock = self._stock_counts()

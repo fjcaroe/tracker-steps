@@ -1232,6 +1232,8 @@ def main():
                 expected.add('t195-received-advance.pdf')
             if tuple(map(int, proof['versions']['step_producer_advances'].split('.'))) >= (18, 0, 1, 2, 2):
                 expected.add('t258-packed-advance.pdf')
+            if tuple(map(int, proof['versions']['step_packing_fruit_proforma'].split('.'))) >= (18, 0, 1, 2, 4):
+                expected.update(('t171-smoke-proformas.pdf', 't171-large-proforma.pdf'))
             assert set(review['files']) == expected
             for filename, item in review['files'].items():
                 assert item['sha256'] == digest(stage / filename)
