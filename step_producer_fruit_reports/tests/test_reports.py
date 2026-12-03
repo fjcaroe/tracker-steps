@@ -33,7 +33,6 @@ class FruitReportsCase(TransactionCase):
             'fruit_tag_line_ids':[Command.create({'tag_number':tag.name,'package_id':tag.id,'product_id':product.id,
                 'packaging_id':packaging.id,'stock_lot_id':lot.id,'uom_id':product.uom_id.id,'quantity':qty,'kilos':qty*5,
                 'box_count':qty,'caliber_id': caliber.id if caliber and qty == 10 else False}) for tag,qty in zip(tags,(10,20))]})
-        picking.scheduled_date = datetime(2026,11,24,15)
         if done:
             if kind == 'process':
                 # Full installed flow: one native operation, split into two tarjas.
@@ -44,6 +43,11 @@ class FruitReportsCase(TransactionCase):
                 move._action_confirm(merge=False); move.quantity=30
             else:
                 picking.action_prepare_fruit_stock()
+        # Newly prepared moves supply their own dates. Schedule after creating
+        # them so the picking retains the planned date when it is validated.
+        picking.scheduled_date = datetime(2026,11,24,15)
+        if done:
+            picking.flush_recordset(['scheduled_date'])
             picking.button_validate()
             assert picking.state=='done'
             picking.date_done = datetime(2026,12,3,15)
