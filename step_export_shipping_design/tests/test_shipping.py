@@ -107,6 +107,12 @@ class ShippingCase(TransactionCase):
         self.assertEqual(invoice.export_document_number,'257')
         self.assertEqual(invoice.state,'draft')
         self.assertIn(invoice.name,(False,'/'))
+        line = order.order_line
+        if 'step_document_kg_per_box' in line._fields:
+            line.product_packaging_id = order.env['product.packaging'].create({
+                'name': 'QA Export Box', 'product_id': line.product_id.id,
+                'qty': 1, 'step_packaging_group': 'export', 'step_export_kg_per_box': 1.5,
+            })
         for report in ('step_sale_export_report.sale_note','step_sale_export_report.proforma'):
             commercial,_=shipment.env['ir.actions.report']._render_qweb_html(report,order.ids)
             self.assertIn('257',commercial.decode())
