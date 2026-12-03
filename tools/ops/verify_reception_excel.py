@@ -144,9 +144,13 @@ try:
             assert package_arch.xpath("//field[@name='step_external_completion_source_ids']")
             assert package_arch.xpath("//field[@name='step_external_source_variety_id']")
         if installed_version >= (18, 0, 1, 2, 13):
-            assert arch.xpath("//field[@name='waste_product_id' and @required='has_waste']")
             assert ot_arch.xpath("//field[@name='step_packing_output_tag_ids']/list/field[@name='step_external_pallet_folio']")
             assert package_arch.xpath("//field[@name='step_external_pallet_gross_kg']")
+        if installed_version >= (18, 0, 1, 2, 14):
+            assert ot_arch.xpath("//field[@name='step_external_waste_ids']/list/field[@name='net_kg']")
+            assert not arch.xpath("//field[@name='waste_product_id']")
+        elif installed_version == (18, 0, 1, 2, 13):
+            assert arch.xpath("//field[@name='waste_product_id' and @required='has_waste']")
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 193, 'version': version,
               'process_menu': True, 'reception_templates': True, 'operator': scoped.uid}))
     print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 189, 'version': version, 'menu': True, 'wizard': True,

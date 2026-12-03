@@ -1,4 +1,9 @@
 <odoo>
+  <record id="rule_external_packing_waste_company" model="ir.rule">
+    <field name="name">Desecho de Packing de las empresas activas</field>
+    <field name="model_id" ref="model_step_external_packing_waste"/>
+    <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+  </record>
   <record id="view_external_packing_process_import" model="ir.ui.view">
     <field name="name">step.external.packing.process.import.form</field>
     <field name="model">step.external.packing.process.import</field>
@@ -19,15 +24,12 @@
             <field name="filename" invisible="1"/>
             <field name="reviewed" invisible="1"/>
             <field name="has_commercial" invisible="1"/>
-            <field name="has_waste" invisible="1"/>
             <field name="weight_category_id" invisible="1"/>
           </group>
         </group>
         <group invisible="not reviewed">
           <field name="preview" nolabel="1"/>
           <field name="commercial_product_id" invisible="not has_commercial" required="has_commercial"
-                 options="{'no_create': True}"/>
-          <field name="waste_product_id" invisible="not has_waste" required="has_waste"
                  options="{'no_create': True}"/>
           <field name="pallet_type_id" options="{'no_create': True}"/>
         </group>
@@ -69,6 +71,19 @@
       </field>
       <xpath expr="//field[@name='step_packing_output_tag_ids']/list/field[@name='fruit_caliber_id']" position="after">
         <field name="step_external_pallet_folio" optional="show"/>
+      </xpath>
+      <xpath expr="//group[group/field[@name='step_packing_loss_kg']]" position="after">
+        <group string="Desecho del Excel" invisible="not step_external_waste_ids">
+          <field name="step_external_waste_ids" nolabel="1" colspan="2" readonly="1">
+            <list>
+              <field name="name"/>
+              <field name="packaging_id"/>
+              <field name="boxes" sum="Bandejas"/>
+              <field name="gross_kg" sum="Kg brutos"/>
+              <field name="net_kg" sum="Kg netos"/>
+            </list>
+          </field>
+        </group>
       </xpath>
     </field>
   </record>

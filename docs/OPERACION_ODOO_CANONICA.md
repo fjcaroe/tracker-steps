@@ -7,6 +7,9 @@ kilos y embalaje en una tarja E identificable, con el folio de pallet original
 visible en la OT. La sección Fruta IQF / Merma admite los folios detallados 2
 (comercial) y 3 (desecho) y concilia sus kilos netos con Rendimiento. La carga
 deja la OT abierta y conserva la modalidad resumida anterior.
+La respuesta 10973 confirma que el Tipo 3 queda únicamente en Cuadratura.
+El detalle conserva folio, embalaje del maestro, bandejas y kilos brutos y
+netos. No requiere producto de inventario ni genera tarjas de stock.
 Una tarja C dividida manualmente se reconoce por la guía y su vínculo nativo
 de origen cuando una única parte vigente coincide en cajas y kilos. Las
 existencias, reservas y asignaciones se validan como para cualquier entrada.
