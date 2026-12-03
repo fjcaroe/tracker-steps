@@ -148,7 +148,7 @@ def agriculture_snapshot(database):
     return proof
 
 
-def snapshot(database, *, keep_retired_process_waste_fields=False):
+def snapshot(database):
     if TICKET_REVISION == 'product-bpa':
         result = run('sudo', '-u', 'postgres', '/usr/bin/python3.10', str(BPA_SOURCE / 'migrate_schema.py'), 'snapshot', database, '--baseline', str(BPA_BASELINE), text=True, capture_output=True)
         return json.loads(result.stdout)
@@ -329,8 +329,7 @@ def snapshot(database, *, keep_retired_process_waste_fields=False):
                     'step_freight_dispatch_type', 'step_freight_dispatch_type_company_rel'):
                 from shipment_dispatch_snapshot import snapshot_dispatch_type
                 row, condition = snapshot_dispatch_type(table, row)
-            if (TICKET_REVISION == 'reception-excel' and table == 'step_external_packing_process_import'
-                    and not keep_retired_process_waste_fields):
+            if TICKET_REVISION == 'reception-excel' and table == 'step_external_packing_process_import':
                 # T267 removes the product selector for waste from the transient wizard.
                 # Keep the attachment, mappings and all other columns in the digest.
                 row = "(%s-ARRAY['has_waste','waste_product_id'])" % row
@@ -994,15 +993,7 @@ def main():
             print('MANAGEMENT_PACKING_BASELINE_OK ' + json.dumps(comparison), flush=True)
         else:
             assert successful and not errors(text, allowed_missing)
-        before = json.loads((stage / 'business_before.json').read_text())
-        after = snapshot(qa_db)
-        if (after != before and args.kind == 'reception-excel'
-                and proof['versions'].get('step_packing_ticket_revision') == '18.0.1.2.14'):
-            # Retry a successful upgrade certified with the previous wizard projection.
-            # Require the original digest of every live business table before recomputing.
-            assert snapshot(database, keep_retired_process_waste_fields=True) == before
-            before = snapshot(database)
-        assert after == before
+        assert snapshot(qa_db) == json.loads((stage / 'business_before.json').read_text())
         verify(base,options,qa_db,staged,opts,proof,stage,{*installed,*install})
         (stage/'qa_passed.json').write_text(json.dumps({
             'commit': proof['commit'], 'release_sha256': release_sha, 'database': qa_db, 'log': str(logs[0]),
@@ -1275,12 +1266,13 @@ def main():
                 assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
             elif args.t267_cerro_first:
                 assert proof['versions'] == {'step_packing_ticket_revision': '18.0.1.2.14'}
-                assert args.run_id == 't267_' + proof['commit'][:8]
-                expected = stage.parent / ('management_development_' + args.run_id)
+                development_run = 't267_' + proof['commit'][:8]
+                assert args.run_id in (development_run, development_run + '_r2')
+                expected = stage.parent / ('management_development_' + development_run)
                 assert args.development_proof.resolve() == expected.resolve()
                 certified = json.loads((expected / 'qa_passed.json').read_text())
                 assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
-                assert certified['database'] == 'MANAGEMENT_QA_DEVELOPMENT_' + args.run_id
+                assert certified['database'] == 'MANAGEMENT_QA_DEVELOPMENT_' + development_run
                 assert passed['environment'] == 'cerro' and passed['business_preserved']
                 print('T267_CERRO_FIRST_CERTIFIED', flush=True)
             elif args.kind == 'sag-traceability':
