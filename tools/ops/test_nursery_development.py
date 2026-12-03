@@ -18,6 +18,48 @@ from move_ecoplantas_to_development import (
 
 MODULE = "step_nursery_operations"
 ODOO = "/opt/odoo18/odoo-bin"
+NATIVE_REFRESH_TABLES = ("purchase_order", "sale_order", "sale_order_line", "stock_quant", "stock_lot")
+
+
+def historical_audit(database, rows):
+    """Capture native audit fields separately from the historical business data."""
+    metadata = dict(rows)
+    audit = {}
+    for table in NATIVE_REFRESH_TABLES:
+        info = rows[table]
+        metadata[table] = dict(info, columns=[column for column in info["columns"]
+                                             if column not in ("write_uid", "write_date")])
+        audit[table] = query(database, f"""
+            SELECT coalesce(json_agg(json_build_array(id, write_uid, write_date)), '[]')
+            FROM {table} WHERE id <= {info['max_id']}
+        """)
+    return snapshot(database, metadata), audit
+
+
+def restore_historical_audit(database, business, audit):
+    """Restore cache-refresh stamps after confirming no original business value moved."""
+    actual = snapshot(database, business)
+    assert actual == business, "Changed existing business fields: " + ", ".join(
+        table for table in business if business[table] != actual[table]
+    )
+    statements = ["BEGIN;"]
+    for table in NATIVE_REFRESH_TABLES:
+        expected = json.dumps(json.loads(audit[table]), separators=(",", ":"))
+        assert "'" not in expected
+        statements.append(f"""
+            WITH previous AS (
+                SELECT (entry->>0)::integer AS id, (entry->>1)::integer AS write_uid,
+                       (entry->>2)::timestamp AS write_date
+                FROM jsonb_array_elements('{expected}'::jsonb) AS entries(entry)
+            )
+            UPDATE {table} AS original
+            SET write_uid=previous.write_uid, write_date=previous.write_date
+            FROM previous WHERE original.id=previous.id
+            AND (original.write_uid, original.write_date) IS DISTINCT FROM (previous.write_uid, previous.write_date);
+        """)
+    statements.append("COMMIT;")
+    subprocess.run(["sudo", "-u", "postgres", "psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-d", database],
+                   input="\n".join(statements), text=True, check=True, stdout=subprocess.DEVNULL)
 
 
 def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
@@ -75,6 +117,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
             uuid = "SELECT value FROM ir_config_parameter WHERE key='database.uuid'"
             assert query(db, uuid) != query(TARGET["database"], uuid)
             rows, passwords, mail = snapshot(db), credentials(db), deliveries(db)
+            business, audit = historical_audit(db, rows)
             install = MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
             odoo(conf, db, os_user, ODOO, stage / "test.log",
                  args=("-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
@@ -85,6 +128,8 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
             # copy was neutralized before installation.
             query(db, "UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;")
             assert not query(db, "SELECT id FROM ir_cron WHERE active UNION ALL SELECT id FROM ir_mail_server WHERE active")
+            restore_historical_audit(db, business, audit)
+            preserve(db, rows, passwords, mail)
             pilot = run_pilot(conf, db, os_user, stage, pilot_file, exercise=True) if pilot_file else None
             preserve(db, rows, passwords, mail)
             copy_passed = True

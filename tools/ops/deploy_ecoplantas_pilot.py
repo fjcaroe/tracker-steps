@@ -18,7 +18,7 @@ from move_ecoplantas_to_development import (
     TARGET, config, dump, file_hash, get_user, modules, odoo,
     package_hash, put_overlay, query, run, store_copy, write_config,
 )
-from test_nursery_development import HERE, MODULE, ODOO, run_pilot
+from test_nursery_development import HERE, MODULE, ODOO, historical_audit, restore_historical_audit, run_pilot
 
 NATIVE = ("mrp_mps", "sale_margin")
 
@@ -77,6 +77,7 @@ def deploy(run_id, commit, payload):
         run("pg_restore", "--list", backup / "development.dump", stdout=subprocess.DEVNULL)
         store_copy(current, database, backup / "development-filestore")
         before, users, mail = snapshot(database), credentials(database), deliveries(database)
+        business, audit = historical_audit(database, before)
         cron_ids = [int(value) for value in query(database, "SELECT id FROM ir_cron ORDER BY id").splitlines()]
         assert cron_ids
         put_overlay(current, release)
@@ -88,6 +89,8 @@ def deploy(run_id, commit, payload):
         query(database, "UPDATE ir_cron SET active=false WHERE id NOT IN (" + old_crons + ") AND active")
         used = modules(database)
         assert used[MODULE] == version and all(used.get(key) == value for key, value in installed.items())
+        restore_historical_audit(database, business, audit)
+        preserve(database, before, users, mail)
         result = run_pilot(conf, database, user, backup, payload, exercise=False)
         preserve(database, before, users, mail)
     except Exception:
