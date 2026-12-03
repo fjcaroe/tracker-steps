@@ -1,5 +1,11 @@
 # Operación y publicación de Odoo
 
+T269 identifica todas las tarjas de entrada ya asignadas a otra OT en la
+carga de procesos por Excel. El aviso señala OP, fila, folio del archivo y
+la parte vigente cuando es distinta. Verificar el Excel reportado en copia
+de Cerro. Certificar el mismo paquete de Packing en las copias de Desarrollo,
+Cerro y QA-Cerro antes de promoverlo junto con T268.
+
 T268 completa pallets de Packing importados por Excel con aportes de distintos
 productores y calibres, cuando coincidan especie, variedad, tipo de fruta y
 producto. Conserva folio, cajas, kilos, inventario y la tarja de cada OT de

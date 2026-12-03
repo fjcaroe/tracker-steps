@@ -488,6 +488,7 @@ class ExternalPackingProcessImport(models.TransientModel):
         packages = self.env['stock.quant.package']
         company = self.env.company
         inputs = packages
+        input_rows = {}
         applications = []
         input_kg = 0
         for row in raw:
@@ -498,8 +499,10 @@ class ExternalPackingProcessImport(models.TransientModel):
                 applications.append(Command.create({'original_id': original.id, 'source_id': tag.id,
                     'boxes': row['boxes'], 'kilos': kilos, 'reported_kg': row['kilos'],
                     'consumed_id': tag.id if row['boxes'] == tag.step_actual_boxes else False}))
-            if tag in inputs:
-                raise UserError(_('El archivo aplica más de una vez la misma tarja disponible.'))
+            if tag in input_rows:
+                raise UserError(_('Fila %(row)s. La tarja %(tag)s ya se aplicó en la fila %(first)s.',
+                                  row=row['number'], tag=tag.name, first=input_rows[tag]['number']))
+            input_rows[tag] = row
             inputs |= tag
         dates = {row['date'] for row in outputs}
         identities = {tuple(normalized(row[key]) for key in ('producer', 'species', 'variety', 'fruit_type'))
@@ -512,9 +515,20 @@ class ExternalPackingProcessImport(models.TransientModel):
                 raise UserError(_('Fila %s. La fruta comercial debe coincidir con el productor, especie y variedad de la OP.', row['number']))
         if sum(row['kilos'] for row in outputs + commercial) > input_kg + 0.005:
             raise UserError(_('Los kilos de salida superan los kilos a proceso en la OP %s.', folio))
-        if self.env['step.packing.production'].sudo().search_count([('company_id', '=', company.id),
-                ('step_packing_input_tag_ids', 'in', inputs.ids)], limit=1):
-            raise UserError(_('Alguna tarja de la OP %s ya está asignada a otra OT.', folio))
+        assigned = self.env['step.packing.production'].sudo().search([
+            ('company_id', '=', company.id), ('step_packing_input_tag_ids', 'in', inputs.ids),
+        ]).step_packing_input_tag_ids
+        assigned_ids = set(assigned.ids)
+        if assigned_ids:
+            conflicts = []
+            for tag, row in input_rows.items():
+                if tag.id in assigned_ids:
+                    label = row['tag']
+                    if label != tag.name:
+                        label = _('%(folio)s (tarja disponible %(name)s)', folio=label, name=tag.name)
+                    conflicts.append(_('Fila %(row)s, tarja %(tag)s', row=row['number'], tag=label))
+            raise UserError(_('Tarjas de la OP %(folio)s ya asignadas a otra OT:\n%(conflicts)s',
+                              folio=folio, conflicts='\n'.join(conflicts)))
 
         first = inputs[0]
         products = inputs.step_tag_line_ids.product_id

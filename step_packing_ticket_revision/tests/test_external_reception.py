@@ -501,6 +501,20 @@ class ExternalReceiptCase(TransactionCase):
         with self.assertRaises(UserError), self.cr.savepoint():
             another_process.action_import()
 
+        with self.assertRaisesRegex(UserError, 'QA269-OP.*\nFila 3, tarja QA189-TARJA-1'), self.cr.savepoint():
+            for row_number in (3, 6, 9, 10):
+                column = 1 if row_number in (3, 6) else 3
+                process.cell(row_number, column, 'QA269-OP')
+            process['B6'] = 'QA269-PALLET'
+            attempted_file = BytesIO()
+            process_book.save(attempted_file)
+            conflict = process_wizard.copy({
+                'file': base64.b64encode(attempted_file.getvalue()),
+                'commercial_product_id': commercial_product.id,
+            })
+            conflict.action_review()
+            conflict.action_import()
+
         company.step_packing_require_contract = False
         self.env['mrp.bom'].create({'product_tmpl_id': result.product_tmpl_id.id})
         order.action_step_packing_validate()
