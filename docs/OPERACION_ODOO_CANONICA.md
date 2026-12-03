@@ -1,5 +1,26 @@
 # Operación y publicación de Odoo
 
+### Evaluación de almácigos de EcoPlantas
+
+La evaluación usa únicamente la empresa EcoPlantas de Desarrollo (LAB_TAREAS).
+El módulo Operación de vivero añade siembra por bandeja comercial, adopción
+de la orden nativa por pedido, reserva de cámara e invernadero y revisión
+de costos y margen operativo por lote. Mantener el flujo existente por
+plantín para otros viveros. El configurador carga el set recibido desde un
+JSON privado y registra una identidad estable por maestro y documento.
+Los pedidos y las recepciones del piloto quedan en borrador en el servicio
+activo. Las muestras de inventario, devoluciones, mermas y facturas se
+ejercitan exclusivamente en una copia neutralizada de Desarrollo.
+
+Validar el paquete exacto mediante test_nursery_development.py con el set
+privado y el commit. deploy_ecoplantas_pilot.py acepta ese certificado y la
+misma huella de datos, exige respaldo y bloqueo, y limita la asignación
+de acceso al perfil EcoPlantas existente. Conservar la documentación
+cliente y los valores auxiliares en el expediente privado. Acordar con
+EcoPlantas los precios y costos definitivos, saldo inicial y condiciones
+de custodia antes de convertir el piloto en operación. Ver
+[operación de vivero](OPERACION_VIVERO.md).
+
 T277 usa el paquete de Actividades en Desarrollo, Cerro El Plomo y QA-Cerro.
 La pestaña Costeo en dólares convierte el Costo Empresa de personal propio
 y el Total Trato de contratistas con la cotización nativa de la compañía

@@ -19,7 +19,8 @@
         <field name="arch" type="xml">
             <list decoration-danger="overdue">
                 <field name="partner_id"/><field name="product_id"/><field name="due_date"/>
-                <field name="quantity_out"/><field name="quantity_returned"/><field name="quantity_pending"/>
+                <field name="quantity_out" sum="Entregadas"/><field name="quantity_returned" sum="Devueltas"/>
+                <field name="quantity_pending" sum="Pendientes"/>
                 <field name="overdue"/><field name="shipment_id"/><field name="dispatch_id"/><field name="invoice_id"/>
                 <field name="company_id" groups="base.group_multi_company"/>
             </list>
@@ -59,12 +60,32 @@
             </form>
         </field>
     </record>
+    <record id="view_nursery_tray_loan_search" model="ir.ui.view">
+        <field name="name">step.nursery.tray.loan.search</field><field name="model">step.nursery.tray.loan</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/><field name="product_id"/>
+                <filter name="pending" string="Pendientes" domain="[('quantity_pending', '&gt;', 0)]"/>
+                <filter name="group_partner" string="Cliente" context="{'group_by': 'partner_id'}"/>
+                <filter name="group_product" string="Tipo de bandeja" context="{'group_by': 'product_id'}"/>
+            </search>
+        </field>
+    </record>
     <record id="action_nursery_tray_loans" model="ir.actions.act_window">
         <field name="name">Préstamos de bandejas</field><field name="res_model">step.nursery.tray.loan</field>
         <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_nursery_tray_loan_search"/>
     </record>
     <menuitem id="menu_nursery_tray_loan" name="Bandejas prestadas" parent="menu_nursery_root"
               action="action_nursery_tray_loans" sequence="25"/>
+    <record id="action_nursery_tray_stock" model="ir.actions.act_window">
+        <field name="name">Existencias de bandejas</field><field name="res_model">stock.quant</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('product_id.step_nursery_returnable_tray', '=', True), ('location_id.usage', '=', 'internal'), ('quantity', '!=', 0)]</field>
+        <field name="context">{'create': False, 'edit': False, 'group_by': ['location_id','product_id']}</field>
+    </record>
+    <menuitem id="menu_nursery_tray_stock" name="Existencias de bandejas" parent="menu_nursery_root"
+              action="action_nursery_tray_stock" groups="stock.group_stock_user" sequence="24"/>
     <record id="cron_nursery_overdue_trays" model="ir.cron">
         <field name="name">Vivero: preparar cobro por bandejas vencidas</field>
         <field name="model_id" ref="model_step_nursery_tray_loan"/>

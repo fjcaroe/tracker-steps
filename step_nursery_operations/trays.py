@@ -5,6 +5,12 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_compare
 
 
+class NurseryTrayProduct(models.Model):
+    _inherit = "product.product"
+
+    step_nursery_returnable_tray = fields.Boolean(string="Bandeja retornable de vivero")
+
+
 class NurseryTrayLoan(models.Model):
     _name = "step.nursery.tray.loan"
     _description = "Préstamo de bandejas retornables"

@@ -6,7 +6,7 @@
     "author": "Steps Consulting",
     "category": "Operations/Agriculture",
     "depends": ["sale_mrp", "mrp", "product_expiry", "step_agriculture_catalogs",
-                "mrp_account", "step_nursery_shared_costs"],
+                "mrp_account", "mrp_maintenance", "step_nursery_shared_costs"],
     "data": [
         "security/nursery_rules.xml",
         "security/ir.model.access.csv",
@@ -16,6 +16,7 @@
         "views/batch_cost_views.xml",
         "views/maquila_views.xml",
         "views/dispatch_views.xml",
+        "views/maintenance_views.xml",
     ],
     "application": True,
     "installable": True,

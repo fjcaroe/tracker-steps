@@ -67,6 +67,7 @@ def load_pilot(env, spec, company_id):
             "categ_id": category.id, "is_storable": True, "tracking": tracking,
             "sale_ok": sale, "purchase_ok": purchase, "standard_price": cost, "list_price": price,
             "invoice_policy": "delivery" if sale else "order", "route_ids": [Command.set(routes.ids)],
+            "step_nursery_returnable_tray": key.startswith("tray"),
         })
         return products[key]
 
@@ -184,6 +185,7 @@ def load_pilot(env, spec, company_id):
         center = centers[row["center"]]
         machine = keep("equipment_" + key, "maintenance.equipment", {
             "name": LABEL + row["name"], "maintenance_team_id": team.id, "workcenter_id": center.id,
+            "step_nursery_interval_hours": row.get("interval_hours", 0),
         })
         values = {
             "name": LABEL + row["request"], "maintenance_type": row["type"],
@@ -350,7 +352,14 @@ def exercise_pilot(env, spec, cid, result):
     assert outage.leave_ids
     first, _last = chamber._get_first_available_slot(outage.schedule_date, 60)
     assert first >= max(outage.leave_ids.mapped("date_to"))
-    proof["maintenance"] = {"center_blocked": True, "production_slot_moved": True}
+    sowing_equipment = lookup("maintenance.equipment", "equipment_sow")
+    assert sowing_equipment.step_nursery_interval_hours == 250
+    sowing_equipment.step_nursery_meter_hours = 249
+    assert not sowing_equipment.step_nursery_service_due
+    sowing_equipment.step_nursery_meter_hours = 250
+    service = sowing_equipment.action_step_nursery_service_request()
+    assert service["res_id"] == sowing_equipment.action_step_nursery_service_request()["res_id"]
+    proof["maintenance"] = {"center_blocked": True, "production_slot_moved": True, "preventive_hours": 250}
 
     production = plans.browse(result["plans"]["MRP10000"]).production_id
     for raw in production.move_raw_ids.filtered(lambda item: item.product_id != lot.product_id):

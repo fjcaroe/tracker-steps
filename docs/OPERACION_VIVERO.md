@@ -52,3 +52,32 @@ Verificar las vistas efectivas con los perfiles del cliente y los
 casos completos antes de habilitar el módulo para revisión. Si se publica,
 usar el mismo paquete certificado, respaldo, bloqueo compartido y overlay
 privado conforme a `docs/OPERACION_ODOO_CANONICA.md`.
+
+## Evaluación de almácigos en EcoPlantas
+
+En Desarrollo, activar EcoPlantas y abrir Operación de vivero. El piloto
+usa los nueve productos identificados por el prefijo PILV y los escenarios
+cargados desde el expediente privado. La unidad comercial de esos productos
+es una bandeja de plantines. El contenedor retornable es otro producto
+existente en el mismo catálogo y viaja mediante un préstamo. Sus movimientos
+internos conservan el activo en custodia. Configurar y certificar venta de
+envases, depósitos o pérdidas antes de activar su cobro.
+
+El pedido bajo demanda genera la orden nativa. En el plan, Reservar cámara e
+invernadero registra las tandas compatibles con la capacidad disponible.
+Preparar orden de siembra abre la orden existente y rechaza una segunda si
+la receta, el producto o la cantidad difieren. La reserva de espacio
+registra los días biológicos y los separa de las horas activas de trabajo.
+La planificación y el costo financiero requieren cargar costos y horas
+validados. El margen de lote usa el ingreso neto según pedidos y cantidades
+entregadas menos devueltas. Conciliarlo con las facturas antes de usarlo
+como margen contable.
+
+Para repetir la evaluación, restaurar una copia fresca de Desarrollo y
+neutralizarla. Ejecutar recibo por lote, retroceso de 1.500 bandejas,
+préstamo de 10 y devolución de 3, desecho de una semilla no conforme,
+bloqueo de cámara y reposición de fertilizante. En el servicio de revisión,
+conservar los registros iniciales preparados y los precios de simulación
+identificados. La periodicidad automática de la sembradora por horas exige
+una fuente aprobada de horas de uso. El caso preventivo se puede revisar
+desde Mantenimiento mientras se define esa fuente.

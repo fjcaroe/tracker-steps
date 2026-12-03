@@ -20,7 +20,7 @@ MODULE = "step_nursery_operations"
 ODOO = "/opt/odoo18/odoo-bin"
 
 
-def check(run_id, pilot_file=None, commit=None):
+def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
@@ -61,6 +61,7 @@ def check(run_id, pilot_file=None, commit=None):
     os.chown(conf, 0, user.pw_gid)
     conf.chmod(0o640)
     dump(TARGET["database"], stage / "development.dump")
+    copy_passed = False
     with private_db(db, role, stage):
         run("sudo", "-u", "postgres", "createdb", "-O", role, db)
         try:
@@ -83,10 +84,14 @@ def check(run_id, pilot_file=None, commit=None):
             assert not query(db, "SELECT id FROM ir_cron WHERE active UNION ALL SELECT id FROM ir_mail_server WHERE active")
             pilot = run_pilot(conf, db, os_user, stage, pilot_file, exercise=True) if pilot_file else None
             preserve(db, rows, passwords, mail)
+            copy_passed = True
         finally:
-            run("sudo", "-u", "postgres", "dropdb", "--if-exists", db)
-            (stage / "development.dump").unlink()
-            conf.unlink()
+            if copy_passed or not keep_failed_copy:
+                run("sudo", "-u", "postgres", "dropdb", "--if-exists", db)
+                (stage / "development.dump").unlink()
+                conf.unlink()
+            else:
+                print(f"NURSERY_DIAGNOSTIC_COPY_RETAINED {db}", flush=True)
     assert file_hash(source_config) == source_hash
     proof = {"package_sha256": identity, "test_count": int(result.group(1)), "database": "development copy"}
     if pilot_file:
@@ -137,7 +142,8 @@ if __name__ == "__main__":
     parser.add_argument("run_id")
     parser.add_argument("--pilot-file", type=Path)
     parser.add_argument("--commit")
+    parser.add_argument("--keep-failed-copy", action="store_true")
     arguments = parser.parse_args()
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        check(arguments.run_id, arguments.pilot_file, arguments.commit)
+        check(arguments.run_id, arguments.pilot_file, arguments.commit, arguments.keep_failed_copy)

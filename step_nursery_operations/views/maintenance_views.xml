@@ -1,0 +1,19 @@
+<odoo>
+    <record id="view_nursery_maintenance_equipment" model="ir.ui.view">
+        <field name="name">maintenance.equipment.form.nursery.meter</field>
+        <field name="model">maintenance.equipment</field>
+        <field name="inherit_id" ref="maintenance.hr_equipment_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="before">
+                <group string="Mantención por horas" groups="step_nursery_operations.group_nursery_manager">
+                    <field name="step_nursery_interval_hours"/>
+                    <field name="step_nursery_meter_hours" invisible="not step_nursery_interval_hours"/>
+                    <field name="step_nursery_serviced_hours" invisible="not step_nursery_interval_hours"/>
+                    <field name="step_nursery_service_due" invisible="True"/>
+                    <button name="action_step_nursery_service_request" type="object"
+                            string="Preparar mantención" invisible="not step_nursery_service_due"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

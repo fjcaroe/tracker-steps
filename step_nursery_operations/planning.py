@@ -193,7 +193,10 @@ class NurseryPlan(models.Model):
             raise UserError(_("La reserva requiere una cantidad positiva de bandejas."))
 
         latest = fields.Datetime.context_timestamp(self.with_context(tz="America/Santiago"), self.sowing_at).date()
-        earliest = latest - timedelta(days=120)
+        today = fields.Date.context_today(self.with_context(tz="America/Santiago"))
+        earliest = max(today, latest - timedelta(days=120))
+        if latest < earliest:
+            raise UserError(_("La fecha comprometida exige una siembra anterior a hoy. Revise el plazo."))
         last = latest + timedelta(days=cycle.chamber_days + cycle.growing_days - 1)
         reservations = self.env["step.nursery.slot"].search([
             ("location_id", "in", locations.ids), ("start_date", "<=", last), ("end_date", ">=", earliest),
@@ -209,7 +212,7 @@ class NurseryPlan(models.Model):
 
         batches = []
         remaining = self.tray_count
-        for offset in range(121):
+        for offset in range((latest - earliest).days + 1):
             start = latest - timedelta(days=offset)
             stages = (
                 (chamber, start, cycle.chamber_days),
