@@ -15,6 +15,7 @@ name = 'step_producer_fruit_reports'
 module = env['ir.module.module'].search([('name', '=', name), ('state', '=', 'installed')])
 assert module.latest_version == EXPECTED[name]
 assert Path(importlib.import_module('odoo.addons.' + name).__file__).resolve().parent == Path(ROOT) / name
+packed_by_schedule = tuple(map(int, module.latest_version.split('.'))) >= (18, 0, 1, 0, 3)
 scoped = scoped_business_environment(env)
 visible = scoped['ir.ui.menu']._visible_menu_ids()
 results = {}
@@ -36,7 +37,7 @@ for kind in ('process', 'packed'):
     different = 0
     for picking in rows.picking_id:
         receipt_rows = rows.filtered(lambda row: row.picking_id == picking)
-        expected = (picking.scheduled_date or picking.date_done if kind == 'process'
+        expected = (picking.scheduled_date or picking.date_done if kind == 'process' or packed_by_schedule
                     else picking.date_done or picking.scheduled_date) or picking.date
         assert set(receipt_rows.mapped('reception_date')) == {expected}
         different += bool(picking.date_done and picking.scheduled_date
@@ -48,5 +49,5 @@ for kind in ('process', 'packed'):
         assert all(float_is_zero(group[metric] - sum(receipt_rows.mapped(metric)), precision_digits=6)
                    for metric in ('packaging_qty', 'kilos'))
     results[kind] = {'receipts_checked': len(rows.picking_id), 'distinct_dates': different}
-print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 216, 'version': module.latest_version,
+print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 275 if packed_by_schedule else 216, 'version': module.latest_version,
       'packing_menus': True, 'pivot_and_search': True, 'results': results}))

@@ -587,6 +587,12 @@ acciones de Packing para conservar los filtros de devoluciones. Verificar
 los menús, el pivote y sus totales con recepciones de fechas distintas en
 copias del destino antes de publicar el mismo paquete con respaldo y bloqueo.
 
+T275 usa el mismo paquete en Desarrollo, Cerro y QA-Cerro para agrupar
+también el Informe fruta embalada por la fecha prevista. Las recepciones
+históricas sin fecha prevista usan la efectiva o la fecha de operación.
+Comprobar fechas de meses distintos, medidas y exclusión de devoluciones
+con el pivote efectivo. Publicar con copias frescas, respaldo y paridad.
+
 T215 amplía `reception-excel --with-interplant` en Desarrollo, Cerro y QA-Cerro.
 Packing → Despacho → Packing List muestra los documentos de la sucursal
 emisora según la compañía de su guía. El mismo documento y folio siguen

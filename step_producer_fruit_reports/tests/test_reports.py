@@ -44,7 +44,7 @@ class FruitReportsCase(TransactionCase):
                 picking.action_prepare_fruit_stock()
             picking.button_validate()
             assert picking.state=='done'
-            picking.date_done = datetime(2026,11,30,15)
+            picking.date_done = datetime(2026,12,3,15)
         env.flush_all()
         return picking
 
@@ -65,7 +65,7 @@ class FruitReportsCase(TransactionCase):
             self.assertEqual(rows.producer_id,picking.fruit_fundo_id.partner_id)
             self.assertEqual(rows.season_id,picking.fruit_season_id)
             self.assertEqual(rows.variety_id,picking.fruit_variety_id)
-            expected_date = picking.scheduled_date if kind == 'process' else picking.date_done
+            expected_date = picking.scheduled_date
             self.assertEqual(set(rows.mapped('reception_date')), {expected_date})
             groups = rows.with_context(tz='America/Santiago').read_group(
                 [('picking_id', '=', picking.id), ('state', '=', 'done')],
@@ -75,6 +75,13 @@ class FruitReportsCase(TransactionCase):
             self.assertEqual(groups[0]['__range']['reception_date:day']['from'][:10],
                              expected_date.date().isoformat())
             self.assertEqual((groups[0]['packaging_qty'], groups[0]['kilos']), (30, 150))
+            months = rows.with_context(tz='America/Santiago').read_group(
+                [('picking_id', '=', picking.id), ('state', '=', 'done')],
+                ['packaging_qty:sum', 'kilos:sum'], ['reception_date:month'],
+            )
+            self.assertEqual(len(months), 1)
+            self.assertEqual(months[0]['__range']['reception_date:month']['from'][:10], '2026-11-01')
+            self.assertEqual((months[0]['packaging_qty'], months[0]['kilos']), (30, 150))
 
     def test_pending_receipts_are_separate_from_done(self):
         picking=self.sample(done=False);rows=self.rows(picking)
