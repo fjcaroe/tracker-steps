@@ -323,7 +323,7 @@ class ExternalPackingProcessImport(models.TransientModel):
                 elif kind == 'caliber' and not match:
                     match = candidates.filtered(lambda item: normalized(item.code) == key)
                 if kind == 'packaging' and not match:
-                    code, _, _label = source.partition(' ')
+                    code = source.split(maxsplit=1)[0]
                     match = candidates.filtered(lambda item: normalized(item.product_id.default_code) == normalized(code))
                 chosen = previous[field] if previous and previous[field] in candidates else match
                 commands.append(Command.create({'kind': kind, 'source': source,

@@ -441,7 +441,7 @@ class ExternalReceiptCase(TransactionCase):
             tags = mixed_order.step_packing_output_tag_ids
             self.assertEqual(set(tags.mapped('name')), {'T193-PALLET-C1', 'T193-PALLET-C2', 'T267-IQF', 'T267-MERMA'})
             mixed = tags.filtered(lambda tag: tag.step_external_pallet_folio == 'T193-PALLET')
-            self.assertEqual(mixed.mapped('fruit_caliber_id'), caliber | second_caliber)
+            self.assertEqual(set(mixed.mapped('fruit_caliber_id').ids), {caliber.id, second_caliber.id})
             self.assertEqual(sum(mixed.mapped('step_actual_boxes')), 7)
             self.assertEqual(mixed_order.step_packing_export_kg, 15)
             self.assertEqual(mixed_order.step_packing_commercial_kg, 2)
