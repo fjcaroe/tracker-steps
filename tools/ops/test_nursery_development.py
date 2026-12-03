@@ -118,12 +118,11 @@ result = load_pilot(env, spec, company.id)
 repeat = load_pilot(env, spec, company.id)
 assert repeat['records'] == result['records'] and not repeat['created']
 result['views'] = verify_pilot(env, spec, company.id, result)
+env.cr.commit()
 """
     if exercise:
         code += "result['exercise'] = exercise_pilot(env, spec, company.id, result)\n"
         code += "env.cr.rollback()\n"
-    else:
-        code += "env.cr.commit()\n"
     code += "print('ECO_PILOT_PROOF '+json.dumps(result))\n"
     output = odoo(conf, db, os_user, ODOO, stage / "pilot.log", code)
     line, = [line for line in output.splitlines() if line.startswith("ECO_PILOT_PROOF ")]

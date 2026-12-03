@@ -46,8 +46,9 @@ def deploy(run_id, commit, payload):
         assert file_hash(HERE / name) == digest
     assert proof["commit"] == commit
     assert proof["pilot"]["exercise"]["cycle"]["delivered_net"] == 8500
+    assert proof["pilot"]["exercise"]["cycle"]["workorder_quality_checks"] == 4
     assert proof["pilot"]["exercise"]["custody"]["pending"] == 7
-    assert proof["test_count"] >= 13 and proof["pilot"]["exercise"]["MRP50000"]["chamber_batches"] >= 3
+    assert proof["test_count"] >= 14 and proof["pilot"]["exercise"]["MRP50000"]["chamber_batches"] >= 3
 
     database, service = TARGET["database"], TARGET["service"]
     conf = Path(TARGET["config"])

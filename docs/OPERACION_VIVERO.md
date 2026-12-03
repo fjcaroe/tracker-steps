@@ -66,12 +66,27 @@ envases, depósitos o pérdidas antes de activar su cobro.
 El pedido bajo demanda genera la orden nativa. En el plan, Reservar cámara e
 invernadero registra las tandas compatibles con la capacidad disponible.
 Preparar orden de siembra abre la orden existente y rechaza una segunda si
-la receta, el producto o la cantidad difieren. La reserva de espacio
-registra los días biológicos y los separa de las horas activas de trabajo.
-La planificación y el costo financiero requieren cargar costos y horas
-validados. El margen de lote usa el ingreso neto según pedidos y cantidades
-entregadas menos devueltas. Conciliarlo con las facturas antes de usarlo
-como margen contable.
+la receta, el producto o la cantidad difieren. Confirmar la orden activa
+los puntos de calidad de siembra, germinación, desarrollo y selección.
+Calidad genera controles adicionales en la recepción de semilla y en la
+entrega. La reserva de espacio representa días biológicos. Manufactura
+mantiene una orden comercial y las tandas de ocupación se consultan en el
+plan de vivero. Si se requieren lotes de producción, consumos y despachos
+independientes por cada tanda, acordar la regla de partición con EcoPlantas.
+
+**Informes para la reunión**
+
+- Manufactura. Plan maestro a 120 días, pronóstico y necesidades por
+  componente, estructura y costo de la receta, y órdenes por centro.
+- Inventario. Existencias por ubicación, producto y lote, trazabilidad de
+  movimientos y bandejas pendientes de retiro por cliente.
+- Ventas y Finanzas. Medida Margen en el análisis de ventas agrupado por
+  cliente y producto, comparación del costo estándar con la receta y costo
+  operativo neto en la orden de siembra. El margen del lote usa las unidades
+  entregadas menos las devueltas. Conciliar con facturas para obtener el
+  margen contable.
+- Calidad y Mantenimiento. Estado de controles, alertas por lote, calendario
+  de intervenciones y lecturas acumuladas del medidor.
 
 Para repetir la evaluación, restaurar una copia fresca de Desarrollo y
 neutralizarla. Ejecutar recibo por lote, retroceso de 1.500 bandejas,
@@ -82,3 +97,9 @@ identificados. La sembradora queda parametrizada a 250 horas. Registrar
 el medidor en Mantenimiento y preparar el preventivo cuando venza. La
 lectura del piloto es manual. Una integración con medidor requiere acordar
 su origen, unidad y frecuencia.
+
+Antes de promover el piloto a una operación real, validar con EcoPlantas
+las recetas discrepantes, las horas efectivas, las fechas, el inventario de
+apertura y la custodia por cliente, los precios, las tarifas por centro y
+los criterios de aceptación de calidad. La facturación se prepara en
+borrador. La emisión tributaria se valida por separado en certificación.

@@ -1,10 +1,20 @@
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from math import ceil
+from zoneinfo import ZoneInfo
 
 from odoo import _, api, fields, models
 from odoo.tools import float_compare
 from odoo.exceptions import UserError, ValidationError
+
+
+class NurserySpecies(models.Model):
+    _inherit = "step.especie"
+
+    group_especie = fields.Selection(
+        selection_add=[("hortalizas", "Hortalizas")],
+        ondelete={"hortalizas": lambda crops: crops.write({"group_especie": "exo"})},
+    )
 
 
 class NurseryCycle(models.Model):
@@ -142,17 +152,36 @@ class NurseryPlan(models.Model):
         if not picking_type:
             raise UserError(_("Configure un tipo de fabricación en la bodega del pedido."))
         manufacturing_quantity = self.tray_count if self.cycle_id.quantity_basis == "trays" else self.sowing_units
+        start = self.sowing_at
+        chamber_slots = self.slot_ids.filtered(lambda slot: slot.location_id == self.chamber_id)
+        if chamber_slots:
+            calendar = ZoneInfo("America/Santiago")
+            local = start.replace(tzinfo=timezone.utc).astimezone(calendar)
+            day = min(chamber_slots.mapped("start_date"))
+            start = datetime.combine(day, local.time(), calendar).astimezone(timezone.utc).replace(tzinfo=None)
         productions = self.env["mrp.production"].with_company(self.company_id)
         existing = productions.search([
             ("sale_line_id", "=", self.sale_line_id.id), ("company_id", "=", self.company_id.id),
             ("product_id", "=", self.product_id.id), ("state", "!=", "cancel"),
         ])
+        # Stock rules can create the manufacturing order without copying the
+        # sale line. In that case the native move chain still owns the demand.
+        demand = self.sale_line_id.move_ids.filtered(lambda move: move.state != "cancel" and not move.origin_returned_move_id)
+        upstream = demand.browse(list(demand._rollup_move_origs()))
+        connected = upstream.created_production_id | upstream.production_id
+        existing |= connected.filtered(lambda mo: mo.company_id == self.company_id
+                                       and mo.product_id == self.product_id and mo.state != "cancel")
         if existing:
             planned = sum(mo.product_uom_id._compute_quantity(mo.product_qty, unit, round=False) for mo in existing)
-            if len(existing) != 1 or existing.bom_id != self.bom_id or float_compare(
+            if (len(existing) != 1 or existing.bom_id != self.bom_id
+                or (existing.sale_line_id and existing.sale_line_id != self.sale_line_id) or float_compare(
                 planned, manufacturing_quantity, precision_rounding=unit.rounding,
-            ):
+            )):
                 raise UserError(_("Revise las órdenes generadas por abastecimiento para esta línea antes de crear otra."))
+            if not existing.sale_line_id:
+                existing.sale_line_id = self.sale_line_id
+            if chamber_slots and existing.state in ("draft", "confirmed") and existing.date_start != start:
+                existing.date_start = start
             super(NurseryPlan, self).write({"production_id": existing.id})
             return self._production_action()
         native = productions.create({
@@ -164,7 +193,7 @@ class NurseryPlan(models.Model):
             "bom_id": self.bom_id.id,
             "picking_type_id": picking_type.id,
             "origin": order.name,
-            "date_start": self.sowing_at,
+            "date_start": start,
             "date_deadline": self.promised_at,
         })
         super(NurseryPlan, self).write({"production_id": native.id})

@@ -74,6 +74,21 @@ class TestNursery(TransactionCase):
         self.assertEqual(slots.mapped("peak_trays"), [12, 9, 12])
         self.assertEqual(slots.mapped("over_capacity"), [True, False, True])
 
+    def test_reuses_procurement_with_stock_link_and_no_sale_line(self):
+        plan = self._plan()
+        line = plan.sale_line_id
+        line.order_id.action_confirm()
+        outgoing = line.move_ids
+        production = self.env["mrp.production"].create({
+            "product_id": self.plant.id, "bom_id": self.bom.id, "product_uom_id": self.unit.id,
+            "product_qty": plan.sowing_units, "picking_type_id": self.warehouse.manu_type_id.id,
+            "move_dest_ids": [Command.link(outgoing.id)],
+        })
+        self.assertFalse(production.sale_line_id)
+        self.assertEqual(plan.action_create_production()["res_id"], production.id)
+        self.assertEqual(production.sale_line_id, line)
+        self.assertEqual(outgoing.move_orig_ids.production_id, production)
+
     def test_seed_sample_and_production_log(self):
         plan = self._plan()
         plan.sale_line_id.order_id.action_confirm()
