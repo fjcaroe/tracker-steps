@@ -110,14 +110,14 @@ class HarvestDashboard(models.Model):
             missing_quote = use_usd and bool(harvesters_base or other_base) and not self.harvest_usd_rate_date
             if not missing_quote:
                 cost = self.harvest_cost_usd if use_usd else self.harvest_cost_base
-                if use_usd:
-                    harvesters_cost = self.harvest_usd_id.round(
-                        harvesters_base / self.harvest_usd_rate
-                    ) if self.harvest_usd_rate else 0.0
+                if not use_usd:
+                    harvesters_cost, other_cost = harvesters_base, other_base
+                elif not other_base:
+                    harvesters_cost, other_cost = cost, 0.0
+                else:
+                    harvesters_cost = self.harvest_usd_id.round(harvesters_base / self.harvest_usd_rate)
                     # Allocate the rounding difference so the two visible sums match the native total.
                     other_cost = self.harvest_usd_id.round(cost - harvesters_cost)
-                else:
-                    harvesters_cost, other_cost = harvesters_base, other_base
         kilos = self.harvest_actual_kilos
         return {'workers': workers, 'hours': hours,
             'average_kg': kilos / hours * self.company_id.harvest_hours_per_day if hours > 0 else None,
