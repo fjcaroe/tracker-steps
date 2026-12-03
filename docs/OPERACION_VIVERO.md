@@ -78,6 +78,7 @@ neutralizarla. Ejecutar recibo por lote, retroceso de 1.500 bandejas,
 préstamo de 10 y devolución de 3, desecho de una semilla no conforme,
 bloqueo de cámara y reposición de fertilizante. En el servicio de revisión,
 conservar los registros iniciales preparados y los precios de simulación
-identificados. La periodicidad automática de la sembradora por horas exige
-una fuente aprobada de horas de uso. El caso preventivo se puede revisar
-desde Mantenimiento mientras se define esa fuente.
+identificados. La sembradora queda parametrizada a 250 horas. Registrar
+el medidor en Mantenimiento y preparar el preventivo cuando venza. La
+lectura del piloto es manual. Una integración con medidor requiere acordar
+su origen, unidad y frecuencia.
