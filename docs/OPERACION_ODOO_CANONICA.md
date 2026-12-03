@@ -1,5 +1,14 @@
 # Operación y publicación de Odoo
 
+T278 vincula Horas Máquina con una OT de cosecha de la misma empresa en
+Desarrollo, Cerro El Plomo y QA-Cerro. La OT de cosecha incorpora una vez
+el total nativo de los registros de maquinaria costeados o contabilizados.
+La pestaña en Horas Máquina utiliza la cotización de la fecha de ese registro
+o la más reciente de los seis días anteriores. Se conserva el vínculo de
+envases y los comprobantes existentes. Queda pendiente confirmar qué otros
+modelos de OT comprende el pedido. Certificar el flujo y la OT 1 de QA-Cerro
+con el paquete de Cosecha, antes de publicarlo con respaldo, bloqueo y paridad.
+
 T277 usa el paquete de Actividades en Desarrollo, Cerro El Plomo y QA-Cerro.
 La pestaña Costeo en dólares convierte el Costo Empresa de personal propio
 y el Total Trato de contratistas con la cotización nativa de la compañía

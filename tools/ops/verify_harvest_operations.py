@@ -205,6 +205,36 @@ try:
         assert arch.xpath("//page[@name='harvest_usd']//field[@name='harvest_activity_cost']")
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
             'ticket': 274, 'own_and_contractor_forms': True, 'center_fallback': True, 'harvest_cost': True}))
+    if tuple(map(int, EXPECTED.get('step_cosecha_operations', '0').split('.'))) >= (18, 0, 1, 3, 6):
+        usage = env['step.hrs.machinery']
+        field = usage._fields['step_harvest_registry_id']
+        assert field.comodel_name == 'step.cosecha.registry' and field.check_company
+        menu = env.ref('step_machinery.menu_step_hrs_machinery')
+        assert menu.active and menu.action.res_model == usage._name
+        forms = dict((kind, view_id) for view_id, kind in menu.action.views)
+        company = env.company
+        if env.cr.dbname == 'QA-CERROELPLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_QA-CERRO_'):
+            example = usage.search([('ot_number', '=', '1'), ('date', '=', '2026-11-25'), ('company_id', '=', 1)])
+            assert len(example) == 1
+            company = example.company_id
+        else:
+            example = usage.search([('company_id', '=', company.id), ('state', 'in', ('costed', 'accounted'))], limit=1)
+        users = env['res.users'].search([('share', '=', False), ('id', '!=', 1), ('company_ids', 'in', company.ids)])
+        user = users.filtered(lambda row: row.id == 6) or users[:1]
+        assert user
+        scoped = usage.with_user(user).with_context(allowed_company_ids=company.ids)
+        assert menu.id in scoped.env['ir.ui.menu']._visible_menu_ids()
+        machinery = etree.fromstring(scoped.get_view(forms['form'], 'form')['arch'])
+        assert machinery.xpath("//field[@name='step_harvest_registry_id']")
+        assert machinery.xpath("//page[@name='machinery_usd_cost']//field[@name='machinery_cost_usd']")
+        harvest = env['step.cosecha.registry']
+        form = env.ref('step_cosecha.view_step_cosecha_registry_form')
+        assert etree.fromstring(harvest.get_view(form.id, 'form')['arch']).xpath(
+            "//page[@name='harvest_usd']//field[@name='harvest_machinery_cost']")
+        data = scoped.browse(example.ids).web_read({
+            name: {} for name in ('date', 'total_cost', 'machinery_usd_rate_date', 'machinery_usd_rate', 'machinery_cost_usd')
+        })
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 278, 'machinery_form': True, 'case': data}, default=str))
     lifecycle = 'mobile_state_date' in env['step.cosecha.registry']._fields
     crew_attendance = 'harvest_crew_id' in env['hr.attendance']._fields if 'hr.attendance' in env else False
     if lifecycle:
