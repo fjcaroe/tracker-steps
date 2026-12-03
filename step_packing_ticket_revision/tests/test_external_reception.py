@@ -278,7 +278,12 @@ class ExternalReceiptCase(TransactionCase):
         self.assertEqual(independent.fruit_guide_number, corrected.fruit_guide_number)
         self.assertEqual(independent.partner_id, corrected.partner_id)
         self.assertEqual(independent.fruit_fundo_id, other_farm)
-        for index, origin in enumerate((fundo, other_farm), start=1):
+        other_grower = self.env['res.partner'].create({'name': 'QA T268 Otro productor', 'is_productor': True})
+        other_grower_farm = self.env['step.fundo'].create({
+            'name': 'QA T268 Fundo del segundo productor', 'partner_id': other_grower.id,
+        })
+        sheet.cell(4, 6, varieties[0].name)
+        for index, origin in enumerate((fundo, other_grower_farm), start=1):
             sheet.cell(index + 2, 1, 'QA214-MULTI')
             sheet.cell(index + 2, 2, 'QA214-GUIA')
             sheet.cell(index + 2, 3, f'QA214-TARJA-{index}')
@@ -290,7 +295,7 @@ class ExternalReceiptCase(TransactionCase):
         receipts = self.env['stock.picking'].search(result['domain'])
         self.assertEqual(len(receipts), 2)
         self.assertEqual(set(receipts.mapped('step_external_reception_folio')), {'QA214-MULTI'})
-        self.assertEqual(set(receipts.fruit_fundo_id.ids), {fundo.id, other_farm.id})
+        self.assertEqual(set(receipts.fruit_fundo_id.ids), {fundo.id, other_grower_farm.id})
         self.assertEqual(set(receipts.mapped('state')), {'draft'})
         self.assertEqual(sum(receipts.fruit_tag_line_ids.mapped('kilos')), 61.5)
         for receipt in receipts:
@@ -508,12 +513,20 @@ class ExternalReceiptCase(TransactionCase):
         })
         process.delete_rows(7, process.max_row - 6)
 
-        def next_process(folio, boxes, reported_kg, pallet, output_boxes):
-            for col, value in {1: folio, 3: lines[1].package_id.name, 7: varieties[1].name,
+        same_variety_line = independent.fruit_tag_line_ids.filtered(lambda row: row.variety_id == varieties[1])
+        same_variety_line.variety_id = varieties[0]
+        independent.button_validate()
+
+        def next_process(folio, boxes, reported_kg, pallet, output_boxes, *, source_line=same_variety_line,
+                         output_caliber=caliber):
+            variety = source_line.variety_id.name
+            guide = source_line.picking_id.fruit_guide_number
+            for col, value in {1: folio, 2: guide, 3: source_line.package_id.name, 7: variety,
                                9: reported_kg, 10: boxes}.items():
                 process.cell(3, col, value)
-            for col, value in {1: folio, 2: pallet, 7: varieties[1].name, 11: output_boxes,
-                               12: output_boxes * 2.25, 13: output_boxes * 2.30}.items():
+            for col, value in {1: folio, 2: pallet, 7: variety, 11: output_boxes,
+                               12: output_boxes * 2.25, 13: output_boxes * 2.30,
+                               14: output_caliber.name}.items():
                 process.cell(6, col, value)
             file = BytesIO()
             process_book.save(file)
@@ -523,7 +536,42 @@ class ExternalReceiptCase(TransactionCase):
             action = wizard.action_import()
             return self.env[action['res_model']].search(action['domain'])
 
-        source = lines[1].package_id
+        with self.assertRaisesRegex(UserError, 'Fin de ensayo T268'), self.cr.savepoint():
+            other_receipt = receipts.filtered(lambda row: row.fruit_fundo_id == other_grower_farm)
+            other_receipt.button_validate()
+            addition = next_process('QA268-OP6', 12, 25, output.name, 2,
+                                    source_line=other_receipt.fruit_tag_line_ids, output_caliber=second_caliber)
+            component = addition.step_packing_output_tag_ids
+            self.assertEqual(component.step_external_completion_of_id, output)
+            self.assertEqual(component.step_producer_id, other_grower)
+            self.assertEqual(component.fruit_caliber_id, second_caliber)
+            addition.action_step_packing_validate()
+            addition.action_prepare_materials()
+            addition.action_approve_materials()
+            addition.action_step_packing_close()
+            pallet = component.step_external_completed_id
+            self.assertEqual(pallet.name, output.name)
+            self.assertEqual(pallet.step_tag_state, 'validated')
+            self.assertEqual(pallet.step_composition, 'mixed')
+            self.assertEqual(pallet.step_filling, 'complete')
+            self.assertFalse(pallet.step_producer_id)
+            self.assertFalse(pallet.fruit_caliber_id)
+            self.assertFalse(pallet.fundo_id)
+            self.assertEqual(pallet.step_actual_boxes, 10)
+            self.assertAlmostEqual(pallet.step_actual_kg, 22.5)
+            self.assertEqual(sum(pallet.quant_ids.mapped('quantity')), 10)
+            self.assertEqual(
+                {(row.producer_id, row.step_external_source_caliber_id, row.step_external_source_ot_id, row.boxes)
+                 for row in pallet.step_tag_line_ids},
+                {(producer, caliber, order, 8), (other_grower, second_caliber, addition, 2)},
+            )
+            self.assertFalse((output | component).quant_ids.filtered('quantity'))
+            raise UserError('Fin de ensayo T268')
+
+        with self.assertRaisesRegex(UserError, 'variedad'), self.cr.savepoint():
+            next_process('QA268-OTRA-VARIEDAD', 12, 25, output.name, 2, source_line=lines[1])
+
+        source = same_variety_line.package_id
         with self.assertRaisesRegex(UserError, 'capacidad'), self.cr.savepoint():
             next_process('QA202-OP6', 12, 25, output.name, 3)
         quant = output.quant_ids
@@ -551,7 +599,7 @@ class ExternalReceiptCase(TransactionCase):
         remaining = source.step_external_remainder_id
         mutable_source = source.with_context(_external_multitag=IMPORT)
         mutable_source.step_external_remainder_id = False
-        split_row = {'tag': source.name, 'guide': 'QA189-GUIA', 'number': 3, 'boxes': 8, 'kilos': 16.4}
+        split_row = {'tag': source.name, 'guide': independent.fruit_guide_number, 'number': 3, 'boxes': 8, 'kilos': 16.4}
         self.assertEqual(process_wizard._find_input(split_row), (source, remaining))
         with self.assertRaisesRegex(UserError, 'Indique el folio de la parte vigente'):
             process_wizard._find_input(dict(split_row, kilos=16))
@@ -566,8 +614,10 @@ class ExternalReceiptCase(TransactionCase):
         self.assertEqual(combined.step_actual_boxes, 10)
         self.assertEqual(sum(combined.quant_ids.mapped('quantity')), 10)
         self.assertEqual(combined.step_tag_line_ids.step_external_source_ot_id, order | multi)
-        self.assertEqual(combined.step_tag_line_ids.step_external_source_variety_id, varieties)
-        self.assertFalse(combined.variedad_id)
+        self.assertEqual(combined.step_tag_line_ids.step_external_source_variety_id, varieties[0])
+        self.assertEqual(combined.step_producer_id, producer)
+        self.assertEqual(combined.fruit_caliber_id, caliber)
+        self.assertEqual(combined.variedad_id, varieties[0])
         self.assertEqual(order.step_packing_export_kg, 18)
         self.assertEqual(multi.step_packing_export_kg, 4.5)
         self.assertEqual(output.step_tag_state, 'repalletized')

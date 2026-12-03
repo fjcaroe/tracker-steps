@@ -548,8 +548,8 @@ class ExternalPackingProcessImport(models.TransientModel):
             target = packages if row['output_name'] != row['tag'] else self._find_pallet(row['tag'])
             pallet_type = target.package_type_id if target.package_type_id.step_export_boxes_per_pallet else self.pallet_type_id
             if target:
-                ot._check_external_completion(target, pallet_type, row['boxes'], first.step_producer_id,
-                    first.especie_id, first.fruit_type, packaging, caliber)
+                ot._check_external_completion(target, pallet_type, row['boxes'],
+                    first.especie_id, first.variedad_id, first.fruit_type, packaging)
             name = f'{row["tag"]}-OT{ot.id}' if target and row['tag'] == target.name else row['output_name']
             packages.with_context(_external_multitag=IMPORT).create({
                 **tag_values, 'name': name, 'step_tag_kind': 'E', 'step_packing_result': 'export',

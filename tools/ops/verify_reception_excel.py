@@ -143,6 +143,7 @@ try:
             package_arch = etree.fromstring(scoped[package.model].get_view(view_id=package.id, view_type='form')['arch'])
             assert package_arch.xpath("//field[@name='step_external_completion_source_ids']")
             assert package_arch.xpath("//field[@name='step_external_source_variety_id']")
+            assert package_arch.xpath("//field[@name='step_external_source_caliber_id']")
         if installed_version >= (18, 0, 1, 2, 13):
             assert ot_arch.xpath("//field[@name='step_packing_output_tag_ids']/list/field[@name='step_external_pallet_folio']")
             assert package_arch.xpath("//field[@name='step_external_pallet_gross_kg']")

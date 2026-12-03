@@ -106,6 +106,8 @@ class ExternalPackingDetail(models.Model):
     step_external_source_ot_id = fields.Many2one(related='source_package_id.step_packing_production_id',
         string='OT del aporte')
     step_external_source_variety_id = fields.Many2one(related='source_package_id.variedad_id', string='Variedad de origen')
+    step_external_source_caliber_id = fields.Many2one(
+        related='source_package_id.fruit_caliber_id', string='Calibre de origen')
 
 
 class ExternalPackingProduction(models.Model):
@@ -153,18 +155,16 @@ class ExternalPackingProduction(models.Model):
         self._check_external_inputs()
         return super()._check_packing_tags()
 
-    def _check_external_completion(self, target, pallet_type, boxes, producer, species, fruit_type, packaging, caliber):
+    def _check_external_completion(self, target, pallet_type, boxes, species, variety, fruit_type, packaging):
         self.ensure_one()
         target.check_access('write')
         target._lock_external_packages()
         target._check_external_pallet_stock(self.company_id)
         capacity = pallet_type.step_export_boxes_per_pallet
         if (target.step_tag_kind != 'E' or target.step_packing_result != 'export'
-                or target.step_producer_id != producer or target.step_tag_line_ids.producer_id != producer
-                or target.especie_id != species or target.fruit_type != fruit_type
-                or target.step_tag_line_ids.product_id != packaging.product_id
-                or target.fruit_caliber_id != caliber):
-            raise UserError(_('El pallet %s debe coincidir en productor, especie, producto, tipo de fruta y calibre.', target.name))
+                or target.especie_id != species or target.variedad_id != variety
+                or target.fruit_type != fruit_type or target.step_tag_line_ids.product_id != packaging.product_id):
+            raise UserError(_('El pallet %s debe coincidir en especie, variedad, tipo de fruta y producto.', target.name))
         if (not capacity or (pallet_type.company_id and pallet_type.company_id not in self.company_id.parent_ids | self.company_id)
                 or (target.package_type_id.step_export_boxes_per_pallet and target.package_type_id != pallet_type)):
             raise UserError(_('Seleccione el tipo de pallet con la capacidad aplicable a %s.', target.name))
@@ -190,8 +190,7 @@ class ExternalPackingProduction(models.Model):
         components.step_external_completion_of_id._lock_external_packages()
         for tag in components:
             self._check_external_completion(tag.step_external_completion_of_id, tag.package_type_id,
-                tag.step_actual_boxes, tag.step_producer_id, tag.especie_id, tag.fruit_type,
-                tag.step_packaging_id, tag.fruit_caliber_id)
+                tag.step_actual_boxes, tag.especie_id, tag.variedad_id, tag.fruit_type, tag.step_packaging_id)
 
     def action_step_packing_validate(self):
         with self.env.cr.savepoint():
@@ -236,20 +235,28 @@ class ExternalPackingProduction(models.Model):
         location = quants.location_id
         if len(location) != 1:
             raise UserError(_('El pallet %s y su aporte deben estar en la misma ubicación.', original.name))
-        variants = (sources.variedad_id | sources.step_tag_line_ids.step_external_source_variety_id)
         detail_values = []
         repack_values = []
+        origins = self.env['stock.quant.package']
         for line in sources.step_tag_line_ids:
+            package = line.package_id
+            origin = (line.source_package_id or package) if package.step_external_completion_source_ids else package
+            origins |= origin
             values = {'producer_id': line.producer_id.id, 'product_id': line.product_id.id,
                       'quantity': line.quantity, 'boxes': line.boxes, 'kilos': line.kilos}
             detail_values.append(Command.create(dict(values, lot_id=line.lot_id.id,
-                source_package_id=(line.source_package_id or line.package_id).id)))
+                source_package_id=origin.id)))
             repack_values.append(dict(values, source_package_id=line.package_id.id))
+        producers = sources.step_tag_line_ids.producer_id
+        farms = set(origins.mapped(lambda package: package.fundo_id.id or False))
+        calibers = set(origins.mapped(lambda package: package.fruit_caliber_id.id or False))
         target = self.env['stock.quant.package'].create({
             'name': original.name, 'is_fruit_tag': True, 'step_tag_kind': 'E', 'step_packing_result': 'export',
-            'step_producer_id': original.step_producer_id.id, 'fundo_id': original.fundo_id.id,
-            'especie_id': original.especie_id.id, 'variedad_id': variants.id if len(variants) == 1 else False,
-            'fruit_type': original.fruit_type, 'fruit_caliber_id': original.fruit_caliber_id.id,
+            'step_producer_id': producers.id if len(producers) == 1 else False,
+            'fundo_id': next(iter(farms)) if len(farms) == 1 else False,
+            'especie_id': original.especie_id.id, 'variedad_id': original.variedad_id.id,
+            'fruit_type': original.fruit_type,
+            'fruit_caliber_id': next(iter(calibers)) if len(calibers) == 1 else False,
             'fruit_category_id': original.fruit_category_id.id, 'fruit_quality_id': original.fruit_quality_id.id,
             'fruit_class_id': original.fruit_class_id.id, 'label': original.label,
             'step_packaging_id': original.step_packaging_id.id, 'package_type_id': component.package_type_id.id,

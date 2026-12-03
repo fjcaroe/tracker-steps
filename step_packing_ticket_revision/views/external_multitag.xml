@@ -45,6 +45,7 @@
               <field name="name"/>
               <field name="step_packing_production_id"/>
               <field name="variedad_id"/>
+              <field name="fruit_caliber_id"/>
               <field name="step_actual_boxes"/>
               <field name="step_actual_kg"/>
             </list>
@@ -54,6 +55,7 @@
       <xpath expr="//field[@name='step_tag_line_ids']/list/field[@name='boxes']" position="after">
         <field name="step_external_source_ot_id" column_invisible="not parent.step_external_completion_source_ids" readonly="1"/>
         <field name="step_external_source_variety_id" column_invisible="not parent.step_external_completion_source_ids" readonly="1"/>
+        <field name="step_external_source_caliber_id" column_invisible="not parent.step_external_completion_source_ids" readonly="1"/>
       </xpath>
     </field>
   </record>
