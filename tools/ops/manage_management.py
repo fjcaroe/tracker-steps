@@ -483,7 +483,7 @@ def main():
     args = parser.parse_args()
     if args.t267_cerro_first:
         assert (args.action, args.environment, args.kind, args.run_id) == (
-            'deploy', 'cerro', 'reception-excel', 't267_6ae177f3')
+            'deploy', 'cerro', 'reception-excel', 't267_63ceb2aa')
         assert args.development_proof
     if args.with_master_access and args.kind != 'reception-excel':
         parser.error('--with-master-access requires --kind reception-excel')
@@ -1262,9 +1262,9 @@ def main():
                 assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
                 assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
             elif args.t267_cerro_first:
-                assert proof['commit'] == '6ae177f37634439476b26c1f4621359c2e2e34e8'
-                assert release_sha == '9da94133f09543c65c66cc534318440996cad07389951b236d2948cde3b39b19'
-                assert proof['versions'] == {'step_packing_ticket_revision': '18.0.1.2.13'}
+                assert proof['commit'] == '63ceb2aaa896d9453084f7f3e7a701654447c27a'
+                assert release_sha == 'b59cd6823ab8826aa0ba345281dc12be94c97ac9df53c33583f018f23e540866'
+                assert proof['versions'] == {'step_packing_ticket_revision': '18.0.1.2.14'}
                 expected = stage.parent / ('management_development_' + args.run_id)
                 assert args.development_proof.resolve() == expected.resolve()
                 certified = json.loads((expected / 'qa_passed.json').read_text())
@@ -1313,6 +1313,11 @@ def main():
             try:
                 with (backup / 'database.dump').open('wb') as stream:
                     run('sudo', '-u', 'postgres', 'pg_dump', '-Fc', database, stdout=stream)
+                if args.kind == 'reception-excel' and installed.get('step_packing_ticket_revision') == '18.0.1.2.13':
+                    if proof['versions'].get('step_packing_ticket_revision') == '18.0.1.2.14':
+                        assert query(database, """SELECT count(*) FROM stock_quant_package
+                            WHERE step_packing_result='waste' AND step_external_pallet_gross_kg>0""") == '0', (
+                            'An imported waste tag already exists. Preserve it and review its inventory before upgrading.')
                 if TICKET_REVISION in ('sale-format', 'client-revision', 'estimate-report', 'contract-report', 'fruit-reports', 'estimate-revision', 'fruit-categories', 'daily-estimate', 'shipment-provision', 'budget-design', 'shipping-design', 'document-design', 'purchase-mode', 'producer-change', 'balance-analytic', 'export-control', 'email-login', 'dispatch-improvements', 'export-dashboard', 'agro-analytics', 'harvest-planning', 'harvest-operations', 'harvest-app', 'agriculture-records', 'treasury-seasons', 'estimate-cancel-folios', 'supply-comparison', 'packing-fruit-proforma', 'producer-advances', 'bcch-rates', 'packing-proforma-policy', 'packing-holding-contract', 'journal-branches', 'packing-material-rules', 'packing-output-lots', 'reception-lots', 'reception-excel', 'monthly-accounting-books', 'harvest-container-control', 'packing-tag-folio', 'packing-material-consumption', 'packing-document-corrections', 'packing-producer-documents', 'packing-process-report', 'packing-tag-split', 'packing-fruit-masters', 'reception-packaging-match', 'reception-variety', 'agriculture-holding', 'reception-report', 'bpa-masters', 'bpa-inventory', 'export-branches', 'holding-purchase', 'packing-company', 'packing-dashboard', 'agriculture-multicompany', 'product-bpa', 'manual-contact', 'company-form', 'species-tariff', 'packaging-master', 'invoice-payments', 'packing-controls', 'packing-stock', 'reception-revision', 'packing-tare', 'export-catalog-currency', 'packing-ot-layout', 'dispatch-design', 'sag-prototype', 'sag-lot', 'traceability', 'sag-traceability'):
                     store = Path(opts['data_dir']) / 'filestore' / database
                     if store.exists():
