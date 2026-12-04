@@ -271,9 +271,11 @@ def certify(payload):
     if not db_exists(QA):
         run("sudo", "-u", "postgres", "createdb", "-O", ROLE, QA)
     query(QA, "CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;")
-    cmd(QA, "base", args=("-i", "base", "--load-language=es_CL", "--stop-after-init"))
-    prepare_account(QA)
     configure_qa_fixtures()
+    table = query(QA, "SELECT to_regclass('public.ir_module_module')")
+    if not table or modules(QA).get("base") is None:
+        cmd(QA, "base", args=("-i", "base", "--load-language=es_CL", "--stop-after-init"))
+    prepare_account(QA)
     cmd(QA, "modules", args=("-i", ",".join((*NATIVE, *CUSTOM)), "--test-tags",
                               "/step_nursery_operations", "--stop-after-init"))
     log = (ROOT / f"{QA}-modules.log").read_text()
