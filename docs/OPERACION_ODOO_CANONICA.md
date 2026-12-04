@@ -1,5 +1,13 @@
 # Operación y publicación de Odoo
 
+T280 muestra Costo cosechero, Otros costos y gastos, Costo total y Costo kilo
+en Registros de cosecha. El pie y el KPI usan el costo total de las órdenes
+del período filtrado y conservan el cambio de moneda a USD. El desglose toma
+los costos complementarios que ya están imputados a la OT desde Actividades
+y Maquinaria. Verificar la OT OC00005-25-nov de Cerro. La incorporación de
+consumos de Inventario depende de identificar una entrega validada y su OT
+en T279. Certificar en copias de Desarrollo, Cerro y QA-Cerro antes de publicar.
+
 ### Evaluación de almácigos de EcoPlantas
 
 La evaluación usa únicamente la empresa EcoPlantas de Desarrollo (LAB_TAREAS).

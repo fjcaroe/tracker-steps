@@ -1,0 +1,41 @@
+<odoo>
+    <record id="machinery_harvest_dollar_costing_form" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.harvest.dollar.costing</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form"/>
+        <field name="arch" type="xml">
+            <field name="folio" position="after">
+                <field name="company_id" invisible="True"/>
+                <field name="step_harvest_registry_id" domain="[('company_id', '=', company_id)]"
+                       options="{'no_create': True}" readonly="state == 'accounted'"/>
+            </field>
+            <xpath expr="//page[@name='hrs_machinery_line_cost']" position="after">
+                <page name="machinery_usd_cost" string="Costeo en dólares"
+                      invisible="state not in ('costed', 'accounted')">
+                    <group>
+                        <field name="currency_id" invisible="True"/>
+                        <field name="machinery_usd_id" invisible="True"/>
+                        <field name="total_cost" string="Costo en moneda de la empresa"/>
+                        <field name="machinery_usd_rate_date" invisible="not machinery_usd_rate_date"/>
+                        <field name="machinery_usd_rate" invisible="not machinery_usd_rate_date"/>
+                        <field name="machinery_cost_usd" invisible="not machinery_usd_rate_date"/>
+                    </group>
+                    <div class="alert alert-info" role="status" invisible="machinery_usd_rate_date">
+                        Falta una cotización de dólar para la fecha de la operación o alguno de los seis días anteriores.
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="harvest_linked_machinery_costing_form" model="ir.ui.view">
+        <field name="name">step.cosecha.registry.machinery.costing</field>
+        <field name="model">step.cosecha.registry</field>
+        <field name="inherit_id" ref="harvest_costing_form"/>
+        <field name="arch" type="xml">
+            <field name="harvest_cost_base" position="before">
+                <field name="harvest_machinery_cost"/>
+            </field>
+        </field>
+    </record>
+</odoo>

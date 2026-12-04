@@ -68,6 +68,76 @@ class HarvestDashboardCase(TransactionCase):
             own.write({'step_is_harvest_activity': False, 'step_harvest_registry_id': False})
         self.assertFalse((own | contractor).invoice_id)
 
+    def test_machinery_cost_is_linked_once_and_converted_on_the_usage_date(self):
+        self.company.currency_id = self.env.ref('base.CLP')
+        order, alternate = self.harvest(state='costo'), self.harvest(state='costo')
+        usd = self.env.ref('base.USD')
+        self.env['res.currency.rate'].create([
+            {'name': '2026-11-24', 'currency_id': usd.id, 'company_id': self.company.id, 'rate': 0.002},
+            {'name': '2026-11-25', 'currency_id': usd.id, 'company_id': self.company.id, 'rate': 0.001},
+        ])
+        fuel = self.env['product.template'].create({'name': 'T278 private fuel', 'standard_price': 1000})
+        brand = self.env['fleet.vehicle.model.brand'].create({'name': 'T278 private machinery'})
+        model = self.env['fleet.vehicle.model'].create({'brand_id': brand.id, 'name': 'T278 private tractor'})
+        vehicle = self.env['fleet.vehicle'].create({
+            'model_id': model.id, 'company_id': self.company.id, 'es_maquina': True,
+            'step_product_id': fuel.id,
+        })
+        usage = self.env['step.hrs.machinery'].create({
+            'date': '2026-11-25', 'company_id': self.company.id,
+            'step_harvest_registry_id': order.id,
+            'hrs_machinery_line': [Command.create({
+                'machinery_ids': vehicle.id, 'hrs_maquina': 10, 'lrts_combustible': 3,
+            })],
+        })
+        usage.action_progress()
+        usage.action_listo()
+        self.assertFalse(order.harvest_machinery_cost)
+        usage.action_cost()
+        self.assertEqual(usage.total_cost, 3000)
+        self.assertEqual(usage.machinery_usd_rate_date, date(2026, 11, 25))
+        self.assertEqual(usage.machinery_cost_usd, 3)
+        self.assertEqual(order.harvest_machinery_cost, 3000)
+        self.assertEqual(order._dashboard_metrics()['total_cost'], 3000)
+        self.assertEqual(order.harvest_cost_usd, 6)
+        usage.action_cost()
+        self.assertEqual(order.harvest_cost_base, 3000)
+        usage.step_harvest_registry_id = alternate
+        self.assertEqual((order.harvest_machinery_cost, alternate.harvest_machinery_cost), (0, 3000))
+        usage.action_draft()
+        self.assertFalse(alternate.harvest_machinery_cost)
+
+        foreign = self.env['res.company'].create({'name': 'T278 private foreign company'})
+        foreign_order = self.harvest(company_id=foreign.id)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            usage.step_harvest_registry_id = foreign_order
+        usage.state = 'accounted'
+        with self.assertRaises(UserError), self.cr.savepoint():
+            usage.step_harvest_registry_id = False
+
+    def test_dashboard_separates_harvesters_and_other_costs_in_rows_and_totals(self):
+        self.company.currency_id = self.env.ref('base.CLP')
+        usd = self.env.ref('base.USD')
+        self.env['res.currency.rate'].create({
+            'name': '2026-11-24', 'currency_id': usd.id, 'company_id': self.company.id, 'rate': 0.002,
+        })
+        worker = self.env['hr.employee'].create({'name': 'T280 private worker', 'company_id': self.company.id})
+        order = self.harvest(state='costo', tarja_kg=120, registry_line=[
+            Command.create({'employee_id': worker.id, 'hrs': 4, 'sueldo_base': 1000}),
+        ])
+        self.env['step.tarja'].create({
+            'tarja_type': 'contratista', 'salary_id_contrac': False, 'partner_id': False,
+            'step_is_harvest_activity': True, 'step_harvest_registry_id': order.id,
+            'tarja_cost_line': [Command.create({'quantity': 1, 'tarifa': 500})], 'state': 'costo',
+        })
+        for currency, expected in (('company', (1000, 500, 1500)), ('usd', (2, 1, 3))):
+            dashboard = self.dashboard(currency=currency)
+            row, = dashboard['recent']
+            for values in (row, dashboard['totals']):
+                self.assertEqual(tuple(values[key] for key in ('harvesters_cost', 'other_cost', 'total_cost')), expected)
+                self.assertAlmostEqual(values['cost_per_kg'], expected[2] / 120)
+            self.assertEqual(dashboard['kpis']['cost_per_kg'], dashboard['totals']['cost_per_kg'])
+
     def test_today_and_yesterday_are_bounded_local_calendar_days(self):
         yesterday = self.harvest(date='2026-11-24 02:59:59')
         today = self.harvest(date='2026-11-24 03:00:00')

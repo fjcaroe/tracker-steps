@@ -49,7 +49,11 @@
                 </p>
                 <div class="o_harvest_table_scroll" role="region" aria-label="Registros de cosecha" tabindex="0">
                     <table class="table table-hover mb-0"><thead><tr>
-                        <th>OP</th><th>P/C</th><th>Fecha</th><th>Especie</th><th class="text-end">Dotación</th><th class="text-end">Horas totales</th><th class="text-end">Kilos</th><th class="text-end" title="Kilos / Horas totales × Horas por jornada">Kg promedio</th><th>Estado</th><th class="text-end">Costo total</th><th class="text-end">Costo kilo</th>
+                        <th>OP</th><th>P/C</th><th>Fecha</th><th>Especie</th><th class="text-end">Dotación</th><th class="text-end">Horas totales</th><th class="text-end">Kilos</th><th class="text-end" title="Kilos / Horas totales × Horas por jornada">Kg promedio</th><th>Estado</th>
+                        <th scope="col" class="text-end" title="Mano de obra directa de la OT">Costo cosechero</th>
+                        <th scope="col" class="text-end" title="Costos complementarios ya imputados a la OT">Otros costos y gastos</th>
+                        <th scope="col" class="text-end" title="Costo cosechero más otros costos y gastos">Costo total</th>
+                        <th scope="col" class="text-end" title="Costo total dividido por kilos">Costo kilo</th>
                     </tr></thead><tbody>
                         <tr t-foreach="state.data.recent" t-as="row" t-key="row.id">
                             <td><button class="btn btn-link p-0" t-on-click="() => this.openRegistry(row.id)" t-esc="row.name"/></td>
@@ -57,9 +61,11 @@
                             <td class="text-end" t-esc="formatNumber(row.workers)"/><td class="text-end" t-esc="formatNumber(row.hours, 2)"/>
                             <td class="text-end" t-esc="formatNumber(row.kilos, 2)"/><td class="text-end" t-esc="optionalNumber(row.average_kg)"/>
                             <td><span t-att-class="'o_harvest_state is-' + row.state" t-esc="row.state_label"/></td>
+                            <td class="text-end" t-esc="optionalNumber(row.harvesters_cost, state.data.currency_digits)"/>
+                            <td class="text-end" t-esc="optionalNumber(row.other_cost, state.data.currency_digits)"/>
                             <td class="text-end" t-esc="optionalNumber(row.total_cost, state.data.currency_digits)"/><td class="text-end" t-esc="optionalNumber(row.cost_per_kg)"/>
                         </tr>
-                        <tr t-if="!state.data.recent.length"><td colspan="11" class="o_cosecha_empty">No hay cosechas para los filtros seleccionados.</td></tr>
+                        <tr t-if="!state.data.recent.length"><td colspan="13" class="o_cosecha_empty">No hay cosechas para los filtros seleccionados.</td></tr>
                     </tbody><tfoot t-if="state.data.kpis.records"><tr>
                         <th colspan="4" scope="row">Total del período</th>
                         <td class="text-end" title="Suma de la dotación de cada orden" t-esc="formatNumber(state.data.totals.workers)"/>
@@ -67,6 +73,8 @@
                         <td class="text-end" t-esc="formatNumber(state.data.totals.kilos, 2)"/>
                         <td class="text-end" title="Kilos de órdenes con horas / Horas totales × Horas por jornada" t-esc="optionalNumber(state.data.totals.average_kg)"/>
                         <td/>
+                        <td class="text-end" t-esc="optionalNumber(state.data.totals.harvesters_cost, state.data.currency_digits)"/>
+                        <td class="text-end" t-esc="optionalNumber(state.data.totals.other_cost, state.data.currency_digits)"/>
                         <td class="text-end" t-esc="optionalNumber(state.data.totals.total_cost, state.data.currency_digits)"/>
                         <td class="text-end" title="Costo total / Kilos de órdenes costeadas o contabilizadas" t-esc="optionalNumber(state.data.totals.cost_per_kg)"/>
                     </tr></tfoot></table>
