@@ -41,7 +41,7 @@ Cada cambio se prueba en una copia, con respaldo y aprobación de esa etapa.
 
 ### Evaluación de almácigos de EcoPlantas
 
-La evaluación usa únicamente la empresa EcoPlantas de Desarrollo (LAB_TAREAS).
+El piloto de origen se configuró en la empresa EcoPlantas de Desarrollo (LAB_TAREAS).
 El módulo Operación de vivero añade siembra por bandeja comercial, adopción
 de la orden nativa por pedido, reserva de cámara e invernadero y revisión
 de costos y margen operativo por lote. Mantener el flujo existente por

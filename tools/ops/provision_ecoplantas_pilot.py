@@ -191,9 +191,12 @@ assert company.name == 'EcoPlantas'
 if company.chart_template != 'cl':
     env['account.chart.template'].try_loading('cl', company, install_demo=False)
 assert company.chart_template == 'cl'
+if not company.external_report_layout_id:
+    company.external_report_layout_id = env.ref('web.external_layout_standard')
+env.ref('base.user_root').groups_id = [Command.link(env.ref('account.group_account_user').id)]
 admin = env.ref('base.user_admin')
 admin.write({{'groups_id':[Command.link(env.ref(group).id) for group in (
-    'step_ecoplantas_greenhouse.group_greenhouse', 'account.group_account_manager',
+    'step_ecoplantas_greenhouse.group_greenhouse', 'account.group_account_manager', 'account.group_account_user',
     'mrp.group_mrp_manager','purchase.group_purchase_manager','stock.group_stock_manager',
     'sales_team.group_sale_manager','quality.group_quality_manager','maintenance.group_equipment_manager',
     'analytic.group_analytic_accounting')]}})
@@ -276,12 +279,15 @@ def certify(payload):
     if not table or modules(QA).get("base") is None:
         cmd(QA, "base", args=("-i", "base", "--load-language=es_CL", "--stop-after-init"))
     prepare_account(QA)
-    cmd(QA, "modules", args=("-i", ",".join((*NATIVE, *CUSTOM)), "--test-tags",
-                              "/step_nursery_operations", "--stop-after-init"))
+    installed = modules(QA)
+    missing = [name for name in (*NATIVE, *CUSTOM) if name not in installed]
+    if missing:
+        cmd(QA, "install", args=("-i", ",".join(missing), "--stop-after-init"))
+    cmd(QA, "setup", SETUP)
+    cmd(QA, "modules", args=("--test-tags", "/step_nursery_operations", "--stop-after-init"))
     log = (ROOT / f"{QA}-modules.log").read_text()
     count = int(re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", log).group(1))
     assert count >= 14
-    cmd(QA, "setup", SETUP)
     result, keys = proof(QA, payload, exercise=True)
     assert keys == manifest["keys"] and result["exercise"]["cycle"]["delivered_net"] == 8500
     assert result["exercise"]["MRP50000"]["chamber_batches"] >= 3
@@ -499,4 +505,3 @@ if __name__ == "__main__":
             publish(args.payload)
         else:
             enable_https()
-
