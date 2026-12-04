@@ -26,7 +26,12 @@ else:
     registry = env['step.cosecha.registry']
     reported = (registry.search([('name', '=', 'OC00005-25-nov')], limit=1)
                 if env.cr.dbname == 'CERRO_EL_PLOMO' else registry.browse())
-    business = scoped_business_environment(env, company=reported.company_id)
+    company = reported.company_id
+    if env.cr.dbname == 'QA-CERROELPLOMO':
+        company = env.ref('base.main_company')
+        reported = registry.search([('company_id', '=', company.id), ('state', 'in', ['costo', 'cont'])],
+                                   order='date desc, id desc', limit=1)
+    business = scoped_business_environment(env, company=company)
     menu = business.ref('step_cosecha.menu_step_cosecha_dashboard')
     assert menu.id in business['ir.ui.menu']._visible_menu_ids()
     company = business.company
@@ -73,4 +78,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

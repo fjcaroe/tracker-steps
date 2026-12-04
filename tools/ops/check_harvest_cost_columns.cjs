@@ -32,7 +32,13 @@ async function verify() {
         await page.getByRole("combobox", { name: "Fecha de cosecha" }).selectOption("all");
         const rows = panel.locator("tbody tr").filter({ has: page.locator("button.btn-link") });
         const row = session.worksheet ? rows.filter({ hasText: session.worksheet }).first() : rows.first();
-        await row.waitFor();
+        try {
+            await row.waitFor();
+        } catch (error) {
+            const details = await panel.locator("tbody").innerText();
+            await panel.screenshot({ path: path.join(output, "panel-diagnostic.png") });
+            throw new Error(route.href + " [" + columns.join(", ") + "] " + details, { cause: error });
+        }
         assert.equal(await row.locator("td").count(), 13);
         assert(await panel.locator("tfoot").getByText("Total del período").isVisible());
         const costs = (await row.locator("td").allTextContents()).slice(-4).map(value => value.trim());
@@ -56,4 +62,3 @@ verify().catch(error => {
     console.error(error.message);
     process.exitCode = 1;
 });
-
