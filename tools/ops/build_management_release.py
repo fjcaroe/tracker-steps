@@ -29,7 +29,11 @@ def main():
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
+    parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
     args = parser.parse_args()
+    if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
+            args.environment not in ('development', 'cerro', 'qa-cerro')):
+        parser.error('--with-inventory-order-costs requires harvest-operations in Desarrollo, Cerro or QA-Cerro')
     if args.with_machinery_order_costs and (args.kind != 'harvest-operations' or
             args.environment not in ('development', 'cerro', 'qa-cerro')):
         parser.error('--with-machinery-order-costs requires harvest-operations in Desarrollo, Cerro or QA-Cerro')
@@ -219,6 +223,8 @@ def main():
             modules += ('step_activities_company',)
         if args.with_machinery_order_costs:
             modules += ('step_machinery_order_costs',)
+        if args.with_inventory_order_costs:
+            modules += ('stock_analytic', 'step_order_inventory_costs')
     if args.kind == 'harvest-app':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules = ('step_cosecha_operations', 'step_harvest_launcher')

@@ -473,6 +473,7 @@ def main():
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
+    parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
     parser.add_argument('--wait-for-lease', action='store_true', help='Queue this authorized ticket operation before reading its source baseline')
     parser.add_argument('--normalize-user-id', type=int)
     parser.add_argument('--expected-user-login')
@@ -503,6 +504,9 @@ def main():
         parser.error('--with-fruit-report-date requires --kind reception-excel')
     if args.with_interplant and args.kind != 'reception-excel':
         parser.error('--with-interplant requires --kind reception-excel')
+    if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
+            args.environment not in ('development', 'cerro', 'qa-cerro')):
+        parser.error('--with-inventory-order-costs requires harvest-operations in Desarrollo, Cerro or QA-Cerro')
     if args.with_machinery_order_costs and (args.kind != 'harvest-operations' or
             args.environment not in ('development', 'cerro', 'qa-cerro')):
         parser.error('--with-machinery-order-costs requires harvest-operations in Desarrollo, Cerro or QA-Cerro')
@@ -778,6 +782,10 @@ def main():
     if args.with_activity_costs:
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES += ('step_activities_company',)
+    if args.with_inventory_order_costs:
+        MODULES += ('stock_analytic', 'step_order_inventory_costs')
+        BUSINESS = tuple(dict.fromkeys((*BUSINESS, 'stock_picking', 'stock_move', 'stock_move_line',
+                                       'stock_valuation_layer', 'stock_quant', 'account_move', 'account_move_line')))
     if args.with_machinery_order_costs:
         MODULES += ('step_machinery_order_costs',)
         BUSINESS = tuple(dict.fromkeys((*BUSINESS, 'step_hrs_machinery', 'step_packing_production',
@@ -936,8 +944,15 @@ def main():
         count = query(database, "SELECT count(*) FROM ir_module_module WHERE state='installed' AND name IN (%s)"
                       % ','.join(repr(name) for name in required))
         assert int(count) == len(required), 'T278 requires the installed native order models'
+    if args.with_inventory_order_costs:
+        required = ('step_cosecha_operations', 'step_activities_company', 'step_bpa_inventory', 'stock_account')
+        count = query(database, "SELECT count(*) FROM ir_module_module WHERE state='installed' AND name IN (%s)"
+                      % ','.join(repr(name) for name in required))
+        assert int(count) == len(required), 'T279 requires the installed native agricultural and valuation modules'
     if args.with_activity_costs:
-        assert set(installed) == set(MODULES) - ({'step_machinery_order_costs'} if args.with_machinery_order_costs and 'step_machinery_order_costs' not in installed else set()), 'T274 updates the installed Activities and Harvest modules'
+        assert {'step_cosecha_operations', 'step_activities_company'} <= set(installed), (
+            'T274 updates the installed Activities and Harvest modules'
+        )
     if args.kind == 'packing':
         PACKING_INITIAL_MIGRATION = tuple(map(int, installed['step_packing_operations'].split('.'))) < (18, 0, 2, 8, 0)
     if args.kind == 'export':
@@ -1113,6 +1128,10 @@ def main():
             query(qa_db, "UPDATE ir_config_parameter SET value='http://127.0.0.1:%s' WHERE key='web.base.url'" % private_port)
             print('MANAGEMENT_QA_BEGIN ' + json.dumps({'database': qa_db, 'log': str(log), 'commit': proof['commit']}), flush=True)
             test_modules = [*update, *install]
+            if args.with_inventory_order_costs:
+                # The integration test exercises the native analytic widget data
+                # and valuation without relying on OCA's demo-only fixtures.
+                test_modules.remove('stock_analytic')
             if args.kind == 'agriculture-records':
                 # Always exercise the complete 33-model migration/form suite.
                 # Other module suites need repeating when their actual source

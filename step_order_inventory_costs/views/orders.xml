@@ -1,0 +1,105 @@
+<odoo>
+    <record id="view_picking_consumption_order" model="ir.ui.view">
+        <field name="name">stock.picking.consumption.order</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="picking_type_id" position="after">
+                <field name="step_consumption_order_field" invisible="1"/>
+                <field name="return_id" invisible="1"/>
+                <field name="step_consumption_bpa_id" options="{'no_create': True}"
+                       domain="[('company_id', '=', company_id)]"
+                       invisible="step_consumption_order_field != 'step_consumption_bpa_id'"
+                       required="step_consumption_order_field == 'step_consumption_bpa_id' and state not in ('done', 'cancel') and not return_id"
+                       readonly="state in ('done', 'cancel') or return_id"/>
+                <field name="step_consumption_activity_id" options="{'no_create': True}"
+                       domain="[('company_id', '=', company_id)]"
+                       invisible="step_consumption_order_field != 'step_consumption_activity_id'"
+                       required="step_consumption_order_field == 'step_consumption_activity_id' and state not in ('done', 'cancel') and not return_id"
+                       readonly="state in ('done', 'cancel') or return_id"/>
+                <field name="step_consumption_machinery_id" options="{'no_create': True}"
+                       domain="[('company_id', '=', company_id)]"
+                       invisible="step_consumption_order_field != 'step_consumption_machinery_id'"
+                       required="step_consumption_order_field == 'step_consumption_machinery_id' and state not in ('done', 'cancel') and not return_id"
+                       readonly="state in ('done', 'cancel') or return_id"/>
+                <field name="step_consumption_harvest_id" options="{'no_create': True}"
+                       domain="[('company_id', '=', company_id)]"
+                       invisible="step_consumption_order_field != 'step_consumption_harvest_id'"
+                       required="step_consumption_order_field == 'step_consumption_harvest_id' and state not in ('done', 'cancel') and not return_id"
+                       readonly="state in ('done', 'cancel') or return_id"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_bpa_consumption_cost" model="ir.ui.view">
+        <field name="name">step.agriculture.application.consumption.cost</field>
+        <field name="model">step.agriculture.application</field>
+        <field name="inherit_id" ref="step_agriculture_records.view_application_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//notebook[1]" position="inside">
+                <page name="inventory_consumption" string="Consumos de inventario">
+                    <group>
+                        <field name="currency_id" invisible="1"/>
+                        <field name="step_inventory_consumption_cost"/>
+                    </group>
+                    <field name="step_consumption_ids" readonly="1" groups="stock.group_stock_user">
+                        <list><field name="name"/><field name="scheduled_date"/><field name="state"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_activities_consumption_cost" model="ir.ui.view">
+        <field name="name">step.tarja.consumption.cost</field>
+        <field name="model">step.tarja</field>
+        <field name="inherit_id" ref="step_hr.view_step_tarja_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//notebook[1]" position="inside">
+                <page name="inventory_consumption" string="Consumos de inventario">
+                    <group>
+                        <field name="step_consumption_currency_id" invisible="1"/>
+                        <field name="step_inventory_consumption_cost"/>
+                    </group>
+                    <field name="step_consumption_ids" readonly="1" groups="stock.group_stock_user">
+                        <list><field name="name"/><field name="scheduled_date"/><field name="state"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_machinery_consumption_cost" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.consumption.cost</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//notebook[1]" position="inside">
+                <page name="inventory_consumption" string="Consumos de inventario">
+                    <group>
+                        <field name="currency_id" invisible="1"/>
+                        <field name="step_inventory_consumption_cost"/>
+                    </group>
+                    <field name="step_consumption_ids" readonly="1" groups="stock.group_stock_user">
+                        <list><field name="name"/><field name="scheduled_date"/><field name="state"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_harvest_consumption_cost" model="ir.ui.view">
+        <field name="name">step.cosecha.registry.consumption.cost</field>
+        <field name="model">step.cosecha.registry</field>
+        <field name="inherit_id" ref="step_cosecha_operations.harvest_costing_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//notebook[1]" position="inside">
+                <page name="inventory_consumption" string="Consumos de inventario">
+                    <group>
+                        <field name="harvest_company_currency_id" invisible="1"/>
+                        <field name="step_inventory_consumption_cost"/>
+                    </group>
+                    <field name="step_consumption_ids" readonly="1" groups="stock.group_stock_user">
+                        <list><field name="name"/><field name="scheduled_date"/><field name="state"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

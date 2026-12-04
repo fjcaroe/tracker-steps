@@ -90,7 +90,8 @@ def check_harvest_report():
                             if row['id'] == reported.id]
                 assert tracked['other_cost'] > 0 and tracked['harvesters_cost'] > 0
                 assert company.currency_id.compare_amounts(
-                    tracked['other_cost'], reported.harvest_activity_cost + reported.harvest_machinery_cost,
+                    tracked['other_cost'], reported.harvest_activity_cost + reported.harvest_machinery_cost
+                    + getattr(reported, 'step_inventory_consumption_cost', 0),
                 ) == 0
                 assert abs(tracked['cost_per_kg'] - tracked['total_cost'] / tracked['kilos']) < 0.001
                 print('T280_REPORTED_HARVEST_OK ' + json.dumps({key: tracked[key] for key in (
@@ -281,6 +282,23 @@ try:
         ):
             view = env[model].get_view(view_id=env.ref(view_id).id, view_type='form')
             assert etree.fromstring(view['arch']).xpath(".//field[@name='step_received_machinery_cost']"), model
+    if 'step_order_inventory_costs' in EXPECTED:
+        picking = env['stock.picking']
+        architecture = etree.fromstring(picking.get_view(
+            view_id=env.ref('stock.view_picking_form').id, view_type='form',
+        )['arch'])
+        for field in ('bpa', 'activity', 'machinery', 'harvest'):
+            assert architecture.xpath(f".//field[@name='step_consumption_{field}_id']"), field
+        assert architecture.xpath(".//field[@name='analytic_distribution'][@widget='analytic_distribution']")
+        types = env['stock.picking.type']
+        for bpa in types.search([('sequence_code', '=', 'BPACONS'), ('code', '=', 'internal')]):
+            for codes in (['CON-AGR'], ['CON-MQ', 'MQCONS'], ['CON-COS']):
+                operation = types.search([('company_id', '=', bpa.company_id.id),
+                    ('sequence_code', 'in', codes), ('code', '=', 'internal')])
+                assert len(operation) == 1 and operation.default_location_dest_id.usage == 'production', codes
+                assert operation.default_location_src_id.usage == 'internal', codes
+        stock_menu = env.ref('stock.menu_stock_root')
+        assert stock_menu.active and stock_menu.id in env['ir.ui.menu']._visible_menu_ids()
     lifecycle = 'mobile_state_date' in env['step.cosecha.registry']._fields
     crew_attendance = 'harvest_crew_id' in env['hr.attendance']._fields if 'hr.attendance' in env else False
     if lifecycle:

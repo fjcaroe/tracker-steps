@@ -1,0 +1,90 @@
+from odoo import Command
+from odoo.exceptions import UserError, ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install')
+class TestOrderConsumption(TransactionCase):
+    def test_real_consumption_and_return_change_the_harvest_total(self):
+        company = self.env.company
+        picking = self.env['stock.picking']
+        picking_type = self.env['stock.picking.type'].search([
+            ('sequence_code', '=', 'CON-COS'), ('company_id', '=', company.id),
+        ], limit=1)
+        if not picking_type:
+            warehouse = self.env['stock.warehouse'].search([('company_id', '=', company.id)], limit=1)
+            production = self.env['stock.location'].create({
+                'name': 'T279 producción', 'company_id': company.id, 'usage': 'production',
+            })
+            picking_type = self.env['stock.picking.type'].create({
+                'name': 'T279 cosecha', 'code': 'internal', 'sequence_code': 'CON-COS',
+                'company_id': company.id, 'warehouse_id': warehouse.id,
+                'default_location_src_id': warehouse.lot_stock_id.id, 'default_location_dest_id': production.id,
+            })
+        source = picking_type.default_location_src_id
+        destination = picking_type.default_location_dest_id
+        product = self.env['product.product'].create({
+            'name': 'T279 insumo', 'is_storable': True, 'standard_price': 10,
+        })
+        self.env['stock.quant']._update_available_quantity(product, source, 5)
+        farm = self.env['step.fundo'].create({'name': 'T279 fundo', 'company_id': company.id})
+        species = self.env['step.especie'].create({
+            'name': 'T279 fruta', 'type_especie': 'frutal', 'group_especie': 'baya', 'company_id': company.id,
+        })
+        tariff = self.env['product.pricelist'].create({
+            'name': 'T279 tarifa', 'company_id': company.id, 'currency_id': company.currency_id.id,
+            'cosecha': True, 'group_type': 'propio', 'especie_id': species.id,
+        })
+        order = self.env['step.cosecha.registry'].create({
+            'name': 'T279 cosecha', 'type_tarea': 'propio', 'company_id': company.id,
+            'product_uom_id': self.env.ref('uom.product_uom_kgm').id,
+            'fundo_id': farm.id, 'pricelist_id': tariff.id, 'date': '2026-11-25 12:00:00',
+        })
+        plan = self.env['account.analytic.plan'].create({'name': 'T279 plan'})
+        account = self.env['account.analytic.account'].create({
+            'name': 'T279 centro', 'company_id': company.id, 'plan_id': plan.id,
+        })
+        distribution = {str(account.id): 100.0}
+
+        def transfer(src, dst, qty, origin=None):
+            return picking.create({
+                'picking_type_id': picking_type.id, 'company_id': company.id,
+                'location_id': src.id, 'location_dest_id': dst.id,
+                'return_id': origin.id if origin else False,
+                'move_ids': [Command.create({
+                    'name': product.name, 'product_id': product.id, 'product_uom': product.uom_id.id,
+                    'product_uom_qty': qty, 'location_id': src.id, 'location_dest_id': dst.id,
+                    'origin_returned_move_id': origin.move_ids.id if origin else False,
+                    'analytic_distribution': distribution,
+                })],
+            })
+
+        issue = transfer(source, destination, 3)
+        issue.action_confirm()
+        issue.action_assign()
+        issue.move_ids.picked = True
+        with self.assertRaises(UserError), self.cr.savepoint():
+            issue.button_validate()
+        activity = self.env['step.tarja'].create({'name': 'T279 actividad'})
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            issue.step_consumption_activity_id = activity
+        issue.step_consumption_harvest_id = order
+        self.assertEqual(order.step_inventory_consumption_cost, 0)
+        issue.button_validate()
+        self.assertEqual(issue.state, 'done')
+        self.assertEqual(issue.move_ids.move_line_ids.analytic_distribution, distribution)
+        self.assertEqual(order.step_inventory_consumption_cost, 30)
+        self.assertEqual(order.harvest_cost_base, 30)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            issue.step_consumption_harvest_id = False
+
+        reversal = transfer(destination, source, 1, origin=issue)
+        reversal.action_confirm()
+        reversal.action_assign()
+        reversal.move_ids.quantity = 1
+        reversal.move_ids.picked = True
+        reversal.button_validate()
+        self.assertEqual(reversal.state, 'done')
+        self.assertEqual(reversal.step_consumption_harvest_id, order)
+        self.assertEqual(order.step_inventory_consumption_cost, 20)
+        self.assertEqual(order.harvest_cost_base, 20)
