@@ -162,7 +162,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     print("NURSERY_QA_OK " + json.dumps(proof), flush=True)
 
 
-def run_pilot(conf, db, os_user, stage, pilot_file, *, exercise):
+def run_pilot(conf, db, os_user, stage, pilot_file, *, exercise, binary=ODOO):
     payload = pilot_file.read_text(encoding="utf-8-sig")
     code = (HERE / "ecoplantas_pilot_data.py").read_text(encoding="utf-8")
     code += f"""
@@ -179,7 +179,7 @@ env.cr.commit()
         code += "result['exercise'] = exercise_pilot(env, spec, company.id, result)\n"
         code += "env.cr.rollback()\n"
     code += "print('ECO_PILOT_PROOF '+json.dumps(result))\n"
-    output = odoo(conf, db, os_user, ODOO, stage / "pilot.log", code)
+    output = odoo(conf, db, os_user, binary, stage / "pilot.log", code)
     line, = [line for line in output.splitlines() if line.startswith("ECO_PILOT_PROOF ")]
     return json.loads(line.split(" ", 1)[1])
 
