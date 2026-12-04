@@ -142,10 +142,24 @@ body.o_steps_helpdesk {
     .o_form_description_expander_view {
         .o_form_sheet_bg { background: radial-gradient(circle at 12% 8%, #e5f0e1, transparent 34%), var(--st-support-bg); }
         .o_form_sheet { padding: 0 0 32px; overflow: hidden; }
+
+        &.steps-ticket-form {
+            > .o_form_view_container,
+            > .o_form_view_container > .o_content {
+                min-height: 0;
+            }
+
+            // Let the sheet grow within Odoo's scrollable pane when the chatter is on the side.
+            .o_form_sheet {
+                flex-shrink: 0;
+                overflow: visible;
+            }
+        }
         .o_form_sheet > .o_field_state_selection { position: absolute; top: 31px; right: 36px; z-index: 2; }
 
         .steps-ticket-hero {
             padding: 30px 36px 32px;
+            border-radius: 15px 15px 0 0;
             color: #fff;
             background: radial-gradient(circle at 87% 5%, #d9f18d2d, transparent 32%), linear-gradient(118deg, #143d30, #2c7656);
         }
