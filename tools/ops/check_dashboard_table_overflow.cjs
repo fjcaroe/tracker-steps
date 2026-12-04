@@ -57,7 +57,7 @@ async function main() {
             assert.equal(await tables.count(), label === "packing" ? 1 : 2);
             for (const table of await tables.all()) {
                 const observed = await verifyTable(table);
-                assert(observed.width <= 390 && observed.contentWidth > observed.width);
+                assert(observed.width >= 270 && observed.width <= 390 && observed.contentWidth > observed.width);
                 assert(observed.focused && observed.keyShift < 2 && observed.lastShift > 0);
                 assert(observed.scroll > 0);
                 results.push({ label, ...observed });

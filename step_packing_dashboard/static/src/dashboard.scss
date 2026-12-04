@@ -47,7 +47,13 @@
     }
     .o_packing_stock_hint { color: #526858; font-size: 12px; margin: -4px 0 16px; }
     @media (max-width: 1000px) { .o_packing_kpis_panel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 900px) {
+        .o_packing_grid { grid-template-columns: minmax(0, 1fr); }
+        .o_packing_shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (max-width: 480px) {
+        padding: 12px;
+        .o_packing_hero { padding: 16px; }
         .o_packing_kpis_panel { grid-template-columns: minmax(0, 1fr); }
         .o_packing_period_filters label { flex: 1 1 130px; }
         .o_packing_period_filters input, .o_packing_period_filters select { width: 100%; min-width: 0; max-width: none; }
