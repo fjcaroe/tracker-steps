@@ -70,15 +70,19 @@ async function main() {
         passed.push("form");
         await save("detalle-de-siembra");
 
-        for (const [name, column, key] of [
-            ["Ocupación", /Ocupación prevista|Ubicación/, "occupancy"],
-            ["Bandejas prestadas", /Cliente/, "loans"],
-            ["Existencias de bandejas", /Producto/, "stock"],
+        for (const [name, model, key] of [
+            ["Ocupación", "step.nursery.slot", "occupancy"],
+            ["Bandejas prestadas", "step.nursery.tray.loan", "loans"],
+            ["Existencias de bandejas", "stock.quant", "stock"],
         ]) {
             await open();
-            await shortcut(name).click();
+            const [view] = await Promise.all([
+                page.waitForResponse(response => response.url().endsWith(`/${model}/get_views`)),
+                shortcut(name).click(),
+            ]);
+            assert((await view.json()).result.views.list.arch.startsWith("<list"));
             await overview.waitFor({ state: "hidden" });
-            await page.getByRole("columnheader", { name: column }).first().waitFor();
+            await page.locator(".o_list_view").waitFor();
             passed.push(key);
         }
         await open();

@@ -8,6 +8,7 @@ from pathlib import Path
 import pwd
 import re
 import shutil
+import signal
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -86,7 +87,7 @@ def browse_copy(conf, db, user, stage, port):
     # Increasing the time limit leaves enough room for the first asset compilation.
     with (stage / "browser-server.log").open("w") as log:
         server = subprocess.Popen(["sudo", "-u", user, "/usr/bin/python3.10", ODOO, "-c", str(conf), "-d", db],
-                                  stdout=log, stderr=subprocess.STDOUT, cwd="/tmp")
+                                  stdout=log, stderr=subprocess.STDOUT, cwd="/tmp", start_new_session=True)
         try:
             ready.write_text(str(port))
             print("NURSERY_BROWSER_READY", port, flush=True)
@@ -99,10 +100,17 @@ def browse_copy(conf, db, user, stage, port):
                 time.sleep(5)
             raise TimeoutError("Browser verification was not received")
         finally:
-            server.terminate()
-            server.wait(timeout=30)
-            review_session(conf, db, user, stage, port=port, revoke=True)
-            ready.unlink(missing_ok=True)
+            try:
+                if server.poll() is None:
+                    os.killpg(server.pid, signal.SIGTERM)
+                    try:
+                        server.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(server.pid, signal.SIGKILL)
+                        server.wait(timeout=10)
+            finally:
+                review_session(conf, db, user, stage, port=port, revoke=True)
+                ready.unlink(missing_ok=True)
 
 
 def assert_versions(database, source):
