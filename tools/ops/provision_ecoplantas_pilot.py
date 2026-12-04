@@ -237,6 +237,34 @@ def backup(db):
     return path
 
 
+def configure_qa_fixtures():
+    """Expose upstream test imports only in the private certification registry."""
+    target = ROOT / "qa-test-addons"
+    target.mkdir(exist_ok=True)
+    uid = pwd.getpwnam(ROLE)
+    os.chown(target, 0, uid.pw_gid)
+    target.chmod(0o750)
+    for source_root in (Path("/opt/odoo18/odoo/addons"), Path("/opt/odoo18/addons")):
+        for source in source_root.glob("test_*"):
+            if not (source / "__manifest__.py").is_file():
+                continue
+            destination = target / source.name
+            if not destination.exists():
+                shutil.copytree(source, destination, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
+                for entry in (destination, *destination.rglob("*")):
+                    os.chown(entry, 0, uid.pw_gid)
+                    entry.chmod(0o750 if entry.is_dir() else 0o640)
+    assert (target / "test_mimetypes").is_dir()
+    path = app_config(QA)
+    options = config(path)
+    native = options["options"]["addons_path"].split(",")
+    if str(target) not in native:
+        options["options"]["addons_path"] = ",".join([*native, str(target)])
+        write_config(options, path)
+        os.chown(path, 0, uid.pw_gid)
+        path.chmod(0o640)
+
+
 def certify(payload):
     manifest = json.loads((ROOT / "package.json").read_text())
     assert manifest["payload"] == file_hash(payload)
@@ -245,6 +273,7 @@ def certify(payload):
     query(QA, "CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;")
     cmd(QA, "base", args=("-i", "base", "--load-language=es_CL", "--stop-after-init"))
     prepare_account(QA)
+    configure_qa_fixtures()
     cmd(QA, "modules", args=("-i", ",".join((*NATIVE, *CUSTOM)), "--test-tags",
                               "/step_nursery_operations", "--stop-after-init"))
     log = (ROOT / f"{QA}-modules.log").read_text()
@@ -357,6 +386,9 @@ env.cr.rollback()
     try:
         info = rpc("/web/session/get_session_info", {})
         assert info["db"] == DB and info["uid"] and len(info["user_companies"]["allowed_companies"]) == 1
+        with urlopen(Request(origin + "/web/webclient/load_menus/t281", headers=cookie), timeout=30) as response:
+            menus = json.load(response)
+        assert menus[str(data["menu"])]["id"] == data["menu"]
         route = f"/odoo/action-{data['action']}?cids={data['company']}"
         with urlopen(Request(origin + route, headers=cookie), timeout=45) as response:
             assert response.status == 200 and "/web/login" not in response.geturl() and b"web.assets" in response.read()
@@ -369,7 +401,7 @@ env.cr.rollback()
         form = rpc(target + "/get_view", dict(api, method="get_view", args=[False, "form"]))
         assert "<form" in form["arch"]
         return {"database": DB, "route": route, "tray_count": plan["tray_count"],
-                "sowing_units": plan["sowing_units"], "form": True}
+                "sowing_units": plan["sowing_units"], "form": True, "menu": True}
     finally:
         cmd(DB, "remove-review-session", f"""
 from odoo import http
