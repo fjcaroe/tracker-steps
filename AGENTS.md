@@ -21,6 +21,20 @@
   worktrees usar además `--all-worktrees`. Si hay un bloqueo real de push o
   integración, identificar el commit/rama preservados y lo que falta.
 
+## Atención de tickets en Odoo
+
+- Al empezar a trabajar en un ticket de Helpdesk, moverlo a **Trabajando**,
+  **En progreso** o a la etapa equivalente del equipo. Confirmar que el cambio
+  quedó guardado en el ticket.
+- Atender primero los tickets urgentes. Si un ticket prioritario también es
+  urgente, resolverlo primero en el ambiente productivo afectado. Producción
+  es el primer destino de entrega para esos casos. Aplicar el procedimiento del
+  producto y verificar allí que el flujo afectado volvió a funcionar.
+- Si falta una aclaración, enviar la pregunta al solicitante mediante una
+  respuesta pública en el ticket de Helpdesk y usar la notificación al
+  destinatario. Incluir la información o decisión concreta que necesitamos
+  para continuar.
+
 ## Web Tracker — contexto específico
 
 Monitoreo GPS de maquinaria agrícola (frontend Vite/React) con un módulo Odoo
