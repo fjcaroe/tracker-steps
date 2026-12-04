@@ -5,7 +5,7 @@
             <section class="o_step_nursery_overview" aria-label="Resumen de planes" t-if="!hasSelectedRecords">
                 <div class="o_step_nursery_heading">
                     <div class="o_step_nursery_heading_copy">
-                        <img src="/step_nursery_operations/static/description/icon.png" alt="" width="48" height="48"/>
+                        <img t-if="nurseryIcon" t-att-src="nurseryIcon" alt="" width="48" height="48"/>
                         <div>
                             <p t-esc="company.name"/>
                             <h1>Planes de siembra</h1>

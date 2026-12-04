@@ -15,6 +15,7 @@ class NurseryPlansController extends ListController {
         super.setup();
         this.action = useService("action");
         this.company = useService("company").currentCompany;
+        this.menu = useService("menu");
         this.overview = useState({ data: null });
         const orm = useService("orm");
         onWillStart(async () => {
@@ -28,6 +29,10 @@ class NurseryPlansController extends ListController {
 
     get canOpenGreenhouse() {
         return this.company.id === session.steps_greenhouse_company;
+    }
+
+    get nurseryIcon() {
+        return this.menu.getApps().find(app => app.xmlid === "step_nursery_operations.menu_nursery_root")?.webIconData;
     }
 
     formatCount(value) {

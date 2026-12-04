@@ -27,7 +27,7 @@
         <field name="arch" type="xml">
             <list js_class="step_nursery_plans">
                 <field name="order_id"/><field name="order_ref" optional="hide"/>
-                <field name="product_id"/><field name="partner_id" optional="show"/>
+                <field name="product_id" string="Producto"/><field name="partner_id" string="Cliente" optional="show"/>
                 <field name="order_state" widget="badge" decoration-success="order_state == 'sale'"
                        decoration-info="order_state in ['draft', 'sent']" decoration-muted="order_state == 'cancel'"/>
                 <field name="sowing_at" widget="datetime" options="{'show_time': False}" string="Siembra"/>
@@ -70,7 +70,7 @@
                         <field name="sale_line_id" readonly="production_id" domain="[('display_type', '=', False)]"/>
                         <field name="order_id"/>
                         <field name="order_ref" invisible="not order_ref"/>
-                        <field name="partner_id"/>
+                        <field name="partner_id" string="Cliente"/>
                         <field name="promised_at" readonly="production_id"/><field name="promised_units"/>
                     </group><group string="Siembra">
                         <field name="cycle_id" readonly="production_id"/>
@@ -103,7 +103,7 @@
         <field name="arch" type="xml">
             <search>
                 <field name="order_id" filter_domain="['|', ('order_id.name', 'ilike', self), ('order_ref', 'ilike', self)]"/>
-                <field name="product_id"/><field name="partner_id"/>
+                <field name="product_id" string="Producto"/><field name="partner_id" string="Cliente"/>
                 <filter name="draft" string="Cotizaciones" domain="[('order_state', 'in', ['draft', 'sent'])]"/>
                 <filter name="confirmed" string="Pedidos confirmados" domain="[('order_state', '=', 'sale')]"/>
                 <separator/>
