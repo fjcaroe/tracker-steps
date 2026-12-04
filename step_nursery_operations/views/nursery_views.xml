@@ -30,8 +30,8 @@
                 <field name="product_id"/><field name="partner_id" optional="show"/>
                 <field name="order_state" widget="badge" decoration-success="order_state == 'sale'"
                        decoration-info="order_state in ['draft', 'sent']" decoration-muted="order_state == 'cancel'"/>
-                <field name="sowing_at" widget="date" string="Siembra"/>
-                <field name="promised_at" widget="date" string="Entrega"/>
+                <field name="sowing_at" widget="datetime" options="{'show_time': False}" string="Siembra"/>
+                <field name="promised_at" widget="datetime" options="{'show_time': False}" string="Entrega"/>
                 <field name="tray_count" string="Bandejas"/>
                 <field name="sowing_units" string="Unidades a sembrar" optional="show"/>
                 <field name="production_id" string="Fabricación"/>
@@ -61,7 +61,7 @@
                         <h1><field name="product_id" readonly="1"/></h1>
                     </div>
                     <div class="o_step_nursery_form_metrics">
-                        <div><label for="sowing_at" string="Siembra prevista"/><field name="sowing_at" widget="date"/></div>
+                        <div><label for="sowing_at" string="Siembra prevista"/><field name="sowing_at" widget="datetime" options="{'show_time': False}"/></div>
                         <div><label for="tray_count" string="Bandejas previstas"/><field name="tray_count"/></div>
                         <div><label for="sowing_units" string="Unidades a sembrar"/><field name="sowing_units"/></div>
                     </div>

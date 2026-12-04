@@ -57,7 +57,7 @@ async function main() {
 
         const input = page.locator(".o_searchview_input");
         await input.fill("MRP10000");
-        await page.getByRole("option").filter({ hasText: /Pedido/ }).first().click();
+        await page.locator(".o_searchview_autocomplete .o_menu_item").filter({ hasText: /Pedido/ }).first().click();
         await page.waitForFunction(() => document.querySelectorAll(".o_list_view .o_data_row").length === 1);
         passed.push("search");
         await rows().first().click();

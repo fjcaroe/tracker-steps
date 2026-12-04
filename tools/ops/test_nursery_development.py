@@ -18,6 +18,7 @@ from move_ecoplantas_to_development import (
 
 MODULE = "step_nursery_operations"
 ODOO = "/opt/odoo18/odoo-bin"
+CANONICAL_UPGRADE = str(HERE / "run_canonical_fruit_upgrade.py")
 NATIVE_REFRESH_TABLES = ("purchase_order", "sale_order", "sale_order_line", "stock_quant", "stock_lot")
 
 
@@ -122,7 +123,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
             business, audit = historical_audit(db, {name: data for name, data in rows.items() if name in TABLES})
             install = ",".join(upgrade_modules) if upgrade_modules else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
-            odoo(conf, db, os_user, ODOO, stage / "test.log",
+            odoo(conf, db, os_user, CANONICAL_UPGRADE if upgrade_modules else ODOO, stage / "test.log",
                  args=("-u" if upgrade_modules else "-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
             logfile = (stage / "test.log").read_text()
             result = re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", logfile)
@@ -155,7 +156,8 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     if review:
         proof.update(packages=identities, browser=browser)
         proof["tool_sha256"].update({name: file_hash(HERE / name)
-                                    for name in ("release_ecoplantas_ui.py", "check_ecoplantas_nursery_ui.cjs")})
+                                    for name in ("release_ecoplantas_ui.py", "check_ecoplantas_nursery_ui.cjs",
+                                                 "run_canonical_fruit_upgrade.py", "preserve_fruit_constraints.py")})
     (stage / "result.json").write_text(json.dumps(proof) + "\n")
     print("NURSERY_QA_OK " + json.dumps(proof), flush=True)
 

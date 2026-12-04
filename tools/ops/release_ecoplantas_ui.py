@@ -19,7 +19,7 @@ from move_ecoplantas_to_development import (
     HERE, TARGET, config, dump, file_hash, get_user, modules, odoo, package_hash, put_overlay,
     query, run, store_copy, write_config,
 )
-from test_nursery_development import MODULE, ODOO, check, historical_audit, restore_historical_audit
+from test_nursery_development import CANONICAL_UPGRADE, MODULE, ODOO, check, historical_audit, restore_historical_audit
 
 MODULES = ("step_ecoplantas_greenhouse", MODULE)
 DATABASE = "LAB_TAREAS"
@@ -151,7 +151,7 @@ def deploy(stage, commit):
         business, audit = historical_audit(db, snapshot(db))
         put_overlay(cfg, release)
         write_config(cfg, conf)
-        odoo(conf, db, user, ODOO, backup / "upgrade.log",
+        odoo(conf, db, user, CANONICAL_UPGRADE, backup / "upgrade.log",
              args=("-u", ",".join(MODULES), "--stop-after-init"))
         assert modules(db) == dict(installed, **expected)
         restore_historical_audit(db, business, audit)
