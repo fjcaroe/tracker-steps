@@ -28,6 +28,9 @@ DB = "ECOPLANTAS_PILOTO"
 QA = "ECOPLANTAS_DEV_QA_t281"
 DOMAIN = "ecoplantas-piloto.stepsapp.cl"
 PORT = 8085
+ACME_CONFIG = Path("/etc/letsencrypt-ecoplantas-piloto")
+ACME_WORK = Path("/var/lib/letsencrypt-ecoplantas-piloto")
+ACME_LOGS = Path("/var/log/letsencrypt-ecoplantas-piloto")
 NATIVE = ("web_enterprise", "crm", "sale_management", "purchase_stock", "stock_account",
           "account_accountant", "l10n_cl", "mrp_mps", "sale_margin")
 CUSTOM = ("step_costing_driver", "step_agriculture_core", "step_agriculture_catalogs",
@@ -451,6 +454,39 @@ env.cr.rollback()
         (ROOT / f"{DB}-remove-review-session.log").unlink(missing_ok=True)
 
 
+def enable_certificate_renewal():
+    service = APP + "-cert-renew.service"
+    timer = APP + "-cert-renew.timer"
+    root = Path("/etc/systemd/system")
+    marker = "# EcoPlantas T281 dedicated certificate\n"
+    definitions = {
+        service: marker + f"""[Unit]
+Description=Renew the independent EcoPlantas demo certificate
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart={shutil.which('certbot')} renew --quiet --config-dir {ACME_CONFIG} --work-dir {ACME_WORK} --logs-dir {ACME_LOGS} --deploy-hook "/usr/bin/systemctl reload nginx"
+""",
+        timer: marker + f"""[Unit]
+Description=Check the independent EcoPlantas demo certificate daily
+[Timer]
+OnCalendar=*-*-* 08:40:00
+RandomizedDelaySec=25min
+Persistent=true
+Unit={service}
+[Install]
+WantedBy=timers.target
+""",
+    }
+    for name, content in definitions.items():
+        path = root / name
+        assert not path.exists() or path.read_text().startswith(marker), str(path)
+        path.write_text(content)
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", "--now", timer)
+    run("systemctl", "is-active", "--quiet", timer)
+
+
 def enable_https():
     live = json.loads((ROOT / "live.json").read_text())
     assert live["database"] == DB and live["mode"] == "demo"
@@ -463,7 +499,7 @@ def enable_https():
     marker = "# Steps EcoPlantas independent demo T281\n"
     assert not site.exists() or site.read_text().startswith(marker)
     assert not enabled.exists() or enabled.is_symlink() and enabled.resolve() == site
-    certificate = Path("/etc/letsencrypt/live") / DOMAIN
+    certificate = ACME_CONFIG / "live" / DOMAIN
     challenge = "location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; try_files $uri =404; }"
     if not (certificate / "fullchain.pem").exists():
         site.write_text(marker + f"""server {{
@@ -476,7 +512,9 @@ location / {{ return 503; }}
             enabled.symlink_to(site)
         run("nginx", "-t")
         run("systemctl", "reload", "nginx")
-        run("certbot", "certonly", "--non-interactive", "--webroot", "-w", "/var/www/letsencrypt", "-d", DOMAIN)
+        run("certbot", "certonly", "--non-interactive", "--agree-tos", "--register-unsafely-without-email",
+            "--config-dir", ACME_CONFIG, "--work-dir", ACME_WORK, "--logs-dir", ACME_LOGS,
+            "--webroot", "-w", "/var/www/letsencrypt", "-d", DOMAIN)
     site.write_text(marker + f"""server {{
 listen 80; listen [::]:80; server_name {DOMAIN};
 {challenge}
@@ -513,6 +551,7 @@ proxy_read_timeout 180s;
                 raise
             time.sleep(2)
     assert local == https
+    enable_certificate_renewal()
     private_json(ROOT / "https.json", {"url": "https://" + DOMAIN, "proof": https, "commit": live["commit"]})
     print("T281_DEMO_HTTPS_OK", "https://" + DOMAIN + https["route"], flush=True)
 
