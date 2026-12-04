@@ -299,6 +299,17 @@ try:
                 assert operation.default_location_src_id.usage == 'internal', codes
         stock_menu = env.ref('stock.menu_stock_root')
         assert stock_menu.active and stock_menu.id in env['ir.ui.menu']._visible_menu_ids()
+        if 'inventory_picking_id' in env['step.hrs.machinery']._fields:
+            legacy = picking.search([('name', '=', 'MQ-CONS/00003'), ('state', '=', 'done')])
+            if legacy:
+                orders = env['step.hrs.machinery'].search([('inventory_picking_id', 'in', legacy.ids)])
+                assert orders, 'Keep the original machinery transfer relation'
+                for order in orders:
+                    expected = -sum(order.inventory_picking_id.move_ids.stock_valuation_layer_ids.mapped('value'))
+                    assert expected and order.step_inventory_consumption_cost == expected
+                print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 279,
+                    'existing_machinery_consumption': legacy.mapped('name'),
+                    'costs': orders.mapped('step_inventory_consumption_cost')}))
     lifecycle = 'mobile_state_date' in env['step.cosecha.registry']._fields
     crew_attendance = 'harvest_crew_id' in env['hr.attendance']._fields if 'hr.attendance' in env else False
     if lifecycle:
