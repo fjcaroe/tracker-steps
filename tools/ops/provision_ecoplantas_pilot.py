@@ -90,6 +90,33 @@ def restrict_role():
         raise
 
 
+def complete_native_dependencies(native_root, custom_root):
+    roots = [Path(entry.strip()) for entry in config("/etc/dev_odoo18.conf")["options"]["addons_path"].split(",")]
+    visited = set()
+
+    def include(name):
+        if name in visited:
+            return
+        visited.add(name)
+        if name in CUSTOM:
+            directory = custom_root / name
+        else:
+            assert not name.startswith(("step_", "studio_", "l10n_cl_simpledigital")), name
+            directory = native_root / name
+            if not directory.is_dir():
+                source = next((root / name for root in roots if (root / name / "__manifest__.py").is_file()), None)
+                assert source, f"Missing native dependency {name}"
+                code = (source / "__manifest__.py").read_text(encoding="utf-8")
+                manifest = ast.literal_eval(code)
+                assert ("Part of Odoo" in code or "Odoo" in manifest.get("author", "")), name
+                shutil.copytree(source, directory, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
+        manifest = ast.literal_eval((directory / "__manifest__.py").read_text(encoding="utf-8"))
+        for dependency in manifest.get("depends", []):
+            include(dependency)
+
+    for name in (*NATIVE, *CUSTOM):
+        include(name)
+
 def package(source, commit, payload):
     assert not ROOT.exists() and not db_exists(QA) and not db_exists(DB)
     assert not query("postgres", f"SELECT 1 FROM pg_roles WHERE rolname='{ROLE}'")
@@ -117,6 +144,7 @@ def package(source, commit, payload):
     release.mkdir()
     for name in CUSTOM:
         shutil.copytree(source / name, release / name)
+    complete_native_dependencies(ROOT / "native-addons", release)
     for path in (ROOT / "runtime", ROOT / "native-addons", release):
         for entry in (path, *path.rglob("*")):
             os.chown(entry, 0, uid.pw_gid)
