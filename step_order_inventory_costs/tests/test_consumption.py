@@ -23,8 +23,25 @@ class TestOrderConsumption(TransactionCase):
             })
         source = picking_type.default_location_src_id
         destination = picking_type.default_location_dest_id
+        accounts = self.env['account.account']
+        valuation, expense = accounts.create([
+            {'name': 'T279 existencias', 'code': 'T279V', 'account_type': 'asset_current',
+             'company_ids': [Command.set(company.ids)]},
+            {'name': 'T279 consumo', 'code': 'T279C', 'account_type': 'expense',
+             'company_ids': [Command.set(company.ids)]},
+        ])
+        journal = self.env['account.journal'].create({
+            'name': 'T279 Inventario', 'code': 'T279', 'type': 'general', 'company_id': company.id,
+        })
+        category = self.env['product.category'].create({
+            'name': 'T279 insumos', 'property_valuation': 'real_time',
+            'property_stock_valuation_account_id': valuation.id,
+            'property_stock_account_input_categ_id': expense.id,
+            'property_stock_account_output_categ_id': expense.id,
+            'property_stock_journal': journal.id,
+        })
         product = self.env['product.product'].create({
-            'name': 'T279 insumo', 'is_storable': True, 'standard_price': 10,
+            'name': 'T279 insumo', 'is_storable': True, 'standard_price': 10, 'categ_id': category.id,
         })
         self.env['stock.quant']._update_available_quantity(product, source, 5)
         farm = self.env['step.fundo'].create({'name': 'T279 fundo', 'company_id': company.id})
@@ -73,6 +90,9 @@ class TestOrderConsumption(TransactionCase):
         issue.button_validate()
         self.assertEqual(issue.state, 'done')
         self.assertEqual(issue.move_ids.move_line_ids.analytic_distribution, distribution)
+        accounts = issue.move_ids.stock_valuation_layer_ids.account_move_id.line_ids
+        self.assertTrue(accounts)
+        self.assertEqual(accounts.filtered(lambda row: row.account_id == expense).analytic_distribution, distribution)
         self.assertEqual(order.step_inventory_consumption_cost, 30)
         self.assertEqual(order.harvest_cost_base, 30)
         with self.assertRaises(UserError), self.cr.savepoint():
