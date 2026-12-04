@@ -13,7 +13,7 @@ import shutil
 import socket
 import subprocess
 import time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from move_ecoplantas_to_development import (
     REPO, config, dump, file_hash, modules, odoo, package_hash, query, run, write_config,
@@ -321,9 +321,135 @@ WantedBy=multi-user.target
     print("T281_DEMO_AVAILABLE_LOCALLY", flush=True)
 
 
+def verify_http(origin):
+    out = cmd(DB, "review-session", """
+import json
+from odoo import http
+company = env.ref('base.main_company')
+user = env.ref('base.user_admin')
+plan = env.ref('steps_nursery_pilot.plan_MRP10000')
+action = env.ref('step_nursery_operations.action_nursery_plan')
+menu = env.ref('step_nursery_operations.menu_nursery_plan')
+session = http.root.session_store.new()
+session.update({'db':env.cr.dbname,'uid':user.id,'login':user.login,
+    'context':dict(user.with_user(user).context_get(),allowed_company_ids=company.ids),
+    'session_token':user._compute_session_token(session.sid)})
+http.root.session_store.save(session)
+print('T281_HTTP_PROOF ' + json.dumps({'session':session.sid,'company':company.id,
+    'plan':plan.id,'action':action.id,'menu':menu.id}))
+env.cr.rollback()
+""")
+    server_log = ROOT / f"{DB}-review-session.log"
+    try:
+        data, = [json.loads(line.split(" ", 1)[1]) for line in out.splitlines() if line.startswith("T281_HTTP_PROOF ")]
+    finally:
+        server_log.unlink(missing_ok=True)
+    cookie = {"Cookie": "session_id=" + data["session"]}
+
+    def rpc(path, params):
+        message = json.dumps({"jsonrpc": "2.0", "method": "call", "id": 1, "params": params}).encode()
+        request = Request(origin + path, data=message, headers=dict(cookie, **{"Content-Type": "application/json"}))
+        with urlopen(request, timeout=30) as response:
+            result = json.load(response)
+        assert "result" in result, result.get("error", {}).get("message", "Odoo request failed")
+        return result["result"]
+
+    try:
+        info = rpc("/web/session/get_session_info", {})
+        assert info["db"] == DB and info["uid"] and len(info["user_companies"]["allowed_companies"]) == 1
+        route = f"/odoo/action-{data['action']}?cids={data['company']}"
+        with urlopen(Request(origin + route, headers=cookie), timeout=45) as response:
+            assert response.status == 200 and "/web/login" not in response.geturl() and b"web.assets" in response.read()
+        model = "step.nursery.plan"
+        target = "/web/dataset/call_kw/" + model
+        api = {"model": model, "kwargs": {"context": {"allowed_company_ids": [data["company"]]}}}
+        plan, = rpc(target + "/web_read", dict(api, method="web_read",
+                    args=[[data["plan"]], {"tray_count": {}, "sowing_units": {}}]))
+        assert (plan["tray_count"], plan["sowing_units"]) == (10000, 2060000)
+        form = rpc(target + "/get_view", dict(api, method="get_view", args=[False, "form"]))
+        assert "<form" in form["arch"]
+        return {"database": DB, "route": route, "tray_count": plan["tray_count"],
+                "sowing_units": plan["sowing_units"], "form": True}
+    finally:
+        cmd(DB, "remove-review-session", f"""
+from odoo import http
+entry = http.root.session_store.get({data['session']!r})
+if entry.get('db') == env.cr.dbname:
+    http.root.session_store.delete(entry)
+env.cr.rollback()
+""")
+        (ROOT / f"{DB}-remove-review-session.log").unlink(missing_ok=True)
+
+
+def enable_https():
+    live = json.loads((ROOT / "live.json").read_text())
+    assert live["database"] == DB and live["mode"] == "demo"
+    host_ip = json.loads((Path(__file__).with_name("environments.json")).read_text())["public_ip"]
+    answers = {row[4][0] for row in socket.getaddrinfo(DOMAIN, 443, family=socket.AF_INET)}
+    assert answers == {host_ip}, f"The demo domain must resolve to the registered host: {DOMAIN}"
+    local = verify_http(f"http://127.0.0.1:{PORT}")
+    site = Path("/etc/nginx/sites-available") / DOMAIN
+    enabled = Path("/etc/nginx/sites-enabled") / DOMAIN
+    marker = "# Steps EcoPlantas independent demo T281\n"
+    assert not site.exists() or site.read_text().startswith(marker)
+    assert not enabled.exists() or enabled.is_symlink() and enabled.resolve() == site
+    certificate = Path("/etc/letsencrypt/live") / DOMAIN
+    challenge = "location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; try_files $uri =404; }"
+    if not (certificate / "fullchain.pem").exists():
+        site.write_text(marker + f"""server {{
+listen 80; listen [::]:80; server_name {DOMAIN};
+{challenge}
+location / {{ return 503; }}
+}}
+""")
+        if not enabled.is_symlink():
+            enabled.symlink_to(site)
+        run("nginx", "-t")
+        run("systemctl", "reload", "nginx")
+        run("certbot", "certonly", "--non-interactive", "--webroot", "-w", "/var/www/letsencrypt", "-d", DOMAIN)
+    site.write_text(marker + f"""server {{
+listen 80; listen [::]:80; server_name {DOMAIN};
+{challenge}
+location / {{ return 308 https://{DOMAIN}$request_uri; }}
+}}
+server {{
+listen 443 ssl http2; listen [::]:443 ssl http2; server_name {DOMAIN};
+ssl_certificate {certificate}/fullchain.pem;
+ssl_certificate_key {certificate}/privkey.pem;
+include /etc/letsencrypt/options-ssl-nginx.conf;
+ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+client_max_body_size 100m;
+add_header Strict-Transport-Security "max-age=31536000" always;
+location ^~ /web/database {{ return 404; }}
+location / {{
+proxy_pass http://127.0.0.1:{PORT};
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto https;
+proxy_read_timeout 180s;
+}}
+}}
+""")
+    if not enabled.is_symlink():
+        enabled.symlink_to(site)
+    run("nginx", "-t")
+    run("systemctl", "reload", "nginx")
+    for attempt in range(12):
+        try:
+            https = verify_http("https://" + DOMAIN)
+            break
+        except OSError:
+            if attempt == 11:
+                raise
+            time.sleep(2)
+    assert local == https
+    private_json(ROOT / "https.json", {"url": "https://" + DOMAIN, "proof": https, "commit": live["commit"]})
+    print("T281_DEMO_HTTPS_OK", "https://" + DOMAIN + https["route"], flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("package", "certify", "publish"))
+    parser.add_argument("action", choices=("package", "certify", "publish", "https"))
     parser.add_argument("payload", type=Path)
     parser.add_argument("--commit")
     args = parser.parse_args()
@@ -335,6 +461,8 @@ if __name__ == "__main__":
             package(REPO, args.commit, args.payload)
         elif args.action == "certify":
             certify(args.payload)
-        else:
+        elif args.action == 'publish':
             publish(args.payload)
+        else:
+            enable_https()
 
