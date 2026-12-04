@@ -262,6 +262,25 @@ try:
             name: {} for name in ('date', 'total_cost', 'machinery_usd_rate_date', 'machinery_usd_rate', 'machinery_cost_usd')
         })
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 278, 'machinery_form': True, 'case': data}, default=str))
+    if 'step_machinery_order_costs' in EXPECTED:
+        form = env['step.hrs.machinery'].get_view(
+            view_id=env.ref('step_machinery.view_step_hrs_machinery_form').id, view_type='form',
+        )
+        form_arch = etree.fromstring(form['arch'])
+        for field, target in (
+            ('step_activity_order_id', 'step.tarja'),
+            ('step_machinery_order_id', 'step.hrs.machinery'),
+            ('step_packing_order_id', 'step.packing.production'),
+        ):
+            assert form_arch.xpath(f".//field[@name='{field}']"), field
+            assert env['step.hrs.machinery']._fields[field].comodel_name == target
+        for model, view_id in (
+            ('step.tarja', 'step_hr.view_step_tarja_form'),
+            ('step.packing.production', 'step_packing_operations.view_packing_production_form'),
+            ('step.agriculture.application', 'step_agriculture_records.view_application_form'),
+        ):
+            view = env[model].get_view(view_id=env.ref(view_id).id, view_type='form')
+            assert etree.fromstring(view['arch']).xpath(".//field[@name='step_received_machinery_cost']"), model
     lifecycle = 'mobile_state_date' in env['step.cosecha.registry']._fields
     crew_attendance = 'harvest_crew_id' in env['hr.attendance']._fields if 'hr.attendance' in env else False
     if lifecycle:

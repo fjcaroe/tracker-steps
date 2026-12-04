@@ -1,0 +1,84 @@
+<odoo>
+    <record id="view_machinery_order_costs" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.order.costs</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form"/>
+        <field name="arch" type="xml">
+            <field name="folio" position="after">
+                <field name="company_id" invisible="1"/>
+                <field name="invoice_id" invisible="1"/>
+                <field name="step_activity_order_id" domain="[('company_id', '=', company_id)]"
+                       options="{'no_create': True}" readonly="state == 'accounted' or invoice_id"/>
+                <field name="step_machinery_order_id" domain="[('company_id', '=', company_id), ('id', '!=', id)]"
+                       options="{'no_create': True}" readonly="state == 'accounted' or invoice_id"/>
+                <field name="step_packing_order_id" domain="[('company_id', '=', company_id)]"
+                       options="{'no_create': True}" readonly="state == 'accounted' or invoice_id"/>
+            </field>
+            <xpath expr="//page[@name='hrs_machinery_line_cost']" position="after">
+                <page name="supporting_machinery" string="Maquinaria imputada" invisible="not step_supporting_usage_ids">
+                    <group>
+                        <field name="currency_id" invisible="1"/>
+                        <field name="step_received_machinery_cost"/>
+                    </group>
+                    <field name="step_supporting_usage_ids" readonly="1">
+                        <list><field name="name"/><field name="date"/><field name="state"/><field name="total_cost"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_activities_machinery_cost" model="ir.ui.view">
+        <field name="name">step.tarja.received.machinery.cost</field>
+        <field name="model">step.tarja</field>
+        <field name="inherit_id" ref="step_hr.view_step_tarja_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//notebook[1]" position="inside">
+                <page name="supporting_machinery" string="Maquinaria imputada" invisible="not step_supporting_usage_ids">
+                    <group>
+                        <field name="step_machinery_currency_id" invisible="1"/>
+                        <field name="step_received_machinery_cost"/>
+                    </group>
+                    <field name="step_supporting_usage_ids" readonly="1">
+                        <list><field name="name"/><field name="date"/><field name="state"/><field name="total_cost"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_packing_machinery_cost" model="ir.ui.view">
+        <field name="name">step.packing.production.received.machinery.cost</field>
+        <field name="model">step.packing.production</field>
+        <field name="inherit_id" ref="step_packing_operations.view_packing_production_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//notebook[1]" position="inside">
+                <page name="supporting_machinery" string="Maquinaria imputada" invisible="not step_supporting_usage_ids">
+                    <group>
+                        <field name="step_machinery_currency_id" invisible="1"/>
+                        <field name="step_received_machinery_cost"/>
+                    </group>
+                    <field name="step_supporting_usage_ids" readonly="1">
+                        <list><field name="name"/><field name="date"/><field name="state"/><field name="total_cost"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_bpa_machinery_cost" model="ir.ui.view">
+        <field name="name">step.agriculture.application.received.machinery.cost</field>
+        <field name="model">step.agriculture.application</field>
+        <field name="inherit_id" ref="step_agriculture_records.view_application_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//notebook[1]" position="inside">
+                <page name="supporting_machinery" string="Maquinaria imputada" invisible="not step_supporting_usage_ids">
+                    <group>
+                        <field name="currency_id" invisible="1"/>
+                        <field name="step_received_machinery_cost"/>
+                    </group>
+                    <field name="step_supporting_usage_ids" readonly="1">
+                        <list><field name="name"/><field name="date"/><field name="state"/><field name="total_cost"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

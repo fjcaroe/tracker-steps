@@ -472,6 +472,7 @@ def main():
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
+    parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
     parser.add_argument('--wait-for-lease', action='store_true', help='Queue this authorized ticket operation before reading its source baseline')
     parser.add_argument('--normalize-user-id', type=int)
     parser.add_argument('--expected-user-login')
@@ -502,6 +503,9 @@ def main():
         parser.error('--with-fruit-report-date requires --kind reception-excel')
     if args.with_interplant and args.kind != 'reception-excel':
         parser.error('--with-interplant requires --kind reception-excel')
+    if args.with_machinery_order_costs and (args.kind != 'harvest-operations' or
+            args.environment not in ('development', 'cerro', 'qa-cerro')):
+        parser.error('--with-machinery-order-costs requires harvest-operations in Desarrollo, Cerro or QA-Cerro')
     if args.with_activity_costs and args.kind != 'harvest-operations':
         parser.error('--with-activity-costs requires --kind harvest-operations')
     if args.with_mixed_pallet_settlement and args.kind != 'reception-excel':
@@ -774,6 +778,10 @@ def main():
     if args.with_activity_costs:
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES += ('step_activities_company',)
+    if args.with_machinery_order_costs:
+        MODULES += ('step_machinery_order_costs',)
+        BUSINESS = tuple(dict.fromkeys((*BUSINESS, 'step_hrs_machinery', 'step_packing_production',
+                                       'step_tarja', 'step_agriculture_application')))
     if args.with_master_access:
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES += ('step_application_profiles',)
@@ -922,8 +930,14 @@ def main():
     if args.kind in ('activities-company', 'activities-dashboard', 'activities-accounting-list'):
         assert query(database, "SELECT 1 FROM ir_module_module WHERE name='step_hr' AND state='installed'"), 'Use the installed Activities app'
     installed = json.loads(query(database, "SELECT COALESCE(json_object_agg(name,latest_version),'{}'::json) FROM ir_module_module WHERE state='installed' AND name IN (%s)" % ','.join("'%s'" % name for name in MODULES)))
+    if args.with_machinery_order_costs:
+        required = ('step_bpa_irrigation', 'step_cosecha_operations', 'step_activities_company',
+                    'step_packing_operations', 'step_harvest_container_control')
+        count = query(database, "SELECT count(*) FROM ir_module_module WHERE state='installed' AND name IN (%s)"
+                      % ','.join(repr(name) for name in required))
+        assert int(count) == len(required), 'T278 requires the installed native order models'
     if args.with_activity_costs:
-        assert set(installed) == set(MODULES), 'T274 updates the installed Activities and Harvest modules'
+        assert set(installed) == set(MODULES) - ({'step_machinery_order_costs'} if args.with_machinery_order_costs and 'step_machinery_order_costs' not in installed else set()), 'T274 updates the installed Activities and Harvest modules'
     if args.kind == 'packing':
         PACKING_INITIAL_MIGRATION = tuple(map(int, installed['step_packing_operations'].split('.'))) < (18, 0, 2, 8, 0)
     if args.kind == 'export':
