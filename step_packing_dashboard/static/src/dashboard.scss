@@ -29,6 +29,8 @@
             position: sticky;
             inset-inline-start: 0;
             z-index: 1;
+            min-inline-size: 7rem;
+            inline-size: 9rem;
             box-shadow: 1px 0 #d3dfd5;
         }
         tbody th[scope="row"] { background: #fff; }
@@ -38,7 +40,7 @@
             padding: 0;
             color: #125a49;
             font-weight: 600;
-            overflow-wrap: anywhere;
+            overflow-wrap: break-word;
             text-align: start;
             white-space: normal;
         }

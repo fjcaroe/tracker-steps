@@ -18,6 +18,7 @@ async function verifyTable(table) {
             width: region.clientWidth,
             contentWidth: region.scrollWidth,
             scroll: region.scrollLeft,
+            keyWidth: key.getBoundingClientRect().width,
             keyShift: Math.abs(key.getBoundingClientRect().left - before[0]),
             lastShift: Math.abs(last.getBoundingClientRect().left - before[1]),
             focused: document.activeElement === region,
@@ -58,7 +59,7 @@ async function main() {
             for (const table of await tables.all()) {
                 const observed = await verifyTable(table);
                 assert(observed.width >= 270 && observed.width <= 390 && observed.contentWidth > observed.width);
-                assert(observed.focused && observed.keyShift < 2 && observed.lastShift > 0);
+                assert(observed.focused && observed.keyWidth >= 95 && observed.keyShift < 2 && observed.lastShift > 0);
                 assert(observed.scroll > 0);
                 results.push({ label, ...observed });
             }
