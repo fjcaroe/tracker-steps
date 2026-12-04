@@ -9,6 +9,7 @@ from ..setup import configure_consumption_types
 class TestOrderConsumption(TransactionCase):
     def test_real_consumption_and_return_change_the_harvest_total(self):
         configure_consumption_types(self.env)
+        self.env['ir.config_parameter'].sudo().set_param('stock_analytic.limit_validation_to_opt_in', '1')
         company = self.env.company
         picking = self.env['stock.picking']
         picking_type = self.env['stock.picking.type'].search([
@@ -64,7 +65,15 @@ class TestOrderConsumption(TransactionCase):
         account = self.env['account.analytic.account'].create({
             'name': 'T279 centro', 'company_id': company.id, 'plan_id': plan.id,
         })
-        distribution = {str(account.id): 100.0}
+        required = self.env['account.analytic.plan'].sudo().with_company(company).get_relevant_plans(
+            product=product.id, picking_type=picking_type.id, business_domain='stock_move', company_id=company.id,
+        )
+        for dimension in required:
+            if dimension['applicability'] == 'mandatory' and dimension['id'] != plan.id:
+                account |= self.env['account.analytic.account'].create({
+                    'name': 'T279 dimensión obligatoria', 'company_id': company.id, 'plan_id': dimension['id'],
+                })
+        distribution = {','.join(map(str, sorted(account.ids))): 100.0}
 
         issue = picking.create({
             'picking_type_id': picking_type.id, 'company_id': company.id,
@@ -108,3 +117,22 @@ class TestOrderConsumption(TransactionCase):
         self.assertEqual(reversal.step_consumption_harvest_id, order)
         self.assertEqual(order.step_inventory_consumption_cost, 20)
         self.assertEqual(order.harvest_cost_base, 20)
+
+        outgoing = picking_type.warehouse_id.out_type_id or self.env['stock.picking.type'].search([
+            ('company_id', '=', company.id), ('code', '=', 'outgoing'),
+        ], limit=1)
+        customer = self.env.ref('stock.stock_location_customers')
+        delivery = picking.create({
+            'picking_type_id': outgoing.id, 'company_id': company.id,
+            'location_id': source.id, 'location_dest_id': customer.id,
+            'move_ids': [Command.create({
+                'name': product.name, 'product_id': product.id, 'product_uom': product.uom_id.id,
+                'product_uom_qty': 1, 'location_id': source.id, 'location_dest_id': customer.id,
+            })],
+        })
+        delivery.action_confirm()
+        delivery.action_assign()
+        delivery.move_ids.picked = True
+        delivery.button_validate()
+        self.assertEqual(delivery.state, 'done')
+        self.assertFalse(delivery.move_ids.analytic_distribution)

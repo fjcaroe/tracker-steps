@@ -1209,7 +1209,7 @@ def main():
             assert snapshot(qa_db) == before, 'Business amounts/rows changed during migration'
             if args.with_inventory_order_costs:
                 from configure_inventory_order_costs import configure
-                configure(base, options, qa_db, staged, opts, stage)
+                configure(base, options, qa_db, staged, opts, stage, new_stock_analytic='stock_analytic' in install)
             if args.reception_lot_plan:
                 repair_receipt_lots(base, options, qa_db, staged, opts, stage, args.reception_lot_plan)
             if args.reception_product_plan:
@@ -1435,7 +1435,8 @@ def main():
                 assert snapshot(database) == before, 'Business migration check failed'
                 if args.with_inventory_order_costs:
                     from configure_inventory_order_costs import configure
-                    configure(base, options, database, release_root, opts, stage)
+                    configure(base, options, database, release_root, opts, stage,
+                              new_stock_analytic='stock_analytic' in install)
                 if args.reception_lot_plan:
                     repair_receipt_lots(base, options, database, release_root, opts, stage, args.reception_lot_plan)
                 if args.reception_product_plan:

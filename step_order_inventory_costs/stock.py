@@ -89,6 +89,13 @@ class StockPicking(models.Model):
                 raise UserError(_('El consumo exige un origen interno y un destino de producción.'))
             if any(not move.product_id.is_storable for move in active_moves):
                 raise UserError(_('Use productos con seguimiento de inventario para registrar un consumo valorizado.'))
+            if not picking.env.context.get('validate_analytic'):
+                for move in active_moves:
+                    if move._need_validate_distribution():
+                        move.with_context(validate_analytic=True)._validate_distribution(
+                            product=move.product_id.id, picking_type=picking.picking_type_id.id,
+                            business_domain='stock_move', company_id=picking.company_id.id,
+                        )
         return super()._action_done()
 
     def _step_legacy_consumption_order(self, field):
