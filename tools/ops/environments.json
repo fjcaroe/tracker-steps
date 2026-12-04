@@ -111,6 +111,19 @@
       "role": "customer-demo",
       "deploy_enabled": false,
       "authorization": "T176 y confirmación del solicitante: base independiente de demostración, sin traslado de suscripción"
+    },
+    "ecoplantas-piloto": {
+      "label": "EcoPlantas — piloto independiente",
+      "url": "https://ecoplantas-piloto.stepsapp.cl",
+      "port": 8085,
+      "listen_ip": "127.0.0.1",
+      "database": "ECOPLANTAS_PILOTO",
+      "service": "odoo18-ecoplantas-piloto.service",
+      "config": "/opt/steps-demos/ecoplantas-piloto/ECOPLANTAS_PILOTO.conf",
+      "role": "customer-demo",
+      "source": "development",
+      "deploy_enabled": false,
+      "authorization": "T281 y confirmación del solicitante: demo del piloto vigente y conversión gradual sujeta a aceptación del cliente"
     }
   },
   "policy": {

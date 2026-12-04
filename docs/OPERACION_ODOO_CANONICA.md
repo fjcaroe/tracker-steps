@@ -8,6 +8,37 @@ y Maquinaria. Verificar la OT OC00005-25-nov de Cerro. La incorporación de
 consumos de Inventario depende de identificar una entrega validada y su OT
 en T279. Certificar en copias de Desarrollo, Cerro y QA-Cerro antes de publicar.
 
+### T281 — Piloto independiente de EcoPlantas
+
+El solicitante confirmó que la base propia comienza como demo del piloto actual
+de Desarrollo. La misma base podrá pasar gradualmente a operación una vez que
+EcoPlantas apruebe cada etapa. El circuito de QA de ingeniería sigue en Desarrollo.
+
+`ECOPLANTAS_PILOTO` usa `https://ecoplantas-piloto.stepsapp.cl`, servicio
+`odoo18-ecoplantas-piloto`, puerto local 8085, filestore, código, configuración,
+rol de base de datos y registro Enterprise propios. Usa los módulos de vivero
+del piloto y el mismo set privado. Los maestros agrícolas del catálogo canónico
+se instalan sin dependencias de RR. HH. La demo histórica T176 conserva su
+dominio y servicio. Solo se transfiere el set de evaluación de EcoPlantas.
+Los ejemplos de compras y ventas quedan en borrador. El acceso inicial corresponde
+al administrador interno. Correo y tareas programadas inactivos y salida de red
+restringida al loopback.
+
+`tools/ops/provision_ecoplantas_pilot.py` prepara el paquete (`package`), prueba
+el flujo completo en una base privada (`certify`), restaura la misma imagen
+certificada en la base independiente (`publish`) y verifica sesión, formulario
+y datos del piloto en el dominio dedicado (`https`). El enlace HTTPS requiere
+un registro A propio en la zona de Steps y un certificado antes de habilitarlo.
+Usar el bloqueo compartido. Archivar el respaldo decodificado y los resultados
+de la prueba. El set privado no se incluye en Git.
+
+Antes de activar una parte operativa, registrar la aceptación de EcoPlantas,
+validar usuarios y permisos, los datos reales de apertura y las integraciones
+que corresponda activar. Acordar la suscripción propia antes de la operación.
+Separar los ejemplos de evaluación de los primeros movimientos reales.
+Cada cambio se prueba en una copia, con respaldo y aprobación de esa etapa.
+
+
 ### Evaluación de almácigos de EcoPlantas
 
 La evaluación usa únicamente la empresa EcoPlantas de Desarrollo (LAB_TAREAS).
