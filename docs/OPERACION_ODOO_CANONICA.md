@@ -7,6 +7,10 @@ los costos complementarios que ya están imputados a la OT desde Actividades
 y Maquinaria. Verificar la OT OC00005-25-nov de Cerro. La incorporación de
 consumos de Inventario depende de identificar una entrega validada y su OT
 en T279. Certificar en copias de Desarrollo, Cerro y QA-Cerro antes de publicar.
+La autorización posterior para T280 indica publicar el desglose existente primero
+en Cerro El Plomo y después en QA-Cerro, dejando la integración de Inventario
+pendiente en T279. Verificar columnas y formulario nativo con el perfil existente
+en cada destino. La comprobación por navegador usa una sesión temporal privada.
 
 ### T281 — Piloto independiente de EcoPlantas
 
