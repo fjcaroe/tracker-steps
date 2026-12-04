@@ -63,20 +63,15 @@ class TestOrderConsumption(TransactionCase):
         })
         distribution = {str(account.id): 100.0}
 
-        def transfer(src, dst, qty, origin=None):
-            return picking.create({
-                'picking_type_id': picking_type.id, 'company_id': company.id,
-                'location_id': src.id, 'location_dest_id': dst.id,
-                'return_id': origin.id if origin else False,
-                'move_ids': [Command.create({
-                    'name': product.name, 'product_id': product.id, 'product_uom': product.uom_id.id,
-                    'product_uom_qty': qty, 'location_id': src.id, 'location_dest_id': dst.id,
-                    'origin_returned_move_id': origin.move_ids.id if origin else False,
-                    'analytic_distribution': distribution,
-                })],
-            })
-
-        issue = transfer(source, destination, 3)
+        issue = picking.create({
+            'picking_type_id': picking_type.id, 'company_id': company.id,
+            'location_id': source.id, 'location_dest_id': destination.id,
+            'move_ids': [Command.create({
+                'name': product.name, 'product_id': product.id, 'product_uom': product.uom_id.id,
+                'product_uom_qty': 3, 'location_id': source.id, 'location_dest_id': destination.id,
+                'analytic_distribution': distribution,
+            })],
+        })
         issue.action_confirm()
         issue.action_assign()
         issue.move_ids.picked = True
@@ -92,15 +87,17 @@ class TestOrderConsumption(TransactionCase):
         self.assertEqual(issue.move_ids.move_line_ids.analytic_distribution, distribution)
         accounts = issue.move_ids.stock_valuation_layer_ids.account_move_id.line_ids
         self.assertTrue(accounts)
-        self.assertEqual(accounts.filtered(lambda row: row.account_id == expense).analytic_distribution, distribution)
+        self.assertEqual(accounts.filtered(lambda row: row.account_id != valuation).analytic_distribution, distribution)
         self.assertEqual(order.step_inventory_consumption_cost, 30)
         self.assertEqual(order.harvest_cost_base, 30)
         with self.assertRaises(UserError), self.cr.savepoint():
             issue.step_consumption_harvest_id = False
 
-        reversal = transfer(destination, source, 1, origin=issue)
-        reversal.action_confirm()
-        reversal.action_assign()
+        wizard = self.env['stock.return.picking'].with_context(
+            active_model='stock.picking', active_id=issue.id, active_ids=issue.ids,
+        ).create({'picking_id': issue.id})
+        wizard.product_return_moves.quantity = 1
+        reversal = picking.browse(wizard.action_create_returns()['res_id'])
         reversal.move_ids.quantity = 1
         reversal.move_ids.picked = True
         reversal.button_validate()

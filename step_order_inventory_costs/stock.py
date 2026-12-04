@@ -69,7 +69,10 @@ class StockPicking(models.Model):
             field = picking.step_consumption_order_field
             if not field:
                 continue
+            active_moves = picking.move_ids.filtered(lambda move: move.state not in ('cancel', 'done'))
             if picking.return_id:
+                if any(move.origin_returned_move_id.picking_id != picking.return_id for move in active_moves):
+                    raise UserError(_('Devuelva las líneas desde el traslado de consumo original.'))
                 prior = picking.return_id[field]
                 if prior and not picking[field]:
                     picking[field] = prior
@@ -81,7 +84,6 @@ class StockPicking(models.Model):
                 raise UserError(_('Seleccione la OT correspondiente antes de validar el consumo.'))
             if not picking[field]:
                 picking[field] = order
-            active_moves = picking.move_ids.filtered(lambda move: move.state not in ('cancel', 'done'))
             if any(move.location_id.usage != 'internal' or move.location_dest_id.usage != 'production'
                    for move in active_moves):
                 raise UserError(_('El consumo exige un origen interno y un destino de producción.'))
