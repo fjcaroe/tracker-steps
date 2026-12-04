@@ -22,16 +22,43 @@
     .o_export_tip { padding: 9px; margin-top: 9px; }
     .o_export_comparison { margin-top: 18px; }
     .o_export_filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
-    .o_export_filters label { min-width: 150px; font-weight: 600; }
+    .o_export_filters label { flex: 0 1 12rem; min-width: 0; font-weight: 600; }
     .o_export_filters select { margin-top: 4px; }
     .o_export_comparison_tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .o_export_comparison h3 { font-size: 17px; }
-    .o_export_table_scroll { overflow-x: auto; }
-    .o_export_comparison table { min-width: 620px; width: 100%; font-size: 12px; }
-    .o_export_comparison th, .o_export_comparison td { padding: 8px; border-bottom: 1px solid var(--ex-line); }
-    .o_export_comparison thead { background: #edf5e8; }
-    .o_export_comparison tfoot { font-weight: 700; background: #f5f8f4; }
+    .o_export_comparison_tables > div { min-width: 0; }
+    .o_export_table_scroll {
+        max-inline-size: 100%;
+        overflow-x: auto;
+        &:focus-visible { outline: 2px solid var(--ex-strong, #235743); outline-offset: -2px; }
+    }
+    .o_export_comparison {
+        table { min-width: 620px; width: 100%; font-size: 12px; border-collapse: separate; border-spacing: 0; }
+        th, td { padding: 8px; border-bottom: 1px solid var(--ex-line); }
+        thead, thead th:first-child { background: #edf5e8; }
+        thead tr:first-child > th:nth-child(3) { background: #dfeddf; }
+        tfoot, tfoot th[scope="row"] { font-weight: 700; background: #f5f8f4; }
+        tbody th[scope="row"] { background: #fff; }
+        thead th[rowspan], th[scope="row"] {
+            position: sticky;
+            inset-inline-start: 0;
+            z-index: 1;
+            width: 10rem;
+            max-inline-size: 10rem;
+            overflow-wrap: anywhere;
+            box-shadow: 1px 0 var(--ex-line);
+        }
+        thead tr:nth-child(2) > th:nth-child(4),
+        tbody td:nth-child(5), tfoot td:nth-child(5) { border-inline-start: 1px solid var(--ex-line); }
+    }
     .o_export_comparison .o_export_number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
     @media (max-width: 1400px) { .o_export_comparison_tables { grid-template-columns: 1fr; } }
-    @media (max-width: 620px) { .o_export_filters label { width: 100%; } .o_export_hero { min-height: 0; } }
+    @media (max-width: 620px) {
+        .o_export_filters label { flex: 1 1 8rem; }
+        .o_export_hero { min-height: 0; }
+        .o_export_comparison thead th[rowspan], .o_export_comparison th[scope="row"] {
+            width: 6.5rem;
+            max-inline-size: 6.5rem;
+        }
+    }
 }

@@ -16,7 +16,9 @@
     <p t-if="state.comparisonLoading" role="status">Cargando comparativo…</p>
     <div t-elif="state.comparison" class="o_export_comparison_tables">
      <t t-foreach="[{key: 'species', title: 'Por especie'}, {key: 'programs', title: 'Por programa de venta'}]" t-as="group" t-key="group.key">
-      <div><h3><t t-esc="group.title"/></h3><div class="o_export_table_scroll"><table>
+      <div>
+       <h3 t-att-id="'export-comparison-' + group.key"><t t-esc="group.title"/></h3>
+       <div class="o_export_table_scroll" tabindex="0" role="region" t-att-aria-labelledby="'export-comparison-' + group.key"><table>
        <thead><tr><th rowspan="2" scope="col"><t t-esc="group.title"/></th><th colspan="3" scope="colgroup">Planificado</th><th colspan="3" scope="colgroup">Real</th></tr><tr><th scope="col">Kilos</th><th scope="col">Monto USD</th><th scope="col">Precio kg</th><th scope="col">Kilos</th><th scope="col">Monto USD</th><th scope="col">Precio kg</th></tr></thead>
        <tbody><tr t-foreach="state.comparison[group.key].rows" t-as="row" t-key="row.key"><th scope="row"><t t-esc="row.name"/></th><td t-foreach="['planned_kg','planned_usd','planned_price','actual_kg','actual_usd','actual_price']" t-as="key" t-key="key" class="o_export_number"><t t-esc="formatValue(row[key])"/></td></tr><tr t-if="!state.comparison[group.key].rows.length"><td colspan="7">No hay datos para los filtros seleccionados.</td></tr></tbody>
        <tfoot><tr><th scope="row">Totales</th><td t-foreach="['planned_kg','planned_usd','planned_price','actual_kg','actual_usd','actual_price']" t-as="key" t-key="key" class="o_export_number"><t t-esc="formatValue(state.comparison[group.key].total[key])"/></td></tr></tfoot>
