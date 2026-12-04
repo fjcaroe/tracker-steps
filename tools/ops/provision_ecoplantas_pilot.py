@@ -176,7 +176,7 @@ company.write({{'name':'EcoPlantas','country_id':env.ref('base.cl').id,'currency
 env.ref('base.CLP').active = True
 admin = env.ref('base.user_admin')
 profile = {account!r}
-admin.with_context(no_reset_password=True, tracking_disable=True, mail_notrack=True).write(
+admin.with_context(no_reset_password=True, tracking_disable=True, mail_notrack=True, mail_notify_force_send=False).write(
     {{'login':profile['login'],'name':profile['name'],'lang':'es_CL','tz':'America/Santiago'}})
 env.cr.execute('UPDATE res_users SET password=%s WHERE id=%s', [profile['password'], admin.id])
 env.cr.commit()
@@ -218,6 +218,10 @@ env.cr.commit()
 
 def proof(db, payload, exercise=False):
     spec = run_pilot(app_config(db), db, ROLE, ROOT, payload, exercise=exercise, binary=BIN)
+    if db == QA:
+        # The fresh admin profile can queue native security alerts before the demo has SMTP.
+        assert not query(QA, "SELECT id FROM mail_mail WHERE state='sent' LIMIT 1")
+        query(QA, "UPDATE mail_mail SET state='cancel' WHERE state IN ('outgoing','exception')")
     keys = query(db, "SELECT name FROM ir_model_data WHERE module='steps_nursery_pilot' ORDER BY name").splitlines()
     identity = lambda name: query(name, "SELECT value FROM ir_config_parameter WHERE key='database.uuid'")
     assert identity(db) and identity(db) != identity("LAB_TAREAS") and identity(db) != identity("ECOPLANTAS")
