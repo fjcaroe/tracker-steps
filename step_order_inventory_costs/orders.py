@@ -31,9 +31,8 @@ class ActivityOrder(models.Model):
     _inherit = 'step.tarja'
 
     step_consumption_ids = fields.One2many('stock.picking', 'step_consumption_activity_id', string='Consumos de inventario')
-    step_consumption_currency_id = fields.Many2one(related='company_id.currency_id')
     step_inventory_consumption_cost = fields.Monetary(
-        'Consumo valorizado', currency_field='step_consumption_currency_id', compute='_compute_inventory_consumption',
+        'Consumo valorizado', currency_field='activity_currency_id', compute='_compute_inventory_consumption',
     )
 
     @api.depends('step_consumption_ids.state', 'step_consumption_ids.move_ids.stock_valuation_layer_ids.value')

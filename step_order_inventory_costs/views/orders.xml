@@ -56,7 +56,7 @@
             <xpath expr="//sheet//notebook[1]" position="inside">
                 <page name="inventory_consumption" string="Consumos de inventario">
                     <group>
-                        <field name="step_consumption_currency_id" invisible="1"/>
+                        <field name="activity_currency_id" invisible="1"/>
                         <field name="step_inventory_consumption_cost"/>
                     </group>
                     <field name="step_consumption_ids" readonly="1" groups="stock.group_stock_user">

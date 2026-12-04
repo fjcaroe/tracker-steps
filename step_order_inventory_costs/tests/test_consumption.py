@@ -2,10 +2,13 @@ from odoo import Command
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
+from ..setup import configure_consumption_types
+
 
 @tagged('post_install', '-at_install')
 class TestOrderConsumption(TransactionCase):
     def test_real_consumption_and_return_change_the_harvest_total(self):
+        configure_consumption_types(self.env)
         company = self.env.company
         picking = self.env['stock.picking']
         picking_type = self.env['stock.picking.type'].search([

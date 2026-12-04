@@ -9,7 +9,29 @@ TYPES = (
 )
 
 
+def pre_init_hook(env):
+    env.cr.execute('''
+        CREATE TEMP TABLE order_inventory_harvest_audit ON COMMIT DROP AS
+        SELECT id, write_uid, write_date FROM step_cosecha_registry
+    ''')
+
+
 def post_init_hook(env):
+    # Initializing the stored cost runs the harvest computes on existing rows.
+    # Keep the original authorship and timestamps of these unchanged orders.
+    env.flush_all()
+    env.cr.execute('''
+        UPDATE step_cosecha_registry AS harvest
+           SET write_uid = audit.write_uid, write_date = audit.write_date
+          FROM order_inventory_harvest_audit AS audit
+         WHERE harvest.id = audit.id
+           AND (harvest.write_uid, harvest.write_date)
+               IS DISTINCT FROM (audit.write_uid, audit.write_date)
+    ''')
+    env['step.cosecha.registry'].invalidate_model(['write_uid', 'write_date'], flush=False)
+
+
+def configure_consumption_types(env):
     # The existing BPA operation identifies the agricultural company and its
     # warehouse. Development uses its existing default warehouse and MQCONS.
     picking_types = env['stock.picking.type']
