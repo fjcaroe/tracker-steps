@@ -239,7 +239,7 @@ def load_pilot(env, spec, company_id):
                 "product_id": products[key].id, "warehouse_id": warehouse.id, "bom_id": boms[key].id,
                 "forecast_target_qty": 0, "min_to_replenish_qty": 500,
             })
-    for key in ("seed_lettuce", "substrate", "starter"):
+    for key in spec.get("reorder_keys", ("seed_lettuce", "substrate", "starter")):
         safety = {"seed_lettuce": 1030000, "substrate": 36000, "starter": 1000}[key]
         keep("reorder_" + key, "stock.warehouse.orderpoint", {
             "warehouse_id": warehouse.id, "location_id": warehouse.lot_stock_id.id,

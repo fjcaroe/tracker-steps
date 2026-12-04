@@ -272,6 +272,28 @@ def configure_qa_fixtures():
         path.chmod(0o640)
 
 
+def current_pilot_input(payload, manifest, *, align_private_copy):
+    """Carry the replenishment configuration currently present in Development."""
+    spec = json.loads(payload.read_text(encoding="utf-8-sig"))
+    expected = set(manifest["keys"])
+    selected = [key for key in ("seed_lettuce", "substrate", "starter") if f"reorder_{key}" in expected]
+    spec["reorder_keys"] = selected
+    if align_private_copy:
+        script = f"""
+for key in {sorted({"seed_lettuce", "substrate", "starter"} - set(selected))!r}:
+    point = env.ref('steps_nursery_pilot.reorder_' + key, raise_if_not_found=False)
+    if point:
+        assert env.cr.dbname == {QA!r} and point._name == 'stock.warehouse.orderpoint'
+        assert point.company_id == env.ref('base.main_company') and point.product_id.default_code.startswith('PILV-')
+        point.unlink()
+env.cr.commit()
+"""
+        cmd(QA, "current-replenishment", script)
+    effective = ROOT / "current-pilot.json"
+    private_json(effective, spec)
+    return effective
+
+
 def certify(payload):
     manifest = json.loads((ROOT / "package.json").read_text())
     assert manifest["payload"] == file_hash(payload)
@@ -292,13 +314,15 @@ def certify(payload):
     log = (ROOT / f"{QA}-modules.log").read_text()
     count = int(re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", log).group(1))
     assert count >= 14
-    result, keys = proof(QA, payload, exercise=True)
+    effective = current_pilot_input(payload, manifest, align_private_copy=True)
+    result, keys = proof(QA, effective, exercise=True)
     assert keys == manifest["keys"] and result["exercise"]["cycle"]["delivered_net"] == 8500
     assert result["exercise"]["MRP50000"]["chamber_batches"] >= 3
     assert {name: modules(QA)[name] for name in CUSTOM} == manifest["versions"]
     image = backup(QA)
     private_json(ROOT / "qa.json", {"commit": manifest["commit"], "dump_sha256": file_hash(image),
-                 "tests": count, "views": result["views"], "exercise": result["exercise"]})
+                 "tests": count, "views": result["views"], "exercise": result["exercise"],
+                 "current_inputs_sha256": file_hash(effective)})
     print("T281_CERTIFIED", count, flush=True)
 
 
@@ -323,7 +347,9 @@ def publish(payload):
             os.chown(entry, uid.pw_uid, uid.pw_gid)
     cmd(DB, "identity", "env['ir.config_parameter'].init(force=True)\nenv.cr.commit()\n")
     assert {name: modules(DB)[name] for name in CUSTOM} == manifest["versions"]
-    result, keys = proof(DB, payload)
+    effective = current_pilot_input(payload, manifest, align_private_copy=False)
+    assert qa["current_inputs_sha256"] == file_hash(effective)
+    result, keys = proof(DB, effective)
     assert not result["created"] and keys == manifest["keys"] and result["views"] == qa["views"]
     service = Path("/etc/systemd/system") / (APP + ".service")
     assert not service.exists()
