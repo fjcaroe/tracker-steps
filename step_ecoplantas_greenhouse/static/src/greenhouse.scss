@@ -37,11 +37,16 @@
     .eco-kicker { display: block; margin: 18px 0 8px; color: var(--eco-lime); font-size: .7rem; font-weight: 800; letter-spacing: .14em; }
     .eco-hero h1 { margin-bottom: 12px; color: #fff; font-size: clamp(2.5rem, 4.6vw, 3.9rem); line-height: .99; font-weight: 800; letter-spacing: -.057em; }
     .eco-hero p { max-width: 385px; color: #e4f0e8; font-size: .94rem; line-height: 1.6; }
+    .eco-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .eco-start {
         display: inline-flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 42px;
         margin-top: 16px; padding: 10px 15px; border: 0; border-radius: 9px;
         background: var(--eco-lime); color: var(--eco-deep); font-weight: 750;
         &:hover { background: #e8ff9c; }
+    }
+    .eco-start-secondary {
+        background: #ffffff13; border: 1px solid #ffffff73; color: #fff;
+        &:hover { background: #ffffff28; }
     }
     .eco-hero-visual { position: relative; align-self: stretch; min-width: 0; }
     .eco-hero-visual img { position: absolute; inset: 3% -3% 0 -4%; width: 106%; height: 97%; object-fit: contain; object-position: center bottom; }

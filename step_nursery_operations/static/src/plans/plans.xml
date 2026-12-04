@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="step_nursery_operations.Plans" t-inherit="web.ListView" t-inherit-mode="primary">
+        <xpath expr="//t[@t-component='props.Renderer']" position="before">
+            <section class="o_step_nursery_overview" aria-label="Resumen de planes" t-if="!hasSelectedRecords">
+                <div class="o_step_nursery_heading">
+                    <div class="o_step_nursery_heading_copy">
+                        <img src="/step_nursery_operations/static/description/icon.png" alt="" width="48" height="48"/>
+                        <div>
+                            <p t-esc="company.name"/>
+                            <h1>Planes de siembra</h1>
+                        </div>
+                    </div>
+                    <dl class="o_step_nursery_numbers" t-if="overview.data">
+                        <div><dt>Planes abiertos</dt><dd t-esc="formatCount(overview.data.plans)"/></div>
+                        <div><dt>Bandejas previstas</dt><dd t-esc="formatCount(overview.data.trays)"/></div>
+                        <div><dt>Planes sin orden</dt><dd t-esc="formatCount(overview.data.without_production)"/></div>
+                    </dl>
+                </div>
+                <nav class="o_step_nursery_links" aria-label="Accesos de vivero">
+                    <button type="button" t-on-click="openOccupancy"><i class="fa fa-calendar" aria-hidden="true"/> Ocupación</button>
+                    <button type="button" t-on-click="openLoans"><i class="fa fa-exchange" aria-hidden="true"/> Bandejas prestadas</button>
+                    <button t-if="overview.data?.can_see_stock" type="button" t-on-click="openStock">
+                        <i class="fa fa-th" aria-hidden="true"/> Existencias de bandejas
+                    </button>
+                    <button t-if="canOpenGreenhouse" type="button" t-on-click="openGreenhouse"><i class="fa fa-leaf" aria-hidden="true"/> Invernadero</button>
+                </nav>
+            </section>
+        </xpath>
+    </t>
+</templates>

@@ -1,0 +1,201 @@
+"""Certify and publish the EcoPlantas interface in its Desarrollo database."""
+import argparse
+import ast
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import subprocess
+import time
+from datetime import datetime, timezone
+from urllib.request import urlopen
+
+from deploy_ecoplantas_pilot import assert_idle
+from manage_ecoplantas_greenhouse import TABLES, credentials, deliveries, preserve, snapshot
+from move_ecoplantas_to_development import (
+    HERE, TARGET, config, dump, file_hash, get_user, modules, odoo, package_hash, put_overlay,
+    query, run, store_copy, write_config,
+)
+from test_nursery_development import MODULE, ODOO, check, historical_audit, restore_historical_audit
+
+MODULES = ("step_ecoplantas_greenhouse", MODULE)
+DATABASE = "LAB_TAREAS"
+PORTAL = "https://desarrollo.stepsapp.cl"
+BUSINESS_TABLES = TABLES + ("step_nursery_plan", "step_nursery_cycle", "step_nursery_slot", "step_nursery_tray_loan")
+REQUIRED_BROWSER = {"icons", "overview", "form", "search", "occupancy", "loans", "stock", "greenhouse", "mobile"}
+
+
+def review_session(conf, db, user, stage, *, port=None, revoke=False):
+    secret = stage / ("qa-session.json" if port else "live-session.json")
+    if not revoke:
+        account = pwd.getpwnam(user)
+        with secret.open("x"):
+            secret.chmod(0o600)
+        os.chown(secret, account.pw_uid, account.pw_gid)
+    source = f"""
+import json
+from pathlib import Path
+from odoo import http
+
+file = Path({str(secret)!r})
+if {revoke!r}:
+    if file.stat().st_size:
+        session = http.root.session_store.get(json.loads(file.read_text())["session_id"])
+        if session.get("db") == env.cr.dbname:
+            http.root.session_store.delete(session)
+else:
+    company = env.ref("steps_nursery_pilot.plan_MRP10000").company_id
+    assert company.name == "EcoPlantas"
+    greenhouse = env.ref("step_ecoplantas_greenhouse.group_greenhouse")
+    operator = env.ref("step_nursery_operations.group_nursery_operator")
+    reviewer = (greenhouse.users & operator.users).filtered(
+        lambda u: u.active and not u.share and company in u.company_ids
+    )[:1]
+    assert reviewer
+    business = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+    assert business.company == company
+    assert business["step.nursery.plan"].get_nursery_overview()["plans"] > 0
+    assert business["res.company"].get_steps_greenhouse_dashboard()["can_open_nursery"]
+    for code in ("step_ecoplantas_greenhouse.menu_greenhouse", "step_nursery_operations.menu_nursery_root"):
+        menu = business.ref(code)
+        assert menu.id in business["ir.ui.menu"]._visible_menu_ids()
+        assert menu.web_icon.endswith("static/description/icon.png") and menu.web_icon_data
+    path = "/odoo/action-%s?cids=%s" % (business.ref("step_nursery_operations.action_nursery_plan").id, company.id)
+    session = http.root.session_store.new()
+    session.update({{"db": env.cr.dbname, "uid": reviewer.id, "login": reviewer.login,
+        "context": dict(reviewer.with_user(reviewer).context_get(), allowed_company_ids=company.ids),
+        "session_token": reviewer._compute_session_token(session.sid)}})
+    http.root.session_store.save(session)
+    file.write_text(json.dumps({{"session_id": session.sid, "company": company.id, "database": env.cr.dbname,
+                                "origin": {"http://127.0.0.1:" + str(port) if port else PORTAL!r}, "path": path}}))
+env.cr.rollback()
+"""
+    action = "revoke" if revoke else "session"
+    odoo(conf, db, user, ODOO, stage / (secret.stem + "-" + action + ".log"), source)
+    if revoke:
+        secret.unlink()
+
+
+def browse_copy(conf, db, user, stage, port):
+    review_session(conf, db, user, stage, port=port)
+    browser_proof = stage / "browser-proof.json"
+    ready = stage / "browser-port"
+    # Increasing the time limit leaves enough room for the first asset compilation.
+    with (stage / "browser-server.log").open("w") as log:
+        server = subprocess.Popen(["sudo", "-u", user, "/usr/bin/python3.10", ODOO, "-c", str(conf), "-d", db],
+                                  stdout=log, stderr=subprocess.STDOUT, cwd="/tmp")
+        try:
+            ready.write_text(str(port))
+            print("NURSERY_BROWSER_READY", port, flush=True)
+            for _ in range(180):
+                assert server.poll() is None, "QA browser server exited"
+                if browser_proof.is_file():
+                    proof = json.loads(browser_proof.read_text())
+                    assert proof["target"] == db and REQUIRED_BROWSER <= set(proof["passed"])
+                    return proof
+                time.sleep(5)
+            raise TimeoutError("Browser verification was not received")
+        finally:
+            server.terminate()
+            server.wait(timeout=30)
+            review_session(conf, db, user, stage, port=port, revoke=True)
+            ready.unlink(missing_ok=True)
+
+
+def assert_versions(database, source):
+    current = modules(database)
+    desired = {name: ast.literal_eval((source / name / "__manifest__.py").read_text())["version"]
+               for name in MODULES}
+    version_tuple = lambda value: tuple(map(int, value.split(".")))
+    assert all(version_tuple(current[name]) < version_tuple(version) for name, version in desired.items())
+    return current, desired
+
+
+def deploy(stage, commit):
+    proof = json.loads((stage / "result.json").read_text())
+    assert proof["commit"] == commit and proof["test_count"] >= 14
+    assert proof["pilot"]["exercise"]["cycle"]["delivered_net"] == 8500
+    assert REQUIRED_BROWSER <= set(proof["browser"]["passed"])
+    hashes = proof["packages"]
+    assert set(hashes) == set(MODULES)
+    for name, digest in hashes.items():
+        assert package_hash(HERE.parents[1] / name) == digest == package_hash(stage / "addons" / name)
+    for name, digest in proof["tool_sha256"].items():
+        assert file_hash(HERE / name) == digest
+    conf = Path(TARGET["config"])
+    assert file_hash(conf) == proof["config_sha256"], "Development configuration changed after QA"
+    db, service = TARGET["database"], TARGET["service"]
+    assert not query(db, "SELECT name FROM ir_module_module WHERE state IN ('to install','to remove','to upgrade')")
+    assert_idle()
+    installed, expected = assert_versions(db, stage / "addons")
+    release = Path("/opt/steps-managed/releases/development") / commit
+    assert not release.exists()
+    shutil.copytree(stage / "addons", release, ignore=shutil.ignore_patterns("__pycache__"))
+    assert all(package_hash(release / name) == digest for name, digest in hashes.items())
+    cfg = config(conf)
+    user = get_user(service)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup = Path("/opt/steps_backups") / ("ecoplantas-ui-" + stamp)
+    backup.mkdir(mode=0o700)
+    shutil.copy2(conf, backup / "development.conf")
+    (backup / "development.conf").chmod(0o600)
+    run("systemctl", "stop", service)
+    try:
+        dump(db, backup / "development.dump")
+        run("pg_restore", "--list", backup / "development.dump", stdout=subprocess.DEVNULL)
+        store_copy(cfg, db, backup / "development-filestore")
+        rows, passwords, mail = snapshot(db, tables=BUSINESS_TABLES), credentials(db), deliveries(db)
+        business, audit = historical_audit(db, snapshot(db))
+        put_overlay(cfg, release)
+        write_config(cfg, conf)
+        odoo(conf, db, user, ODOO, backup / "upgrade.log",
+             args=("-u", ",".join(MODULES), "--stop-after-init"))
+        assert modules(db) == dict(installed, **expected)
+        restore_historical_audit(db, business, audit)
+        preserve(db, rows, passwords, mail, tables=BUSINESS_TABLES)
+    except Exception:
+        if modules(db) == installed:
+            conf.write_bytes((backup / "development.conf").read_bytes())
+        raise
+    finally:
+        run("systemctl", "start", service)
+    for attempt in range(10):
+        try:
+            with urlopen(PORTAL + "/web/login?db=" + db, timeout=10) as response:
+                assert response.status == 200 and b"password" in response.read()
+            break
+        except OSError:
+            if attempt == 9:
+                raise
+            time.sleep(5)
+    receipt = {"commit": commit, "versions": expected, "backup": str(backup)}
+    (stage / "deployed.json").write_text(json.dumps(receipt) + "\n")
+    print("ECOPLANTAS_UI_DEPLOYED", json.dumps(receipt), flush=True)
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("operation", choices=("qa", "deploy", "session", "revoke"))
+    cli.add_argument("commit")
+    cli.add_argument("--pilot-file", type=Path)
+    args = cli.parse_args()
+    assert os.geteuid() == 0 and re.fullmatch("[a-f0-9]{40}", args.commit)
+    assert TARGET["database"] == DATABASE and TARGET["role"] == "qa" and TARGET["url"] == PORTAL
+    run_id = "ui" + args.commit[:8]
+    stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
+    with open("/run/lock/steps-environments.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.operation == "qa":
+            assert args.pilot_file and args.pilot_file.is_file()
+            assert_versions(DATABASE, HERE.parents[1])
+            check(run_id, args.pilot_file, args.commit, True, upgrade_modules=MODULES, review=browse_copy,
+                  protected_tables=BUSINESS_TABLES)
+        elif args.operation == "deploy":
+            deploy(stage, args.commit)
+        else:
+            assert (stage / "deployed.json").is_file()
+            review_session(Path(TARGET["config"]), DATABASE, get_user(TARGET["service"]), stage,
+                           revoke=args.operation == "revoke")

@@ -1,0 +1,91 @@
+.o_step_nursery_plans {
+    .o_step_nursery_overview {
+        margin: 0 clamp(12px, 2vw, 28px) 16px;
+    }
+
+    .o_step_nursery_heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 22px;
+        padding: clamp(16px, 2.4vw, 30px);
+        border-radius: 16px;
+        background: radial-gradient(ellipse at 95% 0%, #39755e, transparent 55%), #173f33;
+        color: #fff;
+    }
+
+    .o_step_nursery_heading_copy {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+
+        img { flex: 0 0 auto; }
+        p { margin: 0 0 2px; color: #d8ff62; font-weight: 600; }
+        h1 { margin: 0; color: #fff; font-size: clamp(1.45rem, 3vw, 2.15rem); font-weight: 750; letter-spacing: -.035em; }
+    }
+
+    .o_step_nursery_numbers {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin: 0;
+
+        div {
+            display: flex;
+            flex-direction: column-reverse;
+            gap: 4px;
+            padding: 9px 13px;
+            border: 1px solid #ffffff45;
+            border-radius: 10px;
+            background: #0b352b66;
+        }
+
+        dt { font-size: .77rem; font-weight: 500; color: #e0f2e8; line-height: 1.2; }
+        dd { margin: 0; font-size: clamp(1.1rem, 2vw, 1.7rem); font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+    }
+
+    .o_step_nursery_links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 10px;
+
+        button {
+            min-height: 40px;
+            padding: 7px 12px;
+            border: 1px solid #cfe0d4;
+            border-radius: 8px;
+            background: #eff7ef;
+            color: #173f33;
+            text-align: start;
+            font-weight: 600;
+
+            i { margin-inline-end: 5px; }
+            &:hover { background: #deeedf; }
+            &:focus-visible { outline: 2px solid #2f8068; outline-offset: 2px; }
+        }
+    }
+
+    @media (max-width: 767px) {
+        .o_step_nursery_heading { gap: 14px; }
+        .o_step_nursery_numbers { width: 100%; gap: 6px; }
+        .o_step_nursery_numbers div { padding: 8px; }
+        .o_step_nursery_links button { flex: 1 1 40%; }
+    }
+}
+
+.o_step_nursery_plan_form {
+    .o_step_nursery_form_title { max-width: 100%; }
+    .o_step_nursery_form_metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+        gap: 8px;
+        margin: 0 0 16px;
+
+        > div { padding: 10px 12px; border: 1px solid #cfdfd4; border-radius: 9px; background: #eff7ef; color: #173f33; }
+        label { display: block; font-size: .8rem; }
+        .o_field_widget { margin: 0; color: #173f33; font-size: 1.12rem; font-weight: 750; }
+    }
+}

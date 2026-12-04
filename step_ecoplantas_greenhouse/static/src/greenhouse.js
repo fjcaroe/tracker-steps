@@ -11,6 +11,7 @@ class Greenhouse extends Component {
 
     setup() {
         this.workspace = useService("steps_greenhouse_workspace");
+        this.action = useService("action");
         this.state = useState(this.workspace.state);
         onWillStart(() => this.workspace.refresh());
     }
@@ -33,6 +34,10 @@ class Greenhouse extends Component {
 
     openLots() {
         return this.workspace.open("lots");
+    }
+
+    openNursery() {
+        return this.action.doAction("step_nursery_operations.action_nursery_plan");
     }
 }
 

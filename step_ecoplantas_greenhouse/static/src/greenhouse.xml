@@ -9,7 +9,10 @@
                         <span class="eco-kicker">DEMO GUIADA · INVERNADERO</span>
                         <h1>De la semilla<br/>al despacho</h1>
                         <p>Un recorrido por la producción de plantines, sus controles y las labores que mantienen el invernadero en marcha.</p>
-                        <button t-if="data.receipt" type="button" class="eco-start" t-on-click="() => this.openRecord('receipt')">Comenzar recorrido <i class="fa fa-arrow-right" aria-hidden="true"/></button>
+                        <div class="eco-hero-actions">
+                            <button t-if="data.can_open_nursery" type="button" class="eco-start" t-on-click="openNursery">Planes de siembra <i class="fa fa-arrow-right" aria-hidden="true"/></button>
+                            <button t-if="data.receipt" type="button" class="eco-start" t-att-class="{'eco-start-secondary': data.can_open_nursery}" t-on-click="() => this.openRecord('receipt')">Comenzar recorrido <i class="fa fa-arrow-right" aria-hidden="true"/></button>
+                        </div>
                     </div>
                     <div class="eco-hero-visual" aria-hidden="true">
                         <img src="/step_ecoplantas_greenhouse/static/src/invernadero.svg" alt=""/>

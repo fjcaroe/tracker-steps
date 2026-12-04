@@ -56,6 +56,9 @@ class NurseryPlan(models.Model):
     sale_line_id = fields.Many2one("sale.order.line", string="Línea de venta", required=True,
                                     check_company=True, ondelete="restrict", index=True)
     company_id = fields.Many2one(related="sale_line_id.company_id", store=True, index=True)
+    order_id = fields.Many2one(related="sale_line_id.order_id", string="Pedido")
+    order_state = fields.Selection(related="sale_line_id.order_id.state", string="Estado del pedido")
+    order_ref = fields.Char(related="sale_line_id.order_id.client_order_ref", string="Referencia del cliente")
     product_id = fields.Many2one(related="sale_line_id.product_id")
     partner_id = fields.Many2one(related="sale_line_id.order_id.partner_id")
     cycle_id = fields.Many2one("step.nursery.cycle", string="Ciclo de siembra", required=True,
@@ -75,6 +78,20 @@ class NurseryPlan(models.Model):
     _sql_constraints = [
         ("sale_line_key", "UNIQUE(sale_line_id)", "Esta línea ya tiene un plan de siembra."),
     ]
+
+    @api.model
+    def get_nursery_overview(self):
+        domain = [
+            ("company_id", "=", self.env.company.id), ("order_state", "!=", "cancel"),
+            "|", ("production_id", "=", False), ("production_id.state", "not in", ["done", "cancel"]),
+        ]
+        count, trays = self._read_group(domain, aggregates=["__count", "tray_count:sum"])[0]
+        return {
+            "plans": count,
+            "trays": trays or 0,
+            "without_production": self.search_count(domain + [("production_id", "=", False)]),
+            "can_see_stock": self.env.user.has_group("stock.group_stock_user"),
+        }
 
     @api.onchange("sale_line_id")
     def _onchange_sale_line(self):

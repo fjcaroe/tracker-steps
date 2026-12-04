@@ -92,7 +92,9 @@ class ResCompany(models.Model):
             metric("project", _("labores abiertas"), open_tasks)
         if maintenance:
             metric("maintenance", _("etapa"), maintenance.stage_id.name)
+        plans = self.env.ref("step_nursery_operations.action_nursery_plan", raise_if_not_found=False)
         return {
+            "can_open_nursery": bool(plans and self.env.user.has_group("step_nursery_operations.group_nursery_operator")),
             "planned": batch.product_qty if batch else None,
             "operations": operations,
             "tasks": open_tasks,

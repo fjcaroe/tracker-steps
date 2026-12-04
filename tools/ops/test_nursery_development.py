@@ -10,7 +10,7 @@ import shutil
 import socket
 import subprocess
 
-from manage_ecoplantas_greenhouse import credentials, deliveries, preserve, snapshot
+from manage_ecoplantas_greenhouse import TABLES, credentials, deliveries, preserve, snapshot
 from move_ecoplantas_to_development import (
     HERE, TARGET, config, dump, file_hash, get_user, odoo, package_hash, private_db,
     put_overlay, query, run, write_config,
@@ -62,7 +62,8 @@ def restore_historical_audit(database, business, audit):
                    input="\n".join(statements), text=True, check=True, stdout=subprocess.DEVNULL)
 
 
-def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
+def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), review=None,
+          protected_tables=TABLES):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
@@ -75,11 +76,13 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
     user = pwd.getpwnam(os_user)
     stage.mkdir(mode=0o750)
     os.chown(stage, 0, user.pw_gid)
-    source = repo / MODULE
-    identity = package_hash(source)
+    names = upgrade_modules or (MODULE,)
+    identities = {name: package_hash(repo / name) for name in names}
+    identity = identities[MODULE]
     stage_addons = stage / "addons"
-    shutil.copytree(source, stage_addons / MODULE, ignore=shutil.ignore_patterns("__pycache__"))
-    assert package_hash(stage_addons / MODULE) == identity
+    for name, digest in identities.items():
+        shutil.copytree(repo / name, stage_addons / name, ignore=shutil.ignore_patterns("__pycache__"))
+        assert package_hash(stage_addons / name) == digest
     source_config = Path(TARGET["config"])
     source_hash = file_hash(source_config)
     cfg = config(source_config)
@@ -116,11 +119,11 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
             query(db, "UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;")
             uuid = "SELECT value FROM ir_config_parameter WHERE key='database.uuid'"
             assert query(db, uuid) != query(TARGET["database"], uuid)
-            rows, passwords, mail = snapshot(db), credentials(db), deliveries(db)
-            business, audit = historical_audit(db, rows)
-            install = MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
+            rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
+            business, audit = historical_audit(db, {name: data for name, data in rows.items() if name in TABLES})
+            install = ",".join(upgrade_modules) if upgrade_modules else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
             odoo(conf, db, os_user, ODOO, stage / "test.log",
-                 args=("-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
+                 args=("-u" if upgrade_modules else "-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
             logfile = (stage / "test.log").read_text()
             result = re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", logfile)
             assert result, str(stage / "test.log")
@@ -129,9 +132,10 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
             query(db, "UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;")
             assert not query(db, "SELECT id FROM ir_cron WHERE active UNION ALL SELECT id FROM ir_mail_server WHERE active")
             restore_historical_audit(db, business, audit)
-            preserve(db, rows, passwords, mail)
+            preserve(db, rows, passwords, mail, tables=protected_tables)
             pilot = run_pilot(conf, db, os_user, stage, pilot_file, exercise=True) if pilot_file else None
-            preserve(db, rows, passwords, mail)
+            browser = review(conf, db, os_user, stage, private_port) if review else None
+            preserve(db, rows, passwords, mail, tables=protected_tables)
             copy_passed = True
         finally:
             if copy_passed or not keep_failed_copy:
@@ -143,11 +147,15 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False):
     assert file_hash(source_config) == source_hash
     proof = {"package_sha256": identity, "test_count": int(result.group(1)), "database": "development copy"}
     if pilot_file:
-        assert commit and re.fullmatch("[a-f0-9]{40}", commit) and run_id == "ep" + commit[:8]
+        assert commit and re.fullmatch("[a-f0-9]{40}", commit) and run_id[2:] == commit[:8]
         proof.update(pilot=pilot, payload_sha256=file_hash(pilot_file), config_sha256=source_hash, commit=commit)
         proof["tool_sha256"] = {name: file_hash(HERE / name) for name in (
             "ecoplantas_pilot_data.py", "test_nursery_development.py", "deploy_ecoplantas_pilot.py",
         )}
+    if review:
+        proof.update(packages=identities, browser=browser)
+        proof["tool_sha256"].update({name: file_hash(HERE / name)
+                                    for name in ("release_ecoplantas_ui.py", "check_ecoplantas_nursery_ui.cjs")})
     (stage / "result.json").write_text(json.dumps(proof) + "\n")
     print("NURSERY_QA_OK " + json.dumps(proof), flush=True)
 
