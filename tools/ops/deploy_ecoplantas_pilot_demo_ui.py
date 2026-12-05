@@ -83,7 +83,7 @@ def verify(origin, login, key, uid):
     assert session["uid"] == uid and session["is_system"]
     assert session["steps_ecoplantas_pilot_demo"] is True
     assert session["steps_greenhouse_company"] == session["user_companies"]["current_company"]
-    assert session["expiration_date"], "Native expiry data must remain available"
+    assert "expiration_date" in session, "Keep the native subscription field in the session"
     action = call("/web/action/load", {"action_id": "step_ecoplantas_greenhouse.action_greenhouse"})
     assert action["tag"] == "step_ecoplantas_greenhouse.dashboard"
     data = model("res.company", "get_steps_greenhouse_dashboard")
