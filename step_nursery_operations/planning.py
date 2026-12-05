@@ -3,9 +3,12 @@ from datetime import datetime, timedelta, timezone
 from math import ceil
 from zoneinfo import ZoneInfo
 
-from odoo import _, api, fields, models
+from odoo import _, api, Command, fields, models
 from odoo.tools import float_compare
 from odoo.exceptions import UserError, ValidationError
+
+
+_SCHEDULE_COMPUTE = object()
 
 
 class NurserySpecies(models.Model):
@@ -38,12 +41,94 @@ class NurseryCycle(models.Model):
     seeds_per_tray = fields.Integer(string="Semillas por bandeja según receta")
     chamber_days = fields.Integer(string="Días en cámara")
     growing_days = fields.Integer(string="Días de desarrollo")
+    operation_ids = fields.Many2many(
+        "mrp.routing.workcenter", "step_nursery_cycle_operation_rel", "cycle_id", "operation_id",
+        string="Etapas de la receta", check_company=True,
+    )
     _sql_constraints = [
         ("cycle_key", "UNIQUE(company_id, species_id, season_id, tray_id)",
          "Ya hay parámetros para esta especie, temporada y formato de bandeja."),
         ("cycle_bounds", "CHECK(cycle_days > 0 AND cells_per_tray > 0 AND extra_pct BETWEEN 0 AND 100)",
          "El ciclo y las cavidades deben ser positivos; la sobre-siembra debe estar entre 0 y 100 %."),
     ]
+
+
+    @api.onchange("tray_id")
+    def _onchange_tray_cavities(self):
+        if self.tray_id.step_nursery_tray_cells:
+            self.cells_per_tray = self.tray_id.step_nursery_tray_cells
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            tray = self.env["product.product"].browse(vals.get("tray_id"))
+            if tray.step_nursery_tray_cells:
+                vals.setdefault("cells_per_tray", tray.step_nursery_tray_cells)
+        return super().create(vals_list)
+
+    @api.constrains("operation_ids")
+    def _check_operations(self):
+        for cycle in self:
+            if len(cycle.operation_ids.bom_id) > 1 or any(not stage.bom_id for stage in cycle.operation_ids):
+                raise ValidationError(_("Seleccione etapas de una misma receta."))
+
+
+class NurseryOperation(models.Model):
+    _inherit = "mrp.routing.workcenter"
+
+    step_nursery_days = fields.Integer(string="Días", help="Duración en días corridos para el plan de siembra.")
+    _sql_constraints = [
+        ("step_nursery_nonnegative_days", "CHECK(step_nursery_days >= 0)", "Los días no pueden ser negativos."),
+    ]
+
+
+class NurseryPartner(models.Model):
+    _inherit = "res.partner"
+
+    step_nursery_customer_type = fields.Selection(
+        [("institutional", "Institucional"), ("third_party", "Tercero")],
+        string="Tipo de cliente", company_dependent=True,
+    )
+
+
+class NurseryPlanStage(models.Model):
+    _name = "step.nursery.plan.stage"
+    _description = "Calendario de etapa de siembra"
+    _order = "sequence, id"
+    _check_company_auto = True
+
+    plan_id = fields.Many2one("step.nursery.plan", required=True, ondelete="cascade", index=True)
+    company_id = fields.Many2one(related="plan_id.company_id", store=True, index=True)
+    operation_id = fields.Many2one("mrp.routing.workcenter", string="Etapa de la receta", required=True,
+                                   check_company=True, ondelete="restrict")
+    workcenter_id = fields.Many2one(related="operation_id.workcenter_id", string="Centro de trabajo")
+    sequence = fields.Integer(required=True)
+    days = fields.Integer(string="Días", required=True)
+    start_date = fields.Date(string="Inicio", required=True)
+    end_date = fields.Date(string="Término inclusive", required=True)
+    _sql_constraints = [
+        ("one_operation", "UNIQUE(plan_id, operation_id)", "La etapa ya está incluida en el plan."),
+        ("valid_dates", "CHECK(days > 0 AND end_date - start_date = days - 1)", "Revise las fechas de la etapa."),
+    ]
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if self.env.context.get("step_nursery_schedule") is not _SCHEDULE_COMPUTE:
+            raise UserError(_("Genere las etapas desde el plan de siembra."))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        raise UserError(_("Las etapas se vuelven a calcular desde el plan de siembra."))
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_schedule(self):
+        if self.env.context.get("step_nursery_schedule") is not _SCHEDULE_COMPUTE:
+            raise UserError(_("Elimine las etapas desde su plan de siembra."))
+
+    @api.constrains("plan_id", "operation_id")
+    def _check_recipe(self):
+        if any(stage.operation_id.bom_id != stage.plan_id.bom_id for stage in self):
+            raise ValidationError(_("La etapa debe pertenecer a la receta del plan."))
 
 
 class NurseryPlan(models.Model):
@@ -71,6 +156,7 @@ class NurseryPlan(models.Model):
     bom_id = fields.Many2one("mrp.bom", string="Receta", required=True, check_company=True, ondelete="restrict")
     production_id = fields.Many2one("mrp.production", string="Orden de producción",
                                      check_company=True, ondelete="restrict", readonly=True, copy=False)
+    stage_ids = fields.One2many("step.nursery.plan.stage", "plan_id", string="Etapas planificadas", copy=False)
     slot_ids = fields.One2many("step.nursery.slot", "plan_id", string="Ocupación por etapa")
     chamber_id = fields.Many2one("stock.location", string="Cámara de germinación", check_company=True)
     greenhouse_id = fields.Many2one("stock.location", string="Invernadero de desarrollo", check_company=True)
@@ -99,11 +185,12 @@ class NurseryPlan(models.Model):
 
     @api.depends("sale_line_id.product_uom_qty", "sale_line_id.product_uom",
                  "promised_at", "cycle_id.cycle_days", "cycle_id.extra_pct", "cycle_id.cells_per_tray",
-                 "cycle_id.quantity_basis", "cycle_id.seeds_per_tray")
+                 "cycle_id.quantity_basis", "cycle_id.seeds_per_tray", "stage_ids.days")
     def _compute_targets(self):
         unit = self.env.ref("uom.product_uom_unit")
         for plan in self:
-            plan.sowing_at = plan.promised_at - timedelta(days=plan.cycle_id.cycle_days) if plan.promised_at else False
+            lead_days = sum(plan.stage_ids.mapped("days")) - 1 if plan.stage_ids else plan.cycle_id.cycle_days
+            plan.sowing_at = plan.promised_at - timedelta(days=lead_days) if plan.promised_at else False
             ordered = 0
             if plan.sale_line_id.product_uom.category_id == unit.category_id:
                 ordered = plan.sale_line_id.product_uom._compute_quantity(
@@ -141,14 +228,69 @@ class NurseryPlan(models.Model):
             line.check_access("read")
             if line.order_id.commitment_date:
                 vals.setdefault("promised_at", line.order_id.commitment_date)
-        return super().create(values_list)
+        for vals in values_list:
+            vals.pop("stage_ids", None)
+        plans = super().create(values_list)
+        plans.filtered("cycle_id.operation_ids")._schedule_stages()
+        return plans
+
+    @api.onchange("cycle_id", "bom_id", "promised_at")
+    def _onchange_schedule_stages(self):
+        if not self.production_id and not self.slot_ids:
+            self.stage_ids = self._stage_values(strict=False)
+
+    def _stage_values(self, strict=True):
+        self.ensure_one()
+        operations = self.cycle_id.operation_ids.sorted(lambda operation: (operation.sequence, operation.id))
+        if not operations or not self.promised_at:
+            return [Command.clear()]
+        if operations.bom_id != self.bom_id or any(not stage.step_nursery_days for stage in operations):
+            if strict:
+                raise UserError(_("Use la receta del ciclo y configure días positivos en todas sus etapas."))
+            return [Command.clear()]
+        end = fields.Datetime.context_timestamp(self.with_context(tz="America/Santiago"), self.promised_at).date()
+        lines = []
+        for operation in reversed(operations):
+            days = operation.step_nursery_days
+            start = end - timedelta(days=days - 1)
+            lines.append(Command.create({
+                "operation_id": operation.id, "sequence": operation.sequence, "days": days,
+                "start_date": start, "end_date": end,
+            }))
+            end = start - timedelta(days=1)
+        return [Command.clear(), *reversed(lines)]
+
+    def _schedule_stages(self):
+        for plan in self:
+            # The child rows are owned by the calculated plan, not edited independently.
+            # Check the plan access before replacing its derived rows.
+            plan.check_access("write")
+            ops = plan._stage_values()
+            super(NurseryPlan, plan.with_context(step_nursery_schedule=_SCHEDULE_COMPUTE)).write({"stage_ids": ops})
+
+    def action_schedule_stages(self):
+        self.ensure_one()
+        self.check_access("write")
+        self.env.cr.execute("SELECT id FROM step_nursery_plan WHERE id = %s FOR UPDATE", (self.id,))
+        self.invalidate_recordset(["production_id", "slot_ids", "cycle_id", "bom_id", "promised_at", "stage_ids"])
+        if self.production_id or self.slot_ids:
+            raise UserError(_("El plan ya tiene una reserva o una orden. Conserve su calendario vigente."))
+        if not self.cycle_id.operation_ids:
+            raise UserError(_("Configure las etapas de la receta en el ciclo de siembra."))
+        self._schedule_stages()
+        return True
 
     def write(self, vals):
-        if "production_id" in vals or (
-            {"sale_line_id", "cycle_id", "bom_id", "promised_at"} & vals.keys() and self.filtered("production_id")
-        ):
+        scheduling_fields = {"sale_line_id", "cycle_id", "bom_id", "promised_at"}
+        changes_schedule = bool(scheduling_fields & vals.keys())
+        if {"production_id", "stage_ids"} & vals.keys() or (changes_schedule and self.filtered("production_id")):
             raise UserError(_("El plan conserva su pedido, ciclo y receta después de crear la orden."))
-        return super().write(vals)
+        if changes_schedule and self.filtered(lambda plan: plan.stage_ids and plan.slot_ids):
+            raise UserError(_("Retire las reservas de ocupación antes de volver a calcular las etapas."))
+        result = super().write(vals)
+        if changes_schedule:
+            self.filtered(lambda plan: plan.stage_ids or plan.cycle_id.operation_ids)._schedule_stages()
+        return result
 
     def action_create_production(self):
         self.ensure_one()

@@ -1,0 +1,115 @@
+<odoo>
+    <record id="view_nursery_recipe_stage_list" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.nursery.list</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0" delete="0">
+                <field name="name" readonly="1"/><field name="bom_id" readonly="1"/>
+                <field name="workcenter_id" readonly="1"/><field name="step_nursery_days"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_partner_type" model="ir.ui.view">
+        <field name="name">res.partner.nursery.type</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <field name="vat" position="after">
+                <field name="step_nursery_customer_type" groups="step_nursery_operations.group_nursery_operator"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_returnable_tray_list" model="ir.ui.view">
+        <field name="name">product.product.nursery.tray.list</field>
+        <field name="model">product.product</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" create="0" delete="0">
+                <field name="default_code" readonly="1"/><field name="name" readonly="1"/>
+                <field name="step_nursery_returnable_tray" string="Retornable"/>
+                <field name="step_nursery_tray_cells"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_product_nursery_tray_form" model="ir.ui.view">
+        <field name="name">product.product.nursery.tray.form</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="product.product_normal_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="nursery_tray" string="Bandeja de vivero" groups="step_nursery_operations.group_nursery_operator">
+                    <group>
+                        <field name="step_nursery_returnable_tray" string="Retornable"/>
+                        <field name="step_nursery_tray_cells" invisible="not step_nursery_returnable_tray"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_nursery_recipe_stages" model="ir.actions.act_window">
+        <field name="name">Etapas de recetas</field>
+        <field name="res_model">mrp.routing.workcenter</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_nursery_recipe_stage_list"/>
+        <field name="domain">[('bom_id', '!=', False)]</field>
+    </record>
+    <record id="action_nursery_recipes" model="ir.actions.act_window">
+        <field name="name">Recetas</field>
+        <field name="res_model">mrp.bom</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('type', '=', 'normal')]</field>
+    </record>
+    <record id="action_nursery_workcenters" model="ir.actions.act_window">
+        <field name="name">Centros de trabajo</field>
+        <field name="res_model">mrp.workcenter</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_nursery_growing_locations" model="ir.actions.act_window">
+        <field name="name">Naves o mesones</field>
+        <field name="res_model">stock.location</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]</field>
+        <field name="context">{'default_usage': 'internal'}</field>
+    </record>
+    <record id="action_nursery_customers" model="ir.actions.act_window">
+        <field name="name">Clientes</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('customer_rank', '&gt;', 0)]</field>
+        <field name="context">{'default_customer_rank': 1}</field>
+    </record>
+    <record id="action_nursery_species" model="ir.actions.act_window">
+        <field name="name">Especies</field>
+        <field name="res_model">step.especie</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_nursery_seasons" model="ir.actions.act_window">
+        <field name="name">Temporadas</field>
+        <field name="res_model">step.temporada</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_nursery_returnable_trays" model="ir.actions.act_window">
+        <field name="name">Bandejas retornables</field>
+        <field name="res_model">product.product</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_nursery_returnable_tray_list"/>
+        <field name="domain">[('step_nursery_returnable_tray', '=', True)]</field>
+    </record>
+    <menuitem id="menu_nursery_recipe_stages" name="Etapas de recetas" parent="menu_nursery_operations"
+              action="action_nursery_recipe_stages" sequence="35"/>
+    <menuitem id="menu_nursery_customers" name="Clientes" parent="menu_nursery_operations"
+              action="action_nursery_customers" sequence="40"/>
+    <menuitem id="menu_nursery_recipes" name="Recetas" parent="menu_nursery_operations"
+              action="action_nursery_recipes" sequence="45"/>
+    <menuitem id="menu_nursery_workcenters" name="Centros de trabajo" parent="menu_nursery_operations"
+              action="action_nursery_workcenters" sequence="50"/>
+    <menuitem id="menu_nursery_growing_locations" name="Naves o mesones" parent="menu_nursery_operations"
+              action="action_nursery_growing_locations" sequence="55"/>
+    <menuitem id="menu_nursery_species" name="Especies" parent="menu_nursery_configuration"
+              action="action_nursery_species" sequence="10"/>
+    <menuitem id="menu_nursery_seasons" name="Temporadas" parent="menu_nursery_configuration"
+              action="action_nursery_seasons" sequence="20"/>
+    <menuitem id="menu_nursery_returnable_trays" name="Bandejas retornables" parent="menu_nursery_configuration"
+              action="action_nursery_returnable_trays" sequence="30"/>
+</odoo>

@@ -18,7 +18,15 @@
                 <group><field name="cycle_days"/><field name="extra_pct"/><field name="tray_id"/>
                 <field name="cells_per_tray"/><field name="quantity_basis"/>
                 <field name="seeds_per_tray" invisible="quantity_basis == 'plants'"/>
-                <field name="chamber_days"/><field name="growing_days"/></group></group></sheet></form>
+                <field name="chamber_days"/><field name="growing_days"/></group></group>
+                <notebook><page name="nursery_cycle_stages" string="Etapas de la receta">
+                    <field name="operation_ids">
+                        <list><field name="name"/><field name="step_nursery_days"/><field name="bom_id"/>
+                            <field name="workcenter_id"/><field name="sequence" optional="hide"/>
+                        </list>
+                    </field>
+                </page></notebook>
+            </sheet></form>
         </field>
     </record>
     <record id="view_nursery_plan_list" model="ir.ui.view">
@@ -50,6 +58,8 @@
                     <button name="action_create_production" type="object" string="Abrir orden" invisible="not production_id"/>
                     <button name="action_reserve_capacity" type="object" string="Reservar cámara e invernadero"
                             invisible="not chamber_id or not greenhouse_id or slot_ids or order_state != 'sale'"/>
+                    <button name="action_schedule_stages" type="object" string="Calcular plan desde fecha comprometida"
+                            invisible="not cycle_id or not promised_at or production_id or slot_ids"/>
                     <field name="order_state" widget="statusbar"/>
                 </header>
                 <sheet>
@@ -77,7 +87,15 @@
                         <field name="bom_id" readonly="production_id" domain="[('type', '=', 'normal'), '|', ('product_id', '=', product_id), ('product_id', '=', False)]"/>
                         <field name="production_id"/>
                     </group></group>
-                    <notebook><page string="Ocupación">
+                    <notebook>
+                    <page name="nursery_plan_stages" string="Etapas de la receta">
+                        <field name="stage_ids" readonly="1">
+                            <list><field name="operation_id"/><field name="days"/>
+                                <field name="workcenter_id"/><field name="start_date"/><field name="end_date"/>
+                            </list>
+                        </field>
+                    </page>
+                    <page string="Ocupación">
                         <group>
                             <field name="chamber_id" readonly="slot_ids"
                                    domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
@@ -203,10 +221,14 @@
     </record>
     <menuitem id="menu_nursery_root" name="Operación de vivero" groups="group_nursery_operator" sequence="45"
               web_icon="step_nursery_operations,static/description/icon.png"/>
-    <menuitem id="menu_nursery_plan" name="Planes de siembra" parent="menu_nursery_root" action="action_nursery_plan" sequence="10"/>
-    <menuitem id="menu_nursery_slot" name="Ocupación" parent="menu_nursery_root" action="action_nursery_slot" sequence="20"/>
-    <menuitem id="menu_nursery_cycle" name="Ciclos de siembra" parent="menu_nursery_root" action="action_nursery_cycle"
-              groups="group_nursery_manager" sequence="30"/>
+    <menuitem id="menu_nursery_operations" name="Operaciones" parent="menu_nursery_root" sequence="10"/>
+    <menuitem id="menu_nursery_configuration" name="Configuraciones" parent="menu_nursery_root" sequence="45"/>
+    <menuitem id="menu_nursery_plan" name="Planes de siembra" parent="menu_nursery_operations"
+              action="action_nursery_plan" sequence="10"/>
+    <menuitem id="menu_nursery_slot" name="Ocupación" parent="menu_nursery_operations"
+              action="action_nursery_slot" sequence="20"/>
+    <menuitem id="menu_nursery_cycle" name="Ciclos de siembra" parent="menu_nursery_operations"
+              action="action_nursery_cycle" sequence="30"/>
     <record id="view_nursery_seed_receipt_weight" model="ir.ui.view">
         <field name="name">stock.move.line.form.nursery.seed.weight</field>
         <field name="model">stock.move.line</field>

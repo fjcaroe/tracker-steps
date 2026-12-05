@@ -9,6 +9,10 @@ class NurseryTrayProduct(models.Model):
     _inherit = "product.product"
 
     step_nursery_returnable_tray = fields.Boolean(string="Bandeja retornable de vivero")
+    step_nursery_tray_cells = fields.Integer(string="Cavidades por bandeja")
+    _sql_constraints = [
+        ("step_nursery_tray_cells", "CHECK(step_nursery_tray_cells >= 0)", "Las cavidades no pueden ser negativas."),
+    ]
 
 
 class NurseryTrayLoan(models.Model):

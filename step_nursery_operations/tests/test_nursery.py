@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 from odoo import Command
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -61,6 +61,35 @@ class TestNursery(TransactionCase):
         self.assertEqual(plan.sale_line_id.product_uom_qty, 1000)
         self.assertEqual(plan.action_create_production()["res_id"], native.id)
         self.assertEqual(plan.sale_line_id.order_id.picking_ids.move_ids.product_uom_qty, 1000)
+
+    def test_cycle_stages_schedule_backward_from_the_delivery_day(self):
+        workcenter = self.env["mrp.workcenter"].create({"name": "QA Etapas vivero", "company_id": self.company.id})
+        prepare, grow = self.env["mrp.routing.workcenter"].create([
+            {"name": "Preparar", "workcenter_id": workcenter.id, "bom_id": self.bom.id,
+             "sequence": 10, "step_nursery_days": 2},
+            {"name": "Desarrollar", "workcenter_id": workcenter.id, "bom_id": self.bom.id,
+             "sequence": 20, "step_nursery_days": 3},
+        ])
+        self.cycle.operation_ids = prepare | grow
+        plan = self._plan()
+        self.assertEqual(plan.stage_ids.operation_id, prepare | grow)
+        first, last = plan.stage_ids
+        self.assertEqual((first.days, last.days), (2, 3))
+        self.assertEqual(last.end_date, self.delivery.date())
+        self.assertEqual(first.end_date + timedelta(days=1), last.start_date)
+        self.assertEqual(first.start_date, self.delivery.date() - timedelta(days=4))
+        self.assertEqual(plan.sowing_at.date(), first.start_date)
+        plan.promised_at = self.delivery + timedelta(days=1)
+        self.assertEqual(plan.stage_ids[-1].end_date, self.delivery.date() + timedelta(days=1))
+        grow.step_nursery_days = 5
+        self.assertEqual(plan.stage_ids[-1].days, 3)
+        plan.action_schedule_stages()
+        self.assertEqual(plan.stage_ids[-1].days, 5)
+        self.assertEqual(len(plan.stage_ids), 2)
+        plan.sale_line_id.order_id.action_confirm()
+        plan.action_create_production()
+        with self.assertRaises(UserError):
+            plan.action_schedule_stages()
 
     def test_capacity_uses_daily_peak_and_inclusive_end(self):
         plans = self._plan() | self._plan(750) | self._plan(500)
