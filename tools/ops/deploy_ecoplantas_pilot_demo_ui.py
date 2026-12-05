@@ -128,6 +128,7 @@ def main():
         release.mkdir(mode=0o750)
         shutil.copytree(source, release / MODULE, ignore=shutil.ignore_patterns("__pycache__"))
         os.chown(release, 0, pwd.getpwnam(ROLE).pw_gid)
+        release.chmod(0o750)
         for entry in (release / MODULE, *(release / MODULE).rglob("*")):
             os.chown(entry, 0, pwd.getpwnam(ROLE).pw_gid)
             entry.chmod(0o750 if entry.is_dir() else 0o640)
