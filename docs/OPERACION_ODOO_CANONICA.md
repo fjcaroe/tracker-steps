@@ -1,5 +1,12 @@
 # Operación y publicación de Odoo
 
+T287 habilita Días corridos en el formulario de una etapa abierta desde
+Vivero → Operaciones → Ciclos de siembra. La duración en minutos de
+Fabricación se conserva. Usar `tools/ops/release_ecoplantas_ui.py` con
+`--nursery-only` para certificar y publicar únicamente el módulo de
+Vivero en Desarrollo. Verificar el ciclo Almácigo Lechuga 128 y el
+guardado y recálculo de fechas en la copia antes de publicar con respaldo.
+
 T280 muestra Costo cosechero, Otros costos y gastos, Costo total y Costo kilo
 en Registros de cosecha. El pie y el KPI usan el costo total de las órdenes
 del período filtrado y conservan el cambio de moneda a USD. El desglose toma
