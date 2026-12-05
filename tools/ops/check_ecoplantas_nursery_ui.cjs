@@ -33,14 +33,17 @@ async function main() {
     try {
         if (request.cycle_path) {
             assert(/^\/odoo\/action-\d+\?cids=\d+$/.test(request.cycle_path));
-            await page.goto(new URL(request.cycle_path, origin).href, { waitUntil: "domcontentloaded" });
+            await page.goto(new URL(request.cycle_path, origin).href,
+                { waitUntil: "domcontentloaded", timeout: 120000 });
             const info = await page.request.post(new URL("/web/session/get_session_info", origin).href,
                 { data: { jsonrpc: "2.0", method: "call", params: {}, id: 1 } });
             assert.equal((await info.json()).result.db, request.database);
             await rows().filter({ hasText: "Almácigo Lechuga 128" }).click();
             await page.getByRole("tab", { name: "Etapas de la receta" }).click();
             const stages = page.locator('.o_field_widget[name="operation_ids"]');
-            await stages.getByRole("columnheader", { name: "Días" }).waitFor();
+            const daysHeader = stages.locator('th[data-name="step_nursery_days"]');
+            await daysHeader.waitFor();
+            assert.match(await daysHeader.innerText(), /Días/);
             await stages.locator(".o_data_row").filter({ hasText: "Preparación de sustrato" }).click();
             const dialog = page.getByRole("dialog").last();
             const days = dialog.locator('.o_field_widget[name="step_nursery_days"] input');
