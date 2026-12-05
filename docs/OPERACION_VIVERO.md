@@ -123,8 +123,10 @@ borrador. La emisión tributaria se valida por separado en certificación.
   de reparación debe estar habilitado como envase almacenable y retornable.
   El despacho confirma traslados para las cantidades de préstamo indicadas
   en su pestaña de Bandejas. El retorno se registra con el asistente nativo
-  ligado a ese traslado. Validar por separado el caso de factura directa
-  y su relación con el movimiento físico antes de automatizarlo.
+  ligado a ese traslado. La factura directa puede referenciar el despacho
+  y exige que tanto este como sus traslados de bandejas estén validados.
+  La guía y la factura comparten el mismo respaldo físico si corresponden
+  al mismo despacho.
 - Semillas de terceros usa una categoría nativa. Las entradas, consumos
   y devoluciones conservan propietario y lote. La recepción validada alimenta
   el saldo e historial sin volver a cargar cantidades en el reporte.

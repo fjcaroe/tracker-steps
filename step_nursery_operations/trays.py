@@ -22,6 +22,8 @@ class NurseryTrayLocation(models.Model):
         "res.partner", string="Cliente custodio de bandejas", check_company=True, ondelete="restrict",
     )
 
+    step_nursery_tray_custody_ids = fields.One2many("step.nursery.tray.loan", "custody_id")
+
     @api.constrains("step_nursery_tray_customer_id", "usage", "company_id")
     def _check_tray_customer_location(self):
         if any(location.step_nursery_tray_customer_id and (location.usage != "internal" or not location.company_id)
@@ -281,3 +283,29 @@ class StockPicking(models.Model):
         if not self.step_nursery_tray_loan_ids.filtered(lambda loan: loan.quantity_out > 0):
             raise UserError(_("Valide el traslado de bandejas asociado antes de emitir el comprobante."))
         return self.env.ref("step_nursery_operations.action_nursery_dispatch_summary").report_action(self)
+
+
+class DirectTrayInvoice(models.Model):
+    _inherit = "account.move"
+
+    step_nursery_dispatch_id = fields.Many2one(
+        "stock.picking", string="Despacho de plantines y bandejas",
+        check_company=True, ondelete="restrict", copy=False,
+    )
+
+    @api.constrains("step_nursery_dispatch_id", "company_id", "partner_id", "move_type")
+    def _check_nursery_dispatch(self):
+        for invoice in self.filtered("step_nursery_dispatch_id"):
+            dispatch = invoice.step_nursery_dispatch_id
+            if (invoice.move_type != "out_invoice" or dispatch.picking_type_code != "outgoing"
+                    or dispatch.partner_id.commercial_partner_id != invoice.partner_id.commercial_partner_id):
+                raise ValidationError(_("Seleccione un despacho del mismo cliente para esta factura de venta."))
+
+    def _post(self, soft=True):
+        for invoice in self.filtered("step_nursery_dispatch_id"):
+            dispatch = invoice.step_nursery_dispatch_id
+            dispatch.check_access("read")
+            if (dispatch.state != "done" or not dispatch.step_nursery_tray_loan_ids
+                    or dispatch.step_nursery_tray_loan_ids.filtered(lambda loan: loan.dispatch_id.state != "done")):
+                raise UserError(_("Valide el despacho y los traslados de bandejas antes de contabilizar la factura."))
+        return super()._post(soft=soft)

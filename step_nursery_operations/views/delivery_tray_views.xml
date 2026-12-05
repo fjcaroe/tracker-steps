@@ -82,7 +82,7 @@
     <record id="action_nursery_tray_stock" model="ir.actions.act_window">
         <field name="name">Existencias de bandejas</field><field name="res_model">stock.quant</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">[('product_id.step_nursery_returnable_tray', '=', True), ('location_id.usage', '=', 'internal'), ('quantity', '!=', 0)]</field>
+        <field name="domain">[('product_id.step_nursery_returnable_tray', '=', True), ('location_id.usage', '=', 'internal'), ('location_id.step_nursery_tray_customer_id', '=', False), ('location_id.step_nursery_tray_custody_ids', '=', False), ('quantity', '!=', 0)]</field>
         <field name="context">{'create': False, 'edit': False, 'group_by': ['location_id','product_id']}</field>
     </record>
     <menuitem id="menu_nursery_tray_stock" name="Existencias de bandejas" parent="menu_nursery_trays"

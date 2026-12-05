@@ -22,6 +22,19 @@
             </xpath>
         </field>
     </record>
+    <record id="view_nursery_direct_invoice_dispatch" model="ir.ui.view">
+        <field name="name">account.move.form.nursery.direct.dispatch</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <field name="invoice_origin" position="after">
+                <field name="step_nursery_dispatch_id" groups="step_nursery_operations.group_nursery_operator"
+                       invisible="move_type != 'out_invoice'" readonly="state != 'draft'"
+                       domain="[('picking_type_code', '=', 'outgoing'), ('partner_id', 'child_of', partner_id), ('step_nursery_tray_loan_ids', '!=', False)]"
+                       options="{'no_create': True}"/>
+            </field>
+        </field>
+    </record>
     <record id="action_nursery_dispatch_summary" model="ir.actions.report">
         <field name="name">Comprobante de plantines y bandejas</field>
         <field name="model">stock.picking</field><field name="report_type">qweb-pdf</field>
