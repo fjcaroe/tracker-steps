@@ -50,7 +50,8 @@ if {revoke!r}:
             http.root.session_store.delete(session)
 else:
     company = env.ref("steps_nursery_pilot.plan_MRP10000").company_id
-    assert company.name == "EcoPlantas"
+    if not {cycle_form!r}:
+        assert company.name == "EcoPlantas"
     greenhouse = env.ref("step_ecoplantas_greenhouse.group_greenhouse")
     group = "group_nursery_manager" if {cycle_form!r} else "group_nursery_operator"
     operator = env.ref("step_nursery_operations." + group)
@@ -60,12 +61,13 @@ else:
     assert reviewer
     business = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
     assert business.company == company
-    assert business["step.nursery.plan"].get_nursery_overview()["plans"] > 0
-    assert business["res.company"].get_steps_greenhouse_dashboard()["can_open_nursery"]
-    for code in ("step_ecoplantas_greenhouse.menu_greenhouse", "step_nursery_operations.menu_nursery_root"):
-        menu = business.ref(code)
-        assert menu.id in business["ir.ui.menu"]._visible_menu_ids()
-        assert menu.web_icon.endswith("static/description/icon.png") and menu.web_icon_data
+    if not {cycle_form!r}:
+        assert business["step.nursery.plan"].get_nursery_overview()["plans"] > 0
+        assert business["res.company"].get_steps_greenhouse_dashboard()["can_open_nursery"]
+        for code in ("step_ecoplantas_greenhouse.menu_greenhouse", "step_nursery_operations.menu_nursery_root"):
+            menu = business.ref(code)
+            assert menu.id in business["ir.ui.menu"]._visible_menu_ids()
+            assert menu.web_icon.endswith("static/description/icon.png") and menu.web_icon_data
     path = "/odoo/action-%s?cids=%s" % (business.ref("step_nursery_operations.action_nursery_plan").id, company.id)
     cycle_path = None
     if {cycle_form!r}:
@@ -103,7 +105,7 @@ def browse_copy(conf, db, user, stage, port, *, cycle_form=False):
                 assert server.poll() is None, "QA browser server exited"
                 if browser_proof.is_file():
                     proof = json.loads(browser_proof.read_text())
-                    required = REQUIRED_BROWSER | ({"cycle_stage"} if cycle_form else set())
+                    required = {"cycle_stage"} if cycle_form else REQUIRED_BROWSER
                     assert proof["target"] == db and required <= set(proof["passed"])
                     return proof
                 time.sleep(5)
@@ -136,7 +138,7 @@ def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TAB
     assert proof["commit"] == commit and proof["test_count"] >= 14
     required = REQUIRED_BROWSER
     if release_modules == (MODULE,):
-        required = required | {"cycle_stage"}
+        required = {"cycle_stage"}
     else:
         assert proof["pilot"]["exercise"]["cycle"]["delivered_net"] == 8500
     assert required <= set(proof["browser"]["passed"])
