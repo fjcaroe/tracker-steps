@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta
 from uuid import uuid4
+from lxml import etree
 
 from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import Form, TransactionCase, tagged
+from odoo.tools.safe_eval import safe_eval
 
 
 @tagged("post_install", "-at_install")
@@ -81,7 +83,13 @@ class TestNursery(TransactionCase):
         self.assertEqual(plan.sowing_at.date(), first.start_date)
         plan.promised_at = self.delivery + timedelta(days=1)
         self.assertEqual(plan.stage_ids[-1].end_date, self.delivery.date() + timedelta(days=1))
-        grow.step_nursery_days = 5
+        cycle_arch = etree.fromstring(self.cycle.get_view(view_type="form")["arch"])
+        operation_field, = cycle_arch.xpath("//field[@name='operation_ids']")
+        form_view = safe_eval(operation_field.get("context"))["form_view_ref"]
+        minutes = grow.time_cycle_manual
+        with Form(grow, view=form_view) as stage_form:
+            stage_form.step_nursery_days = 5
+        self.assertEqual(grow.time_cycle_manual, minutes)
         self.assertEqual(plan.stage_ids[-1].days, 3)
         plan.action_schedule_stages()
         self.assertEqual(plan.stage_ids[-1].days, 5)

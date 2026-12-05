@@ -2,6 +2,7 @@
 import argparse
 import ast
 import fcntl
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -29,7 +30,7 @@ BUSINESS_TABLES = TABLES + ("step_nursery_plan", "step_nursery_cycle", "step_nur
 REQUIRED_BROWSER = {"icons", "overview", "form", "search", "occupancy", "loans", "stock", "greenhouse", "mobile"}
 
 
-def review_session(conf, db, user, stage, *, port=None, revoke=False):
+def review_session(conf, db, user, stage, *, port=None, revoke=False, cycle_form=False):
     secret = stage / ("qa-session.json" if port else "live-session.json")
     if not revoke:
         account = pwd.getpwnam(user)
@@ -51,7 +52,8 @@ else:
     company = env.ref("steps_nursery_pilot.plan_MRP10000").company_id
     assert company.name == "EcoPlantas"
     greenhouse = env.ref("step_ecoplantas_greenhouse.group_greenhouse")
-    operator = env.ref("step_nursery_operations.group_nursery_operator")
+    group = "group_nursery_manager" if {cycle_form!r} else "group_nursery_operator"
+    operator = env.ref("step_nursery_operations." + group)
     reviewer = (greenhouse.users & operator.users).filtered(
         lambda u: u.active and not u.share and company in u.company_ids
     )[:1]
@@ -65,13 +67,19 @@ else:
         assert menu.id in business["ir.ui.menu"]._visible_menu_ids()
         assert menu.web_icon.endswith("static/description/icon.png") and menu.web_icon_data
     path = "/odoo/action-%s?cids=%s" % (business.ref("step_nursery_operations.action_nursery_plan").id, company.id)
+    cycle_path = None
+    if {cycle_form!r}:
+        cycle_menu = business.ref("step_nursery_operations.menu_nursery_cycle")
+        assert cycle_menu.id in business["ir.ui.menu"]._visible_menu_ids()
+        cycle_path = "/odoo/action-%s?cids=%s" % (cycle_menu.action.id, company.id)
     session = http.root.session_store.new()
     session.update({{"db": env.cr.dbname, "uid": reviewer.id, "login": reviewer.login,
         "context": dict(reviewer.with_user(reviewer).context_get(), allowed_company_ids=company.ids),
         "session_token": reviewer._compute_session_token(session.sid)}})
     http.root.session_store.save(session)
     file.write_text(json.dumps({{"session_id": session.sid, "company": company.id, "database": env.cr.dbname,
-                                "origin": {"http://127.0.0.1:" + str(port) if port else PORTAL!r}, "path": path}}))
+                                "origin": {"http://127.0.0.1:" + str(port) if port else PORTAL!r}, "path": path,
+                                "cycle_path": cycle_path}}))
 env.cr.rollback()
 """
     action = "revoke" if revoke else "session"
@@ -80,8 +88,8 @@ env.cr.rollback()
         secret.unlink()
 
 
-def browse_copy(conf, db, user, stage, port):
-    review_session(conf, db, user, stage, port=port)
+def browse_copy(conf, db, user, stage, port, *, cycle_form=False):
+    review_session(conf, db, user, stage, port=port, cycle_form=cycle_form)
     browser_proof = stage / "browser-proof.json"
     ready = stage / "browser-port"
     # Increasing the time limit leaves enough room for the first asset compilation.
@@ -95,7 +103,8 @@ def browse_copy(conf, db, user, stage, port):
                 assert server.poll() is None, "QA browser server exited"
                 if browser_proof.is_file():
                     proof = json.loads(browser_proof.read_text())
-                    assert proof["target"] == db and REQUIRED_BROWSER <= set(proof["passed"])
+                    required = REQUIRED_BROWSER | ({"cycle_stage"} if cycle_form else set())
+                    assert proof["target"] == db and required <= set(proof["passed"])
                     return proof
                 time.sleep(5)
             raise TimeoutError("Browser verification was not received")
@@ -113,22 +122,26 @@ def browse_copy(conf, db, user, stage, port):
                 ready.unlink(missing_ok=True)
 
 
-def assert_versions(database, source):
+def assert_versions(database, source, release_modules=MODULES):
     current = modules(database)
     desired = {name: ast.literal_eval((source / name / "__manifest__.py").read_text())["version"]
-               for name in MODULES}
+               for name in release_modules}
     version_tuple = lambda value: tuple(map(int, value.split(".")))
     assert all(version_tuple(current[name]) < version_tuple(version) for name, version in desired.items())
     return current, desired
 
 
-def deploy(stage, commit):
+def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TABLES):
     proof = json.loads((stage / "result.json").read_text())
     assert proof["commit"] == commit and proof["test_count"] >= 14
-    assert proof["pilot"]["exercise"]["cycle"]["delivered_net"] == 8500
-    assert REQUIRED_BROWSER <= set(proof["browser"]["passed"])
+    required = REQUIRED_BROWSER
+    if release_modules == (MODULE,):
+        required = required | {"cycle_stage"}
+    else:
+        assert proof["pilot"]["exercise"]["cycle"]["delivered_net"] == 8500
+    assert required <= set(proof["browser"]["passed"])
     hashes = proof["packages"]
-    assert set(hashes) == set(MODULES)
+    assert set(hashes) == set(release_modules)
     for name, digest in hashes.items():
         assert package_hash(HERE.parents[1] / name) == digest == package_hash(stage / "addons" / name)
     for name, digest in proof["tool_sha256"].items():
@@ -138,7 +151,7 @@ def deploy(stage, commit):
     db, service = TARGET["database"], TARGET["service"]
     assert not query(db, "SELECT name FROM ir_module_module WHERE state IN ('to install','to remove','to upgrade')")
     assert_idle()
-    installed, expected = assert_versions(db, stage / "addons")
+    installed, expected = assert_versions(db, stage / "addons", release_modules)
     release = Path("/opt/steps-managed/releases/development") / commit
     assert not release.exists()
     shutil.copytree(stage / "addons", release, ignore=shutil.ignore_patterns("__pycache__"))
@@ -153,17 +166,17 @@ def deploy(stage, commit):
     run("systemctl", "stop", service)
     try:
         dump(db, backup / "development.dump")
-        run("pg_restore", "--list", backup / "development.dump", stdout=subprocess.DEVNULL)
+        run("pg_restore", "--file=/dev/null", backup / "development.dump")
         store_copy(cfg, db, backup / "development-filestore")
-        rows, passwords, mail = snapshot(db, tables=BUSINESS_TABLES), credentials(db), deliveries(db)
+        rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
         business, audit = historical_audit(db, snapshot(db))
         put_overlay(cfg, release)
         write_config(cfg, conf)
         odoo(conf, db, user, CANONICAL_UPGRADE, backup / "upgrade.log",
-             args=("-u", ",".join(MODULES), "--stop-after-init"))
+             args=("-u", ",".join(release_modules), "--stop-after-init"))
         assert modules(db) == dict(installed, **expected)
         restore_historical_audit(db, business, audit)
-        preserve(db, rows, passwords, mail, tables=BUSINESS_TABLES)
+        preserve(db, rows, passwords, mail, tables=protected_tables)
     except Exception:
         if modules(db) == installed:
             conf.write_bytes((backup / "development.conf").read_bytes())
@@ -189,21 +202,25 @@ if __name__ == "__main__":
     cli.add_argument("operation", choices=("qa", "deploy", "session", "revoke"))
     cli.add_argument("commit")
     cli.add_argument("--pilot-file", type=Path)
+    cli.add_argument("--nursery-only", action="store_true", help="Release only the nursery cycle form package")
     args = cli.parse_args()
     assert os.geteuid() == 0 and re.fullmatch("[a-f0-9]{40}", args.commit)
     assert TARGET["database"] == DATABASE and TARGET["role"] == "qa" and TARGET["url"] == PORTAL
     run_id = "ui" + args.commit[:8]
     stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
+    release_modules = (MODULE,) if args.nursery_only else MODULES
+    protected_tables = BUSINESS_TABLES + (("mrp_routing_workcenter",) if args.nursery_only else ())
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.operation == "qa":
-            assert args.pilot_file and args.pilot_file.is_file()
-            assert_versions(DATABASE, HERE.parents[1])
-            check(run_id, args.pilot_file, args.commit, True, upgrade_modules=MODULES, review=browse_copy,
-                  protected_tables=BUSINESS_TABLES)
+            assert args.nursery_only or (args.pilot_file and args.pilot_file.is_file())
+            assert_versions(DATABASE, HERE.parents[1], release_modules)
+            review = partial(browse_copy, cycle_form=args.nursery_only)
+            check(run_id, args.pilot_file, args.commit, True, upgrade_modules=release_modules, review=review,
+                  protected_tables=protected_tables)
         elif args.operation == "deploy":
-            deploy(stage, args.commit)
+            deploy(stage, args.commit, release_modules, protected_tables)
         else:
             assert (stage / "deployed.json").is_file()
             review_session(Path(TARGET["config"]), DATABASE, get_user(TARGET["service"]), stage,
-                           revoke=args.operation == "revoke")
+                           revoke=args.operation == "revoke", cycle_form=args.nursery_only)

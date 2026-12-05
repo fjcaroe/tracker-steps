@@ -1,4 +1,16 @@
 <odoo>
+    <record id="view_nursery_cycle_stage_form" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.nursery.cycle.form</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="inherit_id" ref="mrp.mrp_routing_workcenter_form_view"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <field name="time_cycle" position="before">
+                <field name="step_nursery_days"/>
+            </field>
+        </field>
+    </record>
     <record id="view_nursery_cycle_list" model="ir.ui.view">
         <field name="name">step.nursery.cycle.list</field>
         <field name="model">step.nursery.cycle</field>
@@ -20,7 +32,7 @@
                 <field name="seeds_per_tray" invisible="quantity_basis == 'plants'"/>
                 <field name="chamber_days"/><field name="growing_days"/></group></group>
                 <notebook><page name="nursery_cycle_stages" string="Etapas de la receta">
-                    <field name="operation_ids">
+                    <field name="operation_ids" context="{'form_view_ref': 'step_nursery_operations.view_nursery_cycle_stage_form'}">
                         <list><field name="name"/><field name="step_nursery_days"/><field name="bom_id"/>
                             <field name="workcenter_id"/><field name="sequence" optional="hide"/>
                         </list>

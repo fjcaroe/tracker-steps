@@ -94,6 +94,24 @@ async function main() {
         await overview.waitFor();
         passed.push("greenhouse");
 
+        if (request.cycle_path) {
+            assert(/^\/odoo\/action-\d+\?cids=\d+$/.test(request.cycle_path));
+            await page.goto(new URL(request.cycle_path, origin).href, { waitUntil: "domcontentloaded" });
+            await rows().filter({ hasText: "Almácigo Lechuga 128" }).click();
+            await page.getByRole("tab", { name: "Etapas de la receta" }).click();
+            const stages = page.locator('.o_field_widget[name="operation_ids"]');
+            await stages.getByRole("columnheader", { name: "Días" }).waitFor();
+            await stages.locator(".o_data_row").filter({ hasText: "Preparación de sustrato" }).click();
+            const dialog = page.getByRole("dialog").last();
+            const days = dialog.locator('.o_field_widget[name="step_nursery_days"] input');
+            await days.waitFor();
+            assert(await days.isEditable());
+            await dialog.locator('.o_field_widget[name="time_cycle_manual"]').waitFor();
+            await save("dias-de-la-etapa");
+            await dialog.getByRole("button", { name: "Descartar", exact: true }).click();
+            passed.push("cycle_stage");
+        }
+
         await page.setViewportSize({ width: 390, height: 844 });
         await open();
         assert(await overview.evaluate(node => node.scrollWidth <= node.clientWidth + 1));

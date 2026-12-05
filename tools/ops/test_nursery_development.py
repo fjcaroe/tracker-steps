@@ -147,12 +147,14 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
                 print(f"NURSERY_DIAGNOSTIC_COPY_RETAINED {db}", flush=True)
     assert file_hash(source_config) == source_hash
     proof = {"package_sha256": identity, "test_count": int(result.group(1)), "database": "development copy"}
-    if pilot_file:
+    if pilot_file or review:
         assert commit and re.fullmatch("[a-f0-9]{40}", commit) and run_id[2:] == commit[:8]
-        proof.update(pilot=pilot, payload_sha256=file_hash(pilot_file), config_sha256=source_hash, commit=commit)
+        proof.update(config_sha256=source_hash, commit=commit)
         proof["tool_sha256"] = {name: file_hash(HERE / name) for name in (
             "ecoplantas_pilot_data.py", "test_nursery_development.py", "deploy_ecoplantas_pilot.py",
         )}
+    if pilot_file:
+        proof.update(pilot=pilot, payload_sha256=file_hash(pilot_file))
     if review:
         proof.update(packages=identities, browser=browser)
         proof["tool_sha256"].update({name: file_hash(HERE / name)
