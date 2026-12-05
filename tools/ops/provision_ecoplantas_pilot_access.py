@@ -6,6 +6,7 @@ copy before the same account is created in the pilot.
 """
 import argparse
 import configparser
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import fcntl
 from http.cookiejar import CookieJar
@@ -116,7 +117,8 @@ def odoo(config, identity, exercise, verify_existing):
     return json.loads(proof[0].removeprefix("ACCESS_PROOF "))
 
 
-def certify(backup, identity, verify_existing):
+@contextmanager
+def isolated_pilot_copy(backup):
     account = pwd.getpwnam(ROLE)
     pg_bin = Path(subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
 
@@ -147,9 +149,14 @@ def certify(backup, identity, verify_existing):
                 config.write(stream)
             private_config.chmod(0o640)
             os.chown(private_config, 0, account.pw_gid)
-            return odoo(private_config, identity, exercise=True, verify_existing=verify_existing)
+            yield private_config
         finally:
             pg("pg_ctl", "-D", data, "-w", "-m", "fast", "stop", stdout=subprocess.DEVNULL)
+
+
+def certify(backup, identity, verify_existing):
+    with isolated_pilot_copy(backup) as config:
+        return odoo(config, identity, exercise=True, verify_existing=verify_existing)
 
 
 def verify_https(identity, proof):
