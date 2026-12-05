@@ -1,3 +1,4 @@
+from collections import defaultdict
 from math import isfinite
 
 from odoo import _, api, Command, fields, models
@@ -7,6 +8,15 @@ from odoo.tools import float_compare
 
 
 _RESERVATION_SCOPE = object()
+
+
+class SeedCategory(models.Model):
+    _inherit = "product.category"
+
+    step_nursery_consigned_seed = fields.Boolean(
+        string="Semilla de terceros en custodia",
+        help="Los movimientos de semillas de esta categoría requieren lote y propietario de terceros.",
+    )
 
 
 class NurseryCustody(models.Model):
@@ -49,6 +59,18 @@ class NurseryCustody(models.Model):
         if "receipt_line_id" in vals and any(row.receipt_line_id.id != vals["receipt_line_id"] for row in self):
             raise UserError(_("La custodia conserva su recepción de origen."))
         return super().write(vals)
+
+    def action_view_stock_moves(self):
+        self.ensure_one()
+        self.check_access("read")
+        action = self.env["ir.actions.actions"]._for_xml_id("step_nursery_operations.action_seed_stock_moves")
+        action["domain"] = [
+            ("state", "=", "done"), ("company_id", "=", self.company_id.id),
+            ("product_id", "=", self.product_id.id), ("lot_id", "=", self.lot_id.id),
+            ("owner_id", "=", self.owner_id.id), "|",
+            ("location_id", "=", self.location_id.id), ("location_dest_id", "=", self.location_id.id),
+        ]
+        return action
 
     @api.depends("receipt_line_id", "lot_id.step_nursery_stock_line_ids.state",
                  "lot_id.step_nursery_stock_line_ids.quantity", "lot_id.step_nursery_stock_line_ids.owner_id",
@@ -126,6 +148,19 @@ class StockQuant(models.Model):
         return domain
 
 
+class StockPicking(models.Model):
+    _inherit = "stock.picking"
+
+    step_nursery_seed_picking = fields.Boolean(compute="_compute_nursery_seed_picking")
+
+    @api.depends("move_ids.product_id.categ_id.step_nursery_consigned_seed")
+    def _compute_nursery_seed_picking(self):
+        for picking in self:
+            picking.step_nursery_seed_picking = bool(
+                picking.move_ids and all(move.product_id.categ_id.step_nursery_consigned_seed for move in picking.move_ids)
+            )
+
+
 class StockMove(models.Model):
     _inherit = "stock.move"
 
@@ -146,7 +181,44 @@ class StockMove(models.Model):
         return super(StockMove, scoped)._update_reserved_quantity(
             need, location_id, custody.lot_id, package_id, custody.owner_id, strict)
 
+    def _action_assign(self, *args, **kwargs):
+        for move in self.filtered(lambda m: m.product_id.categ_id.step_nursery_consigned_seed
+                                  and m.picking_id.owner_id and m.state not in ("done", "cancel")):
+            move.restrict_partner_id = move.picking_id.owner_id
+        return super()._action_assign(*args, **kwargs)
+
+    def _check_consigned_seed_lines(self):
+        selected = self.filtered(lambda move: move.product_id.categ_id.step_nursery_consigned_seed
+                                 and move.state not in ("done", "cancel") and move.picked)
+        outgoing = defaultdict(float)
+        for move in selected:
+            lines = move.move_line_ids.filtered(lambda line: line.picked and line.quantity > 0)
+            owner = move.picking_id.owner_id or move.restrict_partner_id
+            for line in lines:
+                inbound = line.location_id.usage in ("supplier", "customer")
+                if (not line.owner_id or line.owner_id == move.company_id.partner_id
+                        or not (line.lot_id or (inbound and line.lot_name))
+                        or (owner and line.owner_id != owner)):
+                    raise UserError(_("Indique lote y propietario externo para cada línea de semilla en custodia."))
+                if line.location_id.usage == "internal":
+                    key = (line.company_id, line.product_id, line.lot_id,
+                           line.owner_id, line.location_id, line.package_id)
+                    outgoing[key] += line.quantity_product_uom
+        for (company, product, lot, owner, location, package), quantity in outgoing.items():
+            quants = self.env["stock.quant"].search([
+                ("company_id", "=", company.id), ("product_id", "=", product.id),
+                ("lot_id", "=", lot.id), ("owner_id", "=", owner.id),
+                ("location_id", "=", location.id), ("package_id", "=", package.id),
+            ])
+            if quants:
+                self.env.cr.execute("SELECT id FROM stock_quant WHERE id IN %s ORDER BY id FOR UPDATE",
+                                    (tuple(quants.ids),))
+                quants.invalidate_recordset(["quantity"])
+            if float_compare(quantity, sum(quants.mapped("quantity")), precision_rounding=product.uom_id.rounding) > 0:
+                raise UserError(_("El lote no tiene saldo de este propietario en la ubicación seleccionada."))
+
     def _action_done(self, cancel_backorder=False):
+        self._check_consigned_seed_lines()
         totals = {}
         for move in self.filtered(lambda row: row.state not in ("done", "cancel") and row.picked):
             custody = move._step_seed_custody()
@@ -173,7 +245,28 @@ class StockMove(models.Model):
                 if float_compare(taken, sum(quants.mapped("quantity")),
                                  precision_rounding=move.product_id.uom_id.rounding) > 0:
                     raise UserError(_("La semilla del cliente es insuficiente. No se permite dejar custodia negativa."))
-        return super()._action_done(cancel_backorder=cancel_backorder)
+        done = super()._action_done(cancel_backorder=cancel_backorder)
+        done._register_seed_receipts()
+        return done
+
+    def _register_seed_receipts(self):
+        receipts = self.filtered(lambda move: move.product_id.categ_id.step_nursery_consigned_seed).move_line_ids.filtered(
+            lambda row: row.state == "done" and row.owner_id and row.lot_id and row.quantity > 0
+            and row.location_id.usage in ("supplier", "customer") and row.location_dest_id.usage == "internal"
+        )
+        if not receipts:
+            return
+        # The lot is the native identity shared by receipts, consumptions and returns.
+        self.env.cr.execute("SELECT id FROM stock_lot WHERE id IN %s ORDER BY id FOR UPDATE",
+                            (tuple(receipts.lot_id.ids),))
+        custody_model = self.env["step.nursery.custody"].sudo()
+        for line in receipts:
+            key = [
+                ("company_id", "=", line.company_id.id), ("owner_id", "=", line.owner_id.id),
+                ("lot_id", "=", line.lot_id.id), ("location_id", "=", line.location_dest_id.id),
+            ]
+            if not custody_model.search_count(key):
+                custody_model.with_company(line.company_id).create({"receipt_line_id": line.id})
 
 
 class StockPackage(models.Model):

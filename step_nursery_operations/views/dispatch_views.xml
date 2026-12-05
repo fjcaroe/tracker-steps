@@ -7,13 +7,14 @@
             <xpath expr="//sheet/notebook" position="inside">
                 <page string="Bandejas de vivero" name="step_nursery_tray_dispatch"
                       groups="step_nursery_operations.group_nursery_operator"
-                      invisible="not step_nursery_tray_loan_ids">
+                      invisible="picking_type_code != 'outgoing' or (state in ('done', 'cancel') and not step_nursery_tray_loan_ids)">
                     <group>
                         <button name="action_step_nursery_dispatch_summary" type="object"
-                                string="Comprobante de plantines y bandejas" class="btn-primary" invisible="state != 'done'"/>
+                                string="Comprobante de plantines y bandejas" class="btn-primary" invisible="state != 'done' or not step_nursery_tray_loan_ids"/>
                     </group>
-                    <field name="step_nursery_tray_loan_ids" readonly="1">
-                        <list><field name="product_id"/><field name="dispatch_id"/><field name="quantity_out"/>
+                    <field name="step_nursery_tray_loan_ids" readonly="state in ('done', 'cancel')"
+                           context="{'default_partner_id': partner_id, 'default_company_id': company_id}">
+                        <list><field name="product_id"/><field name="quantity"/><field name="dispatch_id"/><field name="quantity_out"/>
                             <field name="quantity_returned"/><field name="quantity_pending"/>
                         </list>
                     </field>

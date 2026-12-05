@@ -62,6 +62,19 @@
                         </button>
                     </div>
                 </section>
+                <section t-if="data.operational_links.length" class="eco-management" aria-labelledby="eco-process-links">
+                    <div class="eco-section-heading">
+                        <div><h2 id="eco-process-links">Inventario y gestión de costos</h2></div>
+                    </div>
+                    <div class="eco-tools">
+                        <button t-foreach="data.operational_links" t-as="link" t-key="link.action"
+                                class="eco-tool" type="button" t-on-click="() => this.openOperationalLink(link.action)">
+                            <i t-att-class="'fa eco-tool-icon ' + link.icon" aria-hidden="true"/>
+                            <span><strong t-esc="link.title"/><small t-esc="link.detail"/></span>
+                            <i class="fa fa-angle-right" aria-hidden="true"/>
+                        </button>
+                    </div>
+                </section>
             </div>
         </main>
     </t>

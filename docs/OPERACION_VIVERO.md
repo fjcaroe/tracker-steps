@@ -103,3 +103,30 @@ las recetas discrepantes, las horas efectivas, las fechas, el inventario de
 apertura y la custodia por cliente, los precios, las tarifas por centro y
 los criterios de aceptación de calidad. La facturación se prepara en
 borrador. La emisión tributaria se valida por separado en certificación.
+
+## Ajustes de Invernadero T282 a T286 en Desarrollo
+
+- Invernadero muestra el recorrido de la orden y abre los movimientos de
+  semilla, bandejas, gastos por lote y el comparativo de Gestión y Costos
+  cuando el perfil tiene acceso a esos módulos. Para conciliar el presupuesto
+  con cada OT, acordar el plan y la cuenta analítica de Invernadero y probar
+  un caso real con Actividades, Inventario, Maquinarias y Fletes.
+- En Operación de vivero, Operaciones concentra ciclos, etapas de receta,
+  planes, clientes, recetas, centros y naves. Cada etapa usa los días de
+  calendario de la operación nativa. El cálculo parte de la fecha local de
+  entrega (Chile), deja el término inclusive y conserva las etapas
+  calculadas si cambia después el maestro. Los ciclos sin etapas mantienen
+  el plazo anterior y la ocupación existente.
+- Bandejas agrupa existencias, préstamos, saldos por ubicación de cliente,
+  inventario inicial y reparación. Para la reparación se usa la OT de
+  Control de Envases de Packing con su valorización y permisos. El producto
+  de reparación debe estar habilitado como envase almacenable y retornable.
+  El despacho confirma traslados para las cantidades de préstamo indicadas
+  en su pestaña de Bandejas. El retorno se registra con el asistente nativo
+  ligado a ese traslado. Validar por separado el caso de factura directa
+  y su relación con el movimiento físico antes de automatizarlo.
+- Semillas de terceros usa una categoría nativa. Las entradas, consumos
+  y devoluciones conservan propietario y lote. La recepción validada alimenta
+  el saldo e historial sin volver a cargar cantidades en el reporte.
+  Los perfiles de inventario necesitan el permiso nativo para administrar
+  propietarios.

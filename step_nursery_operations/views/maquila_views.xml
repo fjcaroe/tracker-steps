@@ -13,7 +13,10 @@
         <field name="name">step.nursery.custody.form</field>
         <field name="model">step.nursery.custody</field>
         <field name="arch" type="xml">
-            <form><sheet><group><group string="Origen">
+            <form>
+                <header><button name="action_view_stock_moves" type="object" string="Ver movimientos de Inventario"
+                                groups="stock.group_stock_user" invisible="not id"/></header>
+                <sheet><group><group string="Origen">
                 <field name="receipt_line_id" readonly="id" domain="[('state', '=', 'done'), ('owner_id', '!=', False), ('lot_id', '!=', False), ('location_dest_id.usage', '=', 'internal')]"/>
                 <field name="owner_id"/><field name="location_id"/><field name="lot_id"/>
                 <field name="variety_id"/><field name="germination_pct"/>
@@ -76,6 +79,69 @@
             </form>
         </field>
     </record>
+    <record id="view_seed_stock_move_list" model="ir.ui.view">
+        <field name="name">stock.move.line.nursery.seed.list</field>
+        <field name="model">stock.move.line</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="date"/><field name="picking_id" string="Transferencia"/>
+                <field name="product_id"/><field name="lot_id"/><field name="owner_id" string="Propietario"/>
+                <field name="location_id"/><field name="location_dest_id"/>
+                <field name="quantity"/><field name="product_uom_id"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_seed_stock_move_search" model="ir.ui.view">
+        <field name="name">stock.move.line.nursery.seed.search</field>
+        <field name="model">stock.move.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="owner_id"/><field name="product_id"/><field name="lot_id"/><field name="picking_id"/>
+                <filter name="owner" string="Propietario" context="{'group_by': 'owner_id'}"/>
+                <filter name="lot" string="Lote" context="{'group_by': 'lot_id'}"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_seed_stock_moves" model="ir.actions.act_window">
+        <field name="name">Movimientos de semillas en custodia</field>
+        <field name="res_model">stock.move.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_seed_stock_move_list"/>
+        <field name="search_view_id" ref="view_seed_stock_move_search"/>
+        <field name="domain">[('state', '=', 'done'), ('owner_id', '!=', False), ('product_id.categ_id.step_nursery_consigned_seed', '=', True)]</field>
+        <field name="context">{'create': False, 'edit': False, 'delete': False}</field>
+    </record>
+    <record id="view_nursery_seed_category" model="ir.ui.view">
+        <field name="name">product.category.nursery.consigned.seed</field>
+        <field name="model">product.category</field>
+        <field name="inherit_id" ref="product.product_category_form_view"/>
+        <field name="arch" type="xml">
+            <field name="parent_id" position="after">
+                <field name="step_nursery_consigned_seed" groups="step_nursery_operations.group_nursery_manager"/>
+            </field>
+        </field>
+    </record>
+    <record id="product_category_consigned_seed" model="product.category">
+        <field name="name">Semillas de terceros</field>
+        <field name="step_nursery_consigned_seed" eval="True"/>
+    </record>
+    <record id="view_nursery_nonsupplier_owner" model="ir.ui.view">
+        <field name="name">stock.picking.form.nursery.consignment.owner</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="owner_id" position="after">
+                <field name="step_nursery_seed_picking" invisible="1"/>
+                <field name="owner_id" string="Propietario de la semilla"
+                       groups="step_nursery_operations.group_nursery_operator,stock.group_tracking_owner"
+                       invisible="picking_type_code == 'incoming' or not step_nursery_seed_picking"
+                       readonly="state in ('assigned', 'done', 'cancel')"/>
+            </field>
+        </field>
+    </record>
+    <menuitem id="menu_seed_stock_moves" name="Movimientos de semillas" parent="menu_nursery_operations"
+              action="action_seed_stock_moves" groups="stock.group_stock_user" sequence="65"/>
     <record id="action_nursery_custody" model="ir.actions.act_window">
         <field name="name">Semillas en custodia</field><field name="res_model">step.nursery.custody</field>
         <field name="view_mode">list,form</field>

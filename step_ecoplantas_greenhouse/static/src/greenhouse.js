@@ -36,6 +36,10 @@ class Greenhouse extends Component {
         return this.workspace.open("lots");
     }
 
+    openOperationalLink(actionId) {
+        return this.action.doAction(actionId);
+    }
+
     openNursery() {
         return this.action.doAction("step_nursery_operations.action_nursery_plan");
     }

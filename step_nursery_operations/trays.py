@@ -15,6 +15,20 @@ class NurseryTrayProduct(models.Model):
     ]
 
 
+class NurseryTrayLocation(models.Model):
+    _inherit = "stock.location"
+
+    step_nursery_tray_customer_id = fields.Many2one(
+        "res.partner", string="Cliente custodio de bandejas", check_company=True, ondelete="restrict",
+    )
+
+    @api.constrains("step_nursery_tray_customer_id", "usage", "company_id")
+    def _check_tray_customer_location(self):
+        if any(location.step_nursery_tray_customer_id and (location.usage != "internal" or not location.company_id)
+               for location in self):
+            raise ValidationError(_("La custodia de bandejas debe ser una ubicación interna de la empresa."))
+
+
 class NurseryTrayLoan(models.Model):
     _name = "step.nursery.tray.loan"
     _description = "Préstamo de bandejas retornables"
@@ -58,6 +72,10 @@ class NurseryTrayLoan(models.Model):
                     or loan.custody_id.usage != "internal" or loan.custody_id.company_id != loan.company_id
                     or loan.transfer_type_id.code != "internal"):
                 raise ValidationError(_("Use una bandeja almacenable en unidades, tipo interno y dos ubicaciones válidas."))
+            if (loan.custody_id.step_nursery_tray_customer_id
+                    and loan.custody_id.step_nursery_tray_customer_id.commercial_partner_id
+                    != loan.partner_id.commercial_partner_id):
+                raise ValidationError(_("Seleccione la ubicación de custodia de este cliente."))
             if (loan.custody_id.parent_path or "").startswith(loan.origin_id.parent_path or "/"):
                 raise ValidationError(_("La custodia debe quedar fuera del origen disponible para reservar."))
             if not isfinite(loan.charge_price) or (loan.charge_product_id and loan.charge_product_id.type != "service"):
@@ -137,6 +155,56 @@ class NurseryTrayLoan(models.Model):
         picking.action_confirm()
         return self._open_form(picking)
 
+    @api.model
+    def action_open_tray_inventory(self):
+        action = self.env["ir.actions.actions"]._for_xml_id("stock.action_view_inventory_tree")
+        action.update({
+            "name": _("Inventario inicial de bandejas"),
+            "domain": [
+                ("company_id", "=", self.env.company.id), ("location_id.usage", "=", "internal"),
+                ("product_id.step_nursery_returnable_tray", "=", True),
+            ],
+            "context": {
+                **self.env.context, "inventory_mode": True,
+                "search_default_groupby_location": 1,
+            },
+        })
+        return action
+
+    @api.model
+    def action_open_tray_repairs(self):
+        action = self.env.ref("step_harvest_container_control.action_container_work_order", raise_if_not_found=False)
+        if not action:
+            raise UserError(_("Las órdenes de reparación requieren el módulo Control de envases."))
+        self.env["step.harvest.container.work.order"].check_access("read")
+        values = action.read()[0]
+        values.update({
+            "name": _("Reparación de bandejas"),
+            "domain": [("operation", "=", "repair"), ("product_id.step_nursery_returnable_tray", "=", True),
+                       ("company_id", "=", self.env.company.id)],
+            "context": {**self.env.context, "default_operation": "repair", "step_repair_nursery_trays": True},
+        })
+        return values
+
+    def _validate_shipment_loan(self):
+        self.ensure_one()
+        if not self.dispatch_id:
+            self.action_create_dispatch()
+        picking = self.dispatch_id
+        if picking.state == "done":
+            return
+        if picking.state == "cancel":
+            raise UserError(_("Revise el traslado de bandejas cancelado antes de validar el despacho."))
+        picking.action_assign()
+        for move in picking.move_ids:
+            if float_compare(move.quantity, move.product_uom_qty,
+                             precision_rounding=move.product_uom.rounding) < 0:
+                raise UserError(_("Faltan bandejas disponibles para el préstamo de %s.", self.partner_id.display_name))
+            move.picked = True
+        picking._action_done()
+        if picking.state != "done":
+            raise UserError(_("El traslado de bandejas no quedó realizado."))
+
     def action_return_trays(self):
         self.ensure_one()
         self.check_access("read")
@@ -196,6 +264,13 @@ class StockPicking(models.Model):
 
     step_nursery_tray_loan_ids = fields.One2many("step.nursery.tray.loan", "shipment_id",
                                                 string="Préstamos de bandejas")
+
+    def _action_done(self):
+        result = super()._action_done()
+        for shipment in self.filtered(lambda p: p.state == "done" and p.picking_type_code == "outgoing"):
+            for loan in shipment.step_nursery_tray_loan_ids.sorted("id"):
+                loan._validate_shipment_loan()
+        return result
 
     def action_step_nursery_dispatch_summary(self):
         self.ensure_one()

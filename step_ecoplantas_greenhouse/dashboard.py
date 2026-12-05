@@ -93,7 +93,23 @@ class ResCompany(models.Model):
         if maintenance:
             metric("maintenance", _("etapa"), maintenance.stage_id.name)
         plans = self.env.ref("step_nursery_operations.action_nursery_plan", raise_if_not_found=False)
+        accessible_menus = self.env["ir.ui.menu"]._visible_menu_ids()
+        links = []
+        for xml_id, title, detail, icon in (
+            ("step_nursery_operations.menu_nursery_tray_loan", _("Bandejas retornables"),
+             _("Consulta las entregas, devoluciones y saldos pendientes por cliente."), "fa-th"),
+            ("step_nursery_operations.menu_seed_stock_moves", _("Semillas en custodia"),
+             _("Revisa ingresos, consumos y devoluciones por propietario y lote."), "fa-exchange"),
+            ("step_nursery_operations.menu_nursery_batch_allocations", _("Gastos por lote"),
+             _("Consulta los costos compartidos asociados a las órdenes de siembra."), "fa-list-alt"),
+            ("step_management_costs.menu_historical_cost", _("Presupuesto y costo real"),
+             _("Abre el comparativo de Gestión y Costos para la empresa activa."), "fa-bar-chart"),
+        ):
+            menu = self.env.ref(xml_id, raise_if_not_found=False)
+            if menu and menu.id in accessible_menus and menu.action:
+                links.append({"action": menu.action.id, "title": title, "detail": detail, "icon": icon})
         return {
+            "operational_links": links,
             "can_open_nursery": bool(plans and self.env.user.has_group("step_nursery_operations.group_nursery_operator")),
             "planned": batch.product_qty if batch else None,
             "operations": operations,

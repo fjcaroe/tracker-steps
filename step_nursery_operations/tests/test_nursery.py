@@ -91,6 +91,78 @@ class TestNursery(TransactionCase):
         with self.assertRaises(UserError):
             plan.action_schedule_stages()
 
+    def test_native_receipt_creates_seed_custody_and_inventory_trace(self):
+        self.seed.categ_id = self.env.ref("step_nursery_operations.product_category_consigned_seed")
+        destination = self.warehouse.lot_stock_id
+        supplier = self.env.ref("stock.stock_location_suppliers")
+        lot = self.env["stock.lot"].create({
+            "name": "QA-SEM-OWNER", "product_id": self.seed.id, "company_id": self.company.id,
+        })
+        receipt = self.env["stock.picking"].create({
+            "partner_id": self.customer.id, "owner_id": self.customer.id,
+            "picking_type_id": self.warehouse.in_type_id.id,
+            "location_id": supplier.id, "location_dest_id": destination.id,
+            "move_ids": [Command.create({
+                "name": self.seed.name, "product_id": self.seed.id, "product_uom_qty": 12,
+                "product_uom": self.unit.id,
+            })],
+        })
+        receipt.action_confirm()
+        receipt.move_line_ids.unlink()
+        line = self.env["stock.move.line"].create({
+            "move_id": receipt.move_ids.id, "picking_id": receipt.id, "product_id": self.seed.id,
+            "product_uom_id": self.unit.id, "quantity": 12, "lot_id": lot.id,
+            "owner_id": self.customer.id, "location_id": supplier.id, "location_dest_id": destination.id,
+            "company_id": self.company.id, "picked": True,
+        })
+        receipt.button_validate()
+        custody = self.env["step.nursery.custody"].search([("receipt_line_id", "=", line.id)])
+        self.assertEqual((custody.received, custody.available), (12, 12))
+        self.assertFalse(receipt.move_ids.stock_valuation_layer_ids)
+        receipt.move_ids._register_seed_receipts()
+        self.assertEqual(self.env["step.nursery.custody"].search([("receipt_line_id", "=", line.id)]), custody)
+        history = custody.action_view_stock_moves()
+        self.assertEqual(self.env["stock.move.line"].search(history["domain"]), line)
+
+    def test_outgoing_shipment_confirms_explicit_tray_loan_once(self):
+        warehouse = self.warehouse
+        self.tray.step_nursery_returnable_tray = True
+        custody = self.env["stock.location"].create({
+            "name": "QA Custodia cliente", "location_id": warehouse.view_location_id.id,
+            "company_id": self.company.id, "usage": "internal",
+            "step_nursery_tray_customer_id": self.customer.id,
+        })
+        self.env["stock.quant"]._update_available_quantity(self.tray, warehouse.lot_stock_id, 11)
+        self.env["stock.quant"]._update_available_quantity(self.seed, warehouse.lot_stock_id, 1, lot_id=
+            self.env["stock.lot"].create({"name": "QA Lote despacho", "product_id": self.seed.id,
+                                          "company_id": self.company.id}))
+        shipping = self.env["stock.picking"].create({
+            "partner_id": self.customer.id, "picking_type_id": warehouse.out_type_id.id,
+            "location_id": warehouse.lot_stock_id.id, "location_dest_id": self.customer.property_stock_customer.id,
+            "move_ids": [Command.create({
+                "name": self.seed.name, "product_id": self.seed.id, "product_uom_qty": 1, "product_uom": self.unit.id,
+            })],
+        })
+        loan = self.env["step.nursery.tray.loan"].create({
+            "partner_id": self.customer.id, "product_id": self.tray.id, "quantity": 10,
+            "due_date": self.delivery.date(), "transfer_type_id": warehouse.int_type_id.id,
+            "origin_id": warehouse.lot_stock_id.id, "custody_id": custody.id, "shipment_id": shipping.id,
+        })
+        shipping.action_confirm()
+        shipping.action_assign()
+        shipping.move_ids.picked = True
+        shipping.button_validate()
+        self.assertEqual(shipping.state, "done")
+        transfer = loan.dispatch_id
+        self.assertEqual(transfer.state, "done")
+        self.assertEqual(loan.quantity_pending, 10)
+        loan._validate_shipment_loan()
+        self.assertEqual(loan.dispatch_id, transfer)
+        self.assertEqual(self.env["stock.quant"]._get_available_quantity(self.tray, custody), 10)
+        action = loan.action_open_tray_inventory()
+        self.assertEqual(action["res_model"], "stock.quant")
+        self.assertTrue(action["context"]["inventory_mode"])
+
     def test_capacity_uses_daily_peak_and_inclusive_end(self):
         plans = self._plan() | self._plan(750) | self._plan(500)
         slots = self.env["step.nursery.slot"]
