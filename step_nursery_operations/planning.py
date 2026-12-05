@@ -185,12 +185,16 @@ class NurseryPlan(models.Model):
 
     @api.depends("sale_line_id.product_uom_qty", "sale_line_id.product_uom",
                  "promised_at", "cycle_id.cycle_days", "cycle_id.extra_pct", "cycle_id.cells_per_tray",
-                 "cycle_id.quantity_basis", "cycle_id.seeds_per_tray", "stage_ids.days")
+                 "cycle_id.quantity_basis", "cycle_id.seeds_per_tray", "stage_ids.start_date")
     def _compute_targets(self):
         unit = self.env.ref("uom.product_uom_unit")
         for plan in self:
-            lead_days = sum(plan.stage_ids.mapped("days")) - 1 if plan.stage_ids else plan.cycle_id.cycle_days
-            plan.sowing_at = plan.promised_at - timedelta(days=lead_days) if plan.promised_at else False
+            plan.sowing_at = plan.promised_at - timedelta(days=plan.cycle_id.cycle_days) if plan.promised_at else False
+            if plan.promised_at and plan.stage_ids:
+                calendar = ZoneInfo("America/Santiago")
+                delivery = fields.Datetime.context_timestamp(plan.with_context(tz=calendar.key), plan.promised_at)
+                opening = datetime.combine(min(plan.stage_ids.mapped("start_date")), delivery.time(), calendar)
+                plan.sowing_at = opening.astimezone(timezone.utc).replace(tzinfo=None)
             ordered = 0
             if plan.sale_line_id.product_uom.category_id == unit.category_id:
                 ordered = plan.sale_line_id.product_uom._compute_quantity(

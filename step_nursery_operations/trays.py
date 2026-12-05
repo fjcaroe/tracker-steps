@@ -157,7 +157,7 @@ class NurseryTrayLoan(models.Model):
 
     @api.model
     def action_open_tray_inventory(self):
-        action = self.env["ir.actions.actions"]._for_xml_id("stock.action_view_inventory_tree")
+        action = self.env["stock.quant"].with_context(inventory_mode=True).action_view_inventory()
         action.update({
             "name": _("Inventario inicial de bandejas"),
             "domain": [
