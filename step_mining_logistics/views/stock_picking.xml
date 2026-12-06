@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="stock_picking_form_mining_maintenance" model="ir.ui.view">
+        <field name="name">stock.picking.form.mining.maintenance</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="mining_maintenance_dispatch" invisible="1"/>
+                <field name="mining_maintenance_request_id"
+                       invisible="not mining_maintenance_dispatch"
+                       readonly="state in ('done', 'cancel')"
+                       options="{'no_create': True}"
+                       domain="[('company_id', '=', company_id), ('equipment_id', '!=', False)]"/>
+            </field>
+        </field>
+    </record>
+</odoo>
