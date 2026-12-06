@@ -1,5 +1,27 @@
 # Operación y publicación de Odoo
 
+### T288 — Prototipo de logística minera en Desarrollo
+
+El prototipo usa la base independiente `MINERIA_T288` y el servicio local
+`odoo18-mineria-dev` en `odoo-new`. El acceso interno usa el puerto 8108
+por túnel SSH. La instancia tiene su propio PostgreSQL por socket y su
+overlay privado. Correo y tareas programadas quedan desactivados.
+
+`tools/ops/provision_mining_logistics.py certify` prepara la copia
+`MINERIA_T288_QA` con los mismos maestros ficticios. Certificar los formularios
+y la compra, recepción, cuarentena y salida a mantención en la copia. La
+salida a mantención exige una solicitud nativa de la misma compañía y
+con equipo asignado. Verificar además el menú de Inventario y el formulario
+de salida con un navegador antes de registrar el SHA-256 certificado en
+`browser-certified.json`. `publish` verifica esa huella, respalda la base
+inicial y activa el servicio de revisión bajo el bloqueo compartido.
+
+En la base publicada, Inventario muestra Bodega piloto, Ingreso a cuarentena
+y Salida a mantención. Compras permite iniciar la orden del Proveedor
+ficticio T288 con el código `000-T288-01`. Mantención contiene el
+Equipo piloto DEMO-01. Se prueban los movimientos en la copia.
+La definición de autorización y cierre de la OT queda pendiente del usuario.
+
 T287 habilita Días corridos en el formulario de una etapa abierta desde
 Vivero → Operaciones → Ciclos de siembra. La duración en minutos de
 Fabricación se conserva. Usar `tools/ops/release_ecoplantas_ui.py` con
