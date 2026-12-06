@@ -117,29 +117,34 @@ def odoo_command(path):
     return ["/usr/bin/python3.10", "/opt/odoo18/odoo-bin", "-c", str(path)]
 
 
-def initialize(mode, digest):
-    cfg = config(mode)
+def initialize(mode, digest, resume=False):
+    cfg = ROOT / mode / "odoo.conf" if resume else config(mode)
     database = DATABASES[mode]
-    pg("createdb", "-O", ODOO_USER, database)
-    pg("psql", "-X", "-v", "ON_ERROR_STOP=1", database, "-qc",
-       "CREATE EXTENSION unaccent; CREATE EXTENSION pg_trgm;")
+    if not resume:
+        pg("createdb", "-O", ODOO_USER, database)
+        pg("psql", "-X", "-v", "ON_ERROR_STOP=1", database, "-qc",
+           "CREATE EXTENSION unaccent; CREATE EXTENSION pg_trgm;")
     command = odoo_command(cfg)
     logs = ROOT / f"{mode}.log"
     password = secrets.token_urlsafe(24)
     origin = f"http://127.0.0.1:{PORTS[mode]}"
     with logs.open("a", encoding="utf-8") as output:
-        run("runuser", "-u", ODOO_USER, "--", *command, "--no-http", "--stop-after-init",
-            "--load-language=es_CL", "--without-demo=all", "-i", MODULE,
-            stdout=output, stderr=output)
+        if not resume:
+            run("runuser", "-u", ODOO_USER, "--", *command, "--no-http", "--stop-after-init",
+                "--load-language=es_CL", "--without-demo=all", "-i", MODULE,
+                stdout=output, stderr=output)
         shell = command[:2] + ["shell"] + command[2:]
         script = (HERE / "mining_logistics_sample.py").read_text(encoding="utf-8")
         script += (
-            f"\nenv.ref('base.user_admin').write({{'login': 'mineria-piloto', 'password': {password!r}}})\n"
-            f"seed(env, {origin!r})\n"
-            "assert env['ir.module.module'].search([('name', '=', 'step_mining_logistics')]).latest_version == '18.0.1.0.0'\n"
+            "\nassert env['ir.module.module'].search([('name', '=', 'step_mining_logistics')]).latest_version == '18.0.1.0.0'\n"
+            "if not env['product.product'].search_count([('default_code', '=', '000-T288-01')]):\n"
+            f"    seed(env, {origin!r})\n"
             f"verify(env, exercise={mode == 'certify'})\n"
+            "env.ref('base.user_admin').write({'login': 'mineria-piloto'})\n"
+            f"env.ref('base.user_admin').write({{'password': {password!r}}})\n"
+            "env.cr.commit()\n"
         )
-        check = run("runuser", "-u", ODOO_USER, "--", *shell, "--no-http", "--test-enable",
+        check = run("runuser", "-u", ODOO_USER, "--", *shell, "--no-http",
                     input=script, text=True, stdout=subprocess.PIPE, stderr=output)
         result = next(line.removeprefix("T288_VERIFIED ") for line in check.stdout.splitlines()
                       if line.startswith("T288_VERIFIED "))
@@ -189,14 +194,20 @@ def private_json(path, value):
 
 
 def main():
-    mode, = sys.argv[1:]
+    mode, *flags = sys.argv[1:]
     assert mode in PORTS and os.geteuid() == 0
+    assert not flags or (mode == "certify" and flags == ["--resume"])
+    resume = bool(flags)
     assert os.uname().nodename == "odoo-new"
     os.umask(0o077)
     with open(LOCK, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         digest = package_hash()
-        if mode == "certify":
+        if resume:
+            assert not (ROOT / "certify.json").exists()
+            assert not (SYSTEMD / "odoo18-mineria-qa.service").exists()
+            assert not (ROOT / "certify-login.json").exists()
+        elif mode == "certify":
             setup_postgres()
             ROOT.chmod(0o755)
             (ROOT / "socket").chmod(0o755)
@@ -212,7 +223,7 @@ def main():
             if source.is_file() and source.suffix in (".xml", ".py"):
                 target = ROOT / "addons" / MODULE / source.relative_to(HERE.parents[1] / MODULE)
                 assert source.read_bytes() == target.read_bytes()
-        cfg, password, proof = initialize(mode, digest)
+        cfg, password, proof = initialize(mode, digest, resume)
         if mode == "publish":
             backup = ROOT / "pre-publication.dump"
             with backup.open("xb") as output:

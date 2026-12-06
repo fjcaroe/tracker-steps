@@ -49,7 +49,14 @@ def seed(env, base_url):
 
 
 def verify(env, exercise):
-    from odoo.tests import Form
+    from odoo.tools import config
+
+    previous = config["test_enable"]
+    config["test_enable"] = True
+    try:
+        from odoo.tests import Form
+    finally:
+        config["test_enable"] = previous
 
     company = env.ref("base.main_company")
     admin = env.ref("base.user_admin")
