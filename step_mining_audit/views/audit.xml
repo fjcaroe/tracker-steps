@@ -19,9 +19,11 @@
                     <button name="action_issue_report" type="object" string="Emitir informe" invisible="state != 'active'"
                             groups="step_mining_audit.group_audit_auditor" class="oe_highlight"/>
                     <button name="action_acknowledge" type="object" string="Validar informe"
-                            invisible="state != 'follow_up' or acknowledged_by_id"/>
+                            invisible="state != 'follow_up' or acknowledged_by_id or contract_manager_id != uid"/>
                     <button name="action_close" type="object" string="Cerrar auditoría" invisible="state != 'follow_up'"
                             groups="step_mining_audit.group_audit_auditor"/>
+                    <button name="action_print_report" type="object" string="Imprimir informe"
+                            invisible="state not in ('follow_up','done')"/>
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>

@@ -120,6 +120,13 @@ class MiningAudit(models.Model):
             raise UserError(_("Registre un hallazgo F07 para cada criterio no conforme."))
         return super().write({"state": "follow_up"})
 
+    def action_print_report(self):
+        self.ensure_one()
+        self.check_access("read")
+        if self.state not in ("follow_up", "done"):
+            raise UserError(_("Emita el informe antes de imprimirlo."))
+        return self.env.ref("step_mining_audit.action_audit_report").report_action(self, config=False)
+
     def action_acknowledge(self):
         self.ensure_one()
         if self.state != "follow_up" or self.env.user != self.contract_manager_id:
