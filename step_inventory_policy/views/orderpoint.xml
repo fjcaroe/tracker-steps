@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_policy_list" model="ir.ui.view">
+        <field name="name">stock.warehouse.orderpoint.policy.list</field>
+        <field name="model">stock.warehouse.orderpoint</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="Política de inventario" decoration-muted="not active">
+                <field name="active" column_invisible="True"/>
+                <field name="product_id" string="Producto"/>
+                <field name="location_id" string="Ubicación" optional="show"/>
+                <field name="step_inventory_criticality" widget="badge"
+                       decoration-danger="step_inventory_criticality == 'critical'"
+                       decoration-warning="step_inventory_criticality == 'essential'"/>
+                <field name="qty_on_hand" string="En existencia" optional="hide"/>
+                <field name="qty_forecast" string="Proyectado"/>
+                <field name="product_min_qty" string="Mínimo"/>
+                <field name="product_max_qty" string="Máximo"/>
+                <field name="qty_to_order" string="Por reponer" decoration-danger="qty_to_order &gt; 0"/>
+                <field name="product_uom_name" string="Unidad" optional="hide"/>
+                <field name="trigger" string="Reposición"/>
+                <field name="company_id" string="Compañía" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_policy_form" model="ir.ui.view">
+        <field name="name">stock.warehouse.orderpoint.policy.form</field>
+        <field name="model">stock.warehouse.orderpoint</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <form string="Política de inventario">
+                <header>
+                    <button name="action_replenish" type="object" string="Solicitar reposición"
+                            class="btn-primary" groups="stock.group_stock_manager"
+                            invisible="not id or not active or trigger != 'manual' or qty_to_order &lt;= 0"
+                            confirm="Odoo generará la reposición según la ruta de esta regla. ¿Continuar?"/>
+                </header>
+                <sheet>
+                    <field name="active" invisible="1"/>
+                    <field name="allowed_location_ids" invisible="1"/>
+                    <widget name="web_ribbon" title="Archivada" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="alert alert-warning mb-3" role="status" invisible="not active or qty_to_order &lt;= 0">
+                        Hay una reposición pendiente. Revisa el pronóstico y la ruta antes de solicitarla.
+                    </div>
+                    <group>
+                        <group string="Producto y bodega">
+                            <field name="product_id" string="Producto" readonly="id" options="{'no_create': True}"/>
+                            <field name="company_id" string="Compañía" readonly="id" groups="base.group_multi_company"/>
+                            <field name="company_id" invisible="1" groups="!base.group_multi_company"/>
+                            <field name="warehouse_id" string="Bodega" options="{'no_create': True}"/>
+                            <field name="location_id" string="Ubicación" options="{'no_create': True}"
+                                   domain="[('id', 'in', allowed_location_ids)]"/>
+                            <field name="step_inventory_criticality"/>
+                            <field name="name" string="Referencia" invisible="not id"/>
+                        </group>
+                        <group string="Pronóstico de inventario">
+                            <field name="qty_on_hand" string="En existencia" readonly="1"/>
+                            <field name="qty_forecast" string="Proyectado" readonly="1"/>
+                            <field name="qty_to_order" string="Por reponer" readonly="1"/>
+                            <field name="product_uom" string="Unidad" readonly="1"/>
+                            <button name="action_product_forecast_report" type="object" string="Ver informe de pronóstico"
+                                    icon="fa-area-chart" class="btn-link" invisible="not id"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Umbrales y cantidades">
+                            <field name="product_min_qty" string="Mínimo"/>
+                            <field name="product_max_qty" string="Máximo"/>
+                            <field name="qty_multiple" string="Múltiplo de reposición"/>
+                        </group>
+                        <group string="Abastecimiento">
+                            <field name="trigger" string="Reposición"/>
+                            <field name="route_id" string="Ruta" options="{'no_create': True}"/>
+                            <field name="visibility_days" string="Días de visibilidad"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_policy_search" model="ir.ui.view">
+        <field name="name">stock.warehouse.orderpoint.policy.search</field>
+        <field name="model">stock.warehouse.orderpoint</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <search string="Buscar política de inventario">
+                <field name="product_id" string="Producto"/>
+                <field name="location_id" string="Ubicación"/>
+                <field name="warehouse_id" string="Bodega"/>
+                <field name="step_inventory_criticality"/>
+                <filter name="needs_replenishment" string="Por reponer" domain="[('qty_to_order', '&gt;', 0)]"/>
+                <separator/>
+                <filter name="critical" string="Críticas" domain="[('step_inventory_criticality', '=', 'critical')]"/>
+                <filter name="unclassified" string="Sin clasificar" domain="[('step_inventory_criticality', '=', False)]"/>
+                <separator/>
+                <filter name="archived" string="Archivadas" domain="[('active', '=', False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="group_warehouse" string="Bodega" context="{'group_by': 'warehouse_id'}"/>
+                    <filter name="group_criticality" string="Criticidad" context="{'group_by': 'step_inventory_criticality'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_policy" model="ir.actions.act_window">
+        <field name="name">Política de inventario</field>
+        <field name="path">politica-inventario</field>
+        <field name="res_model">stock.warehouse.orderpoint</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_policy_search"/>
+        <field name="context">{'default_trigger': 'manual'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Agrega una regla de reposición</p>
+            <p>Indica el mínimo, el máximo y la ubicación del producto para revisar cuánto reponer.</p>
+        </field>
+    </record>
+    <record id="action_policy_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_policy_list"/>
+        <field name="act_window_id" ref="action_policy"/>
+    </record>
+    <record id="action_policy_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_policy_form"/>
+        <field name="act_window_id" ref="action_policy"/>
+    </record>
+    <menuitem id="menu_inventory_policy" name="Política de inventario"
+              parent="stock.menu_stock_procurement" action="action_policy"
+              sequence="10" groups="stock.group_stock_user"/>
+</odoo>

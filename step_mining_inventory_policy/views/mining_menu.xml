@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_mining_inventory_policy" name="Política de inventario"
+              parent="step_mining_logistics.menu_mining_root"
+              action="step_inventory_policy.action_policy" sequence="10" groups="stock.group_stock_user"/>
+</odoo>
