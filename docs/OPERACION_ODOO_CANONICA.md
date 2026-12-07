@@ -34,6 +34,18 @@ revisión. Entregar la clave inicial por un canal privado con acceso restringido
 La secuencia de la demo y los criterios del próximo piloto están en
 [Operación minera](OPERACION_MINERIA.md).
 
+La [portada de Minería](https://mineria-dev.stepsapp.cl/) sirve archivos
+estáticos de `step_mining_logistics/static/landing` en el dominio de Desarrollo.
+El acceso a la demo continúa por el inicio de sesión nativo de Odoo.
+`tools/ops/publish_mining_landing.py` publica la portada desde un archivo
+Git extraído en un directorio privado del servidor. Pasar el commit completo
+como argumento y el perfil nominal de verificación por entrada estándar.
+El publicador ensaya los mismos archivos, el acceso, los menús y el formulario
+en una copia fresca. Guarda el respaldo y la configuración anterior, verifica
+la huella de los archivos y activa el cambio con el bloqueo compartido.
+La portada y sus archivos tienen rutas propias. Su publicación no requiere
+modificar la base activa ni actualizar módulos de Odoo.
+
 T287 habilita Días corridos en el formulario de una etapa abierta desde
 Vivero → Operaciones → Ciclos de siembra. La duración en minutos de
 Fabricación se conserva. Usar `tools/ops/release_ecoplantas_ui.py` con

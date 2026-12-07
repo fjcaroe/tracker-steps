@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Demo de Steps para abastecimiento, bodega y mantención en minería.">
+  <meta name="theme-color" content="#183f31">
+  <title>Steps Minería | Logística y mantención</title>
+  <link rel="stylesheet" href="/mineria-assets/steps-mineria.css">
+</head>
+<body>
+  <a class="steps-skip" href="#contenido">Ir al contenido</a>
+  <header class="steps-nav">
+    <div class="steps-container steps-nav__inner">
+      <a class="steps-brand" href="/" aria-label="Steps Minería, inicio">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M24 4C13 4 6 12 6 23c0 11 7 19 18 21 11-2 18-10 18-21C42 12 35 4 24 4Z"/>
+          <path class="steps-brand__leaf" d="M14 28c8-1 14-6 19-15 1 9-3 18-13 22"/>
+          <path class="steps-brand__stem" d="M18 36c3-8 8-14 15-19"/>
+        </svg>
+        <strong>steps<span>APP</span></strong>
+      </a>
+      <nav aria-label="Portada de Minería">
+        <a class="steps-nav__tour" href="#recorrido">Recorrido</a>
+        <a class="steps-button steps-button--secondary" href="/web/login">Ingresar <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="contenido">
+    <section class="steps-hero" aria-labelledby="titulo">
+      <div class="steps-container steps-hero__grid">
+        <div class="steps-hero__copy">
+          <p class="steps-eyebrow">Steps Minería <span aria-hidden="true">·</span> Demo en Desarrollo</p>
+          <h1 id="titulo">Logística y mantención <em>para minería</em></h1>
+          <p>Sigue el recorrido de un repuesto desde la compra y su ingreso a bodega hasta el despacho al taller, vinculado a una solicitud de mantención y a su equipo.</p>
+          <div class="steps-hero__actions">
+            <a class="steps-button steps-button--primary" href="/web/login">Entrar a la demo <span aria-hidden="true">↗</span></a>
+            <a class="steps-text-link" href="#recorrido">Ver recorrido <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <figure class="steps-hero__visual">
+          <img src="/mineria-assets/faena-minera.webp"
+               srcset="/mineria-assets/faena-minera-768.webp 768w, /mineria-assets/faena-minera.webp 1536w"
+               sizes="(max-width: 850px) 94vw, (max-width: 1400px) 50vw, 660px"
+               width="1536" height="1024" fetchpriority="high"
+               alt="Bodega de repuestos y taller con un camión minero al pie de los Andes">
+          <figcaption>Faena ilustrativa</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="steps-tour" id="recorrido" aria-labelledby="recorrido-titulo">
+      <div class="steps-container">
+        <h2 id="recorrido-titulo">De la orden de compra al taller</h2>
+        <ol class="steps-tour__grid">
+          <li>
+            <span class="steps-tour__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M7 3h10v4H7zM7 5H4v16h16V5h-3M8 12h8m-8 4h5"/></svg>
+            </span>
+            <h3>Abastecimiento</h3>
+            <p>Revisa la compra de un repuesto y su recepción desde un proveedor de ejemplo.</p>
+          </li>
+          <li>
+            <span class="steps-tour__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m3 9 9-5 9 5v11H3zM7 20v-8h10v8M7 16h10"/></svg>
+            </span>
+            <h3>Bodega y cuarentena</h3>
+            <p>Explora el ingreso a bodega y la ubicación separada para material en cuarentena.</p>
+          </li>
+          <li>
+            <span class="steps-tour__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m13 7 4-4a6 6 0 0 1-7 8L4 17a2 2 0 0 0 3 3l6-6a6 6 0 0 0 8-7l-4 4-3-1z"/></svg>
+            </span>
+            <h3>Mantención</h3>
+            <p>Consulta la salida de repuestos al taller y su vínculo con la solicitud y el equipo.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+  </main>
+  <footer class="steps-footer">
+    <div class="steps-container steps-footer__inner">
+      <span>Steps Consulting</span>
+      <span>Prototipo sobre Odoo con datos de demostración</span>
+    </div>
+  </footer>
+</body>
+</html>

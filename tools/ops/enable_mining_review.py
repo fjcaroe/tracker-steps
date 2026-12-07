@@ -22,6 +22,8 @@ LIVE_DB = DATABASES["publish"]
 CONFIG = ROOT / "publish" / "odoo.conf"
 SITE = Path("/etc/nginx/sites-enabled") / HOST
 CERT = Path("/etc/letsencrypt/live") / HOST
+LANDING = Path("/etc/nginx/snippets/mineria-dev-landing.conf")
+DATABASE_LOCATION = "    location ^~ /web/database { return 404; }"
 HTTP = f"""
 server {{
     listen 80;
@@ -165,14 +167,19 @@ def reload_nginx(contents):
 
 
 def enable_https():
-    if SITE.exists() and SITE.read_text() not in (HTTP, HTTP + HTTPS):
+    vhost = HTTP + HTTPS
+    with_landing = vhost.replace(DATABASE_LOCATION, f"    include {LANDING};\n{DATABASE_LOCATION}")
+    previous = SITE.read_text() if SITE.exists() else None
+    if previous is not None and previous not in (HTTP, vhost, with_landing):
         raise RuntimeError("Ya hay una configuración ajena para el dominio")
+    if previous == with_landing and not LANDING.is_file():
+        raise RuntimeError("Falta el archivo activo de la portada")
     if not (CERT / "fullchain.pem").is_file():
         reload_nginx(HTTP)
         run("certbot", "certonly", "--non-interactive", "--agree-tos",
             "--register-unsafely-without-email", "--webroot", "-w", "/var/www/letsencrypt",
             "--deploy-hook", "/usr/bin/systemctl reload nginx", "--cert-name", HOST, "-d", HOST)
-    reload_nginx(HTTP + HTTPS)
+    reload_nginx(with_landing if previous == with_landing else vhost)
     with urlopen(URL + "/web/login", timeout=15) as response:
         assert response.geturl().startswith(URL) and b'name="password"' in response.read()
 
