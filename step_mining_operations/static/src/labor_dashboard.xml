@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="step_mining_operations.LaborDashboard" t-inherit="step_labor_protection.Dashboard" t-inherit-mode="extension">
+        <xpath expr="//section[hasclass('o_step_labor_hero')]/div/p" position="replace">
+            <p>Protocolos de prevenciÃ³n y entregas de protecciÃ³n personal para la operaciÃ³n minera.</p>
+        </xpath>
+        <xpath expr="//section[hasclass('o_step_labor_actions')]/button[contains(@t-on-click, 'entrega_epp')]" position="replace">
+            <button t-if="state.data.mining_ppe" class="btn btn-light"
+                    t-on-click="() => this.openAction('step_mining_operations.action_ppe')">
+                <i class="fa fa-shield"/> Entrega EPP
+            </button>
+        </xpath>
+        <xpath expr="//section[hasclass('o_step_labor_kpis')]/button[contains(@t-on-click, 'entrega_epp')]" position="replace">
+            <button t-if="state.data.mining_ppe" class="o_step_labor_kpi o_step_labor_kpi--green"
+                    t-on-click="() => this.openAction('step_mining_operations.action_ppe')">
+                <span>Entregas EPP</span><strong t-esc="formatNumber(state.data.mining_ppe.total)"/>
+                <small>entregas validadas del perÃ­odo</small>
+            </button>
+        </xpath>
+        <xpath expr="//button[contains(@t-on-click, 'studio_customization.')]" position="replace"/>
+    </t>
+</templates>

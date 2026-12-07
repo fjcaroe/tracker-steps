@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="picking_type_form_ppe" model="ir.ui.view">
+        <field name="name">stock.picking.type.form.mining.ppe</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.view_picking_type_form"/>
+        <field name="arch" type="xml">
+            <field name="code" position="after">
+                <field name="mining_ppe" invisible="code != 'outgoing' and not mining_ppe"/>
+            </field>
+        </field>
+    </record>
+    <record id="picking_form_ppe" model="ir.ui.view">
+        <field name="name">stock.picking.form.mining.ppe</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="picking_type_id" position="after">
+                <field name="mining_ppe" invisible="1"/>
+                <field name="mining_ppe_employee_id" invisible="not mining_ppe"
+                       required="mining_ppe" readonly="state in ('done', 'cancel')"
+                       domain="[('company_id', '=', company_id)]"
+                       options="{'no_create': True, 'no_open': True}"/>
+                <field name="mining_ppe_reason" invisible="not mining_ppe"
+                       required="mining_ppe" readonly="state in ('done', 'cancel')"/>
+            </field>
+        </field>
+    </record>
+    <record id="product_form_ppe" model="ir.ui.view">
+        <field name="name">product.template.form.mining.ppe</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <field name="categ_id" position="after">
+                <field name="mining_ppe"/>
+            </field>
+        </field>
+    </record>
+    <record id="action_ppe_records" model="ir.actions.act_window">
+        <field name="name">Entregas de EPP</field>
+        <field name="res_model">stock.picking</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('picking_type_id.mining_ppe', '=', True)]</field>
+    </record>
+    <record id="action_ppe" model="ir.actions.server">
+        <field name="name">Entregas de EPP</field>
+        <field name="model_id" ref="stock.model_stock_picking"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_mining_ppe_deliveries()</field>
+    </record>
+</odoo>
