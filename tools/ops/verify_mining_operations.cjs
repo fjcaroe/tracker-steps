@@ -31,19 +31,31 @@ async function verify() {
         executablePath: process.env.STEPS_CHROME || undefined,
     });
     const errors = [];
+    let siteTools = false;
     try {
         for (const width of [1440, 390]) {
             const page = await browser.newPage({ viewport: { width, height: 900 } });
             page.setDefaultTimeout(15000);
             page.on("pageerror", error => errors.push(error.message));
+            const visit = route => page.goto(origin + route, { waitUntil: "domcontentloaded" });
             const capture = key => page.screenshot({ path: path.join(output, `${mode}-${width}-${key}.png`) });
-            await page.goto(origin + "/web/login");
+            await visit("/web/login");
             await page.locator("input[name=login]").fill(access.login);
             await page.locator("input[name=password]").fill(access.password);
             await page.locator("button[type=submit]").first().click();
             await page.locator(".o_main_navbar").waitFor({ timeout: 90000 });
-            await page.goto(origin + "/odoo/operacion-minera");
+            await visit("/odoo/operacion-minera");
             await page.getByRole("heading", { name: "Operación minera", exact: true }).waitFor();
+            const site = page.locator(".o_steps_mining_site_links");
+            if (await site.count()) {
+                for (const tool of ["Mapa de faena", "Lector de repuestos"]) {
+                    await site.locator("button").filter({ hasText: tool }).click();
+                    await page.getByRole("heading", { name: tool, exact: true }).waitFor();
+                    await visit("/odoo/operacion-minera");
+                    await page.getByRole("heading", { name: "Operación minera", exact: true }).waitFor();
+                }
+                siteTools = true;
+            }
             const info = await page.evaluate(async () => {
                 const response = await fetch("/web/session/get_session_info", {
                     method: "POST",
@@ -63,7 +75,7 @@ async function verify() {
             };
             Object.keys(scenario.menus).forEach(findMenu);
             for (const name of ["empleados", "flota", "guia"]) {
-                await page.goto(origin + "/odoo/" + findMenu(name) + "/" + scenario.records[name]);
+                await visit("/odoo/" + findMenu(name) + "/" + scenario.records[name]);
                 if (name === "flota") {
                     const vehicleTab = page.getByRole("tab", { name: /^(Veh.culo|Vehicle)$/i });
                     if (await vehicleTab.count()) await vehicleTab.first().click();
@@ -80,11 +92,11 @@ async function verify() {
                 }
                 await capture(name);
             }
-            await page.goto(origin + "/odoo/" + findMenu("proteccion"));
+            await visit("/odoo/" + findMenu("proteccion"));
             await page.getByRole("heading", { name: "Centro de Protección Laboral" }).waitFor();
             assert.equal(await page.getByRole("button", { name: /Registrar accidente|Gestión Ley Karin/ }).count(), 0);
             await capture("proteccion");
-            await page.getByRole("button", { name: "Entrega EPP", exact: true }).click();
+            await page.locator(".o_step_labor_actions button").filter({ hasText: "Entrega EPP" }).click();
             const row = page.locator(".o_data_row").first();
             await row.waitFor();
             await row.click();
@@ -97,7 +109,7 @@ async function verify() {
             await page.close();
         }
         assert.deepEqual(errors, []);
-        console.log(JSON.stringify({ commit, database, screens: Object.keys(scenario.menus), viewports: [1440, 390] }));
+        console.log(JSON.stringify({ commit, database, screens: Object.keys(scenario.menus), siteTools, viewports: [1440, 390] }));
     } finally {
         await browser.close();
     }
