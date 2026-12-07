@@ -13,7 +13,7 @@ import sys
 
 from migrate_mining_to_community import (
     COMMUNITY, LIVE, LIVE_CONFIG, PIN, command, config, dump, fingerprint,
-    installed, isolated, rename_databases, same,
+    installed, isolated, query, rename_databases, same,
 )
 from provision_mining_logistics import LOCK, ODOO_USER, ROOT, SERVICE, pg, run
 from release_mining_workspace import source_hash, wait_for_login
@@ -64,6 +64,43 @@ def check_installed(original, current):
     assert set(ADDONS) <= current.keys() and all(spec[1] != "OEEL-1" for spec in current.values())
 
 
+def existing_permissions(database):
+    return json.loads(query(database, """
+        SELECT json_object_agg(user_id, groups) FROM (
+            SELECT id AS user_id, coalesce(array_agg(gid ORDER BY gid)
+                FILTER (WHERE gid IS NOT NULL), '{}') AS groups
+            FROM res_users LEFT JOIN res_groups_users_rel ON uid = id
+            WHERE NOT EXISTS (
+                SELECT 1 FROM res_groups_users_rel AS roles
+                JOIN ir_model_data AS metadata ON metadata.res_id = roles.gid
+                WHERE roles.uid = res_users.id AND metadata.model = 'res.groups'
+                    AND metadata.module = 'base' AND metadata.name = 'group_system'
+            )
+            GROUP BY id
+        ) AS rights
+    """))
+
+
+def preserve_permissions(stage, cfg, database, qa_unit, baseline):
+    # New Odoo applications can grant groups to the default user and to old
+    # accounts. Preserve their original rights before setting the review role.
+    payload = f"""
+from odoo import Command
+assert env.cr.dbname == {database!r}
+officer = env.ref('hr.group_hr_user')
+equipment = env.ref('maintenance.group_equipment_manager')
+officer.write({{'implied_ids': [Command.unlink(equipment.id)]}})
+for user_id, groups in {baseline!r}.items():
+    user = env['res.users'].browse(int(user_id))
+    user.write({{'groups_id': [Command.set(groups)]}})
+    assert set(user.groups_id.ids) == set(groups), user_id
+env.cr.commit()
+"""
+    isolated(COMMUNITY, cfg, f"{qa_unit}-permissions", stage / "permissions.log",
+             "shell", "-d", database, "--no-http", "--log-level=error", payload=payload)
+
+
+
 def certify(stage, commit, database, qa_unit):
     original = installed(LIVE)
     assert MODULE not in original and original["step_mining_logistics"][0] == "18.0.1.2.0"
@@ -92,6 +129,13 @@ def certify(stage, commit, database, qa_unit):
     shutil.copytree(live_filestore(), files)
     run("chown", "-R", f"{ODOO_USER}:{ODOO_USER}", directory)
     same(before, fingerprint(database, files))
+    prior_permissions = existing_permissions(database)
+    # The removed Enterprise addons are unavailable in the Community runtime.
+    # Their retained catalogue records must not be auto-scheduled on a new install.
+    query(database, """
+        UPDATE ir_module_module SET auto_install = false
+        WHERE license = 'OEEL-1' AND state = 'uninstalled' AND auto_install
+    """)
 
     qa_config = directory / "qa.conf"
     addon_paths = f"{overlay},{COMMUNITY / 'addons'}"
@@ -100,6 +144,10 @@ def certify(stage, commit, database, qa_unit):
              "--no-http", "--stop-after-init", "--without-demo=all", "-i", MODULE)
     current = installed(database)
     check_installed(original, current)
+    assert not query(database, "SELECT name FROM ir_module_module "
+                     "WHERE state IN ('to install', 'to upgrade', 'to remove')")
+    preserve_permissions(stage, qa_config, database, qa_unit, prior_permissions)
+    assert existing_permissions(database) == prior_permissions
     same(before, fingerprint(database, files))
     scenario = Path(__file__).with_name("mining_operations_scenario.py").read_text(encoding="utf-8")
     isolated(COMMUNITY, qa_config, f"{qa_unit}-scenario", stage / "scenario.log", "shell",

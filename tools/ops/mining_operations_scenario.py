@@ -15,6 +15,8 @@ reviewer.write({"groups_id": [Command.link(env.ref(xmlid).id) for xmlid in (
     "hr.group_hr_user", "fleet.fleet_group_user", "step_labor_protection.group_labor_user",
 )]})
 assert not reviewer.has_group("hr.group_hr_manager")
+assert not reviewer.has_group("maintenance.group_equipment_manager")
+assert not reviewer.has_group("fleet.fleet_group_manager")
 assert not reviewer.has_group("step_labor_protection.group_labor_confidential")
 env["ir.cron"].search([("active", "=", True)]).active = False
 env["ir.mail_server"].search([("active", "=", True)]).active = False
