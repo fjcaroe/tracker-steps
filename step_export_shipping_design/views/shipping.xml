@@ -1,5 +1,5 @@
 <odoo>
-  <record id="folio_company_form" model="ir.ui.view"><field name="name">company.export.folios</field><field name="model">res.company</field><field name="arch" type="xml"><form create="false" delete="false" string="Folios de exportación"><sheet><group><field name="name" readonly="1"/><field name="export_folio_mode"/><field name="export_folio_initial" invisible="export_folio_mode != 'shared'"/></group><p>El folio comercial se ingresa manualmente en la nota de venta y se usa en sus documentos vinculados. Los folios anteriores se conservan.</p></sheet></form></field></record>
+  <record id="folio_company_form" model="ir.ui.view"><field name="name">company.export.folios</field><field name="model">res.company</field><field name="arch" type="xml"><form create="false" delete="false" string="Folios de exportación"><sheet><group><field name="name" readonly="1"/><field name="export_folio_mode"/><field name="export_folio_initial" invisible="export_folio_mode != 'shared'"/><field name="export_auto_analytic" invisible="export_folio_mode != 'shared'"/></group><p>El folio comercial se ingresa manualmente en la nota de venta y se usa en sus documentos vinculados. Los folios anteriores se conservan.</p></sheet></form></field></record>
   <record id="folio_company_action" model="ir.actions.act_window"><field name="name">Folios de exportación</field><field name="res_model">res.company</field><field name="view_mode">list,form</field><field name="domain">[('id','in',allowed_company_ids)]</field></record>
   <record id="folio_company_action_form" model="ir.actions.act_window.view"><field name="sequence">2</field><field name="view_mode">form</field><field name="view_id" ref="folio_company_form"/><field name="act_window_id" ref="folio_company_action"/></record>
   <menuitem id="folio_company_menu" name="Folios de exportación" parent="step_export.menu_step_export_config" action="folio_company_action" groups="base.group_system" sequence="15"/>
@@ -15,6 +15,7 @@
           <field name="export_folio" readonly="state in ['sale','cancel']"/>
           <field name="export_document_number"/>
           <field name="export_analytic_account_id" invisible="export_folio_mode != 'shared' or not export_folio"/>
+          <field name="export_analytic_season_id" invisible="not export_analytic_season_id"/>
         </group>
       </xpath>
     </field>

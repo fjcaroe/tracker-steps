@@ -41,6 +41,19 @@ try:
             'ticket': 294, 'sales_notes': len(orders), 'new_accounts': len(added),
             'shipments_linked': len(shipments), 'sales_menu': True, 'analytic_form': True,
         }))
+    if tuple(map(int, EXPECTED['step_export_shipping_design'].split('.'))) >= (18, 0, 1, 0, 4):
+        company_settings = etree.fromstring(env['res.company'].get_view(
+            view_id=env.ref('step_export_shipping_design.folio_company_form').id, view_type='form')['arch'])
+        sales_form = etree.fromstring(env['sale.order'].get_view(
+            view_id=env.ref('sale.view_order_form').id, view_type='form')['arch'])
+        invoice_form = etree.fromstring(env['account.move'].get_view(
+            view_id=env.ref('account.view_move_form').id, view_type='form')['arch'])
+        assert company_settings.xpath('.//field[@name="export_auto_analytic"]')
+        assert sales_form.xpath('.//field[@name="export_analytic_season_id"]')
+        assert invoice_form.xpath('.//field[@name="export_folio_sale_order_id"]')
+        assert env.ref('step_export_shipping_design.folio_company_menu').id in env['ir.ui.menu']._visible_menu_ids()
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 295, 'settings_menu': True,
+            'sales_form': True, 'invoice_form': True}))
     fixture=env(context=dict(env.context,chart_template_load=True))
     shipment,order=ShippingCase.sample(SimpleNamespace(env=fixture))
     user=new_test_user(shipment.env,login='qa-t81-live-operator',groups='sales_team.group_sale_salesman',company_id=shipment.company_id.id,company_ids=[(6,0,shipment.company_id.ids)])

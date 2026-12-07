@@ -259,6 +259,16 @@ Muestra la fecha efectiva y avisa si falta cotización. Verificar ambos
 menús y el caso OC00003 de Cerro en copias frescas. Publicar el mismo
 paquete con respaldo, bloqueo y paridad.
 
+T295 usa `shipping-design` en Desarrollo, Cerro y QA-Cerro. En Exportaciones →
+Configuración → Folios de exportación, la empresa puede activar la distribución
+automática para el modo de folio único. Al confirmar una nota, la fecha del
+documento selecciona la temporada por su rango, el producto o su programa
+aporta la especie y el folio aporta la cuenta de Embarque. Se usan las cuentas
+nativas de los tres planes al 100 %. Se conserva la imputación de otros planes.
+La factura vinculada hereda la distribución y comprueba las cuentas al
+contabilizar. Validar ambos formularios y el ciclo con factura contabilizada
+en una copia. La actualización conserva los documentos históricos.
+
 T294 usa `shipping-design` en Desarrollo, Cerro y QA-Cerro. Al guardar una
 nota de Exportaciones con folio comercial único se crea o reutiliza la cuenta
 del plan analítico Embarque en la misma compañía. El embarque vinculado usa

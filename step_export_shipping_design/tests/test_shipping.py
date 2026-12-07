@@ -133,6 +133,77 @@ class ShippingCase(TransactionCase):
         self.assertEqual(order.company_id.export_folio_mode,'document')
         self.assertFalse(order.export_analytic_account_id)
 
+    def test_export_analytics_confirm_and_post(self):
+        shipment, order = self.sample()
+        env = order.env
+        company = order.company_id
+        shipment_plan = order.export_analytic_account_id.root_plan_id
+
+        def account(name):
+            plan = env['account.analytic.plan'].create({'name': name})
+            return env['account.analytic.account'].create({
+                'name': name, 'plan_id': plan.id, 'company_id': company.id,
+            })
+
+        season_account = account('QA Season')
+        species_account = account('QA Cost Center')
+        other_account = account('QA Other Plan')
+        wrong_shipment = env['account.analytic.account'].create({
+            'name': 'QA Wrong Folio', 'plan_id': shipment_plan.id, 'company_id': company.id,
+        })
+        season = shipment.season_id
+        season.write({'start_date': '2026-11-02', 'end_date': '2026-11-02', 'cost_id': season_account.id})
+        shipment.species_id.cost_id = species_account
+        product = order.order_line.product_id
+        product.write({'type': 'service', 'invoice_policy': 'order', 'step_export_species_id': shipment.species_id.id})
+        order.date_order = '2026-11-02 16:00:00'
+        order.order_line.analytic_distribution = {f'{wrong_shipment.id},{other_account.id}': 100}
+
+        seller = new_test_user(env, login='qa-t295-export-sales', groups='sales_team.group_sale_salesman',
+                               company_id=company.id, company_ids=[Command.set(company.ids)])
+        order.user_id = seller
+        order.with_user(seller).action_confirm()
+        self.assertEqual(order.state, 'sale')
+        self.assertEqual(order.export_analytic_season_id, season)
+        managed = (season_account | species_account | order.export_analytic_account_id).ids
+        expected = {','.join(str(account_id) for account_id in sorted(managed)): 100, str(other_account.id): 100}
+        self.assertEqual(order.order_line.analytic_distribution, expected)
+
+        income = env['account.account'].create({
+            'name': 'QA Sales', 'code': 'Q29501', 'account_type': 'income',
+            'company_ids': [Command.set(company.ids)],
+        })
+        receivable = env['account.account'].create({
+            'name': 'QA Receivable', 'code': 'Q29502', 'account_type': 'asset_receivable',
+            'reconcile': True, 'company_ids': [Command.set(company.ids)],
+        })
+        order.partner_id.property_account_receivable_id = receivable
+        journal = env['account.journal'].create({
+            'name': 'QA Export Sales', 'code': 'Q295', 'type': 'sale',
+            'company_id': company.id, 'default_account_id': income.id,
+        })
+        company.write({'step_export_sale_journal_id': journal.id, 'step_export_income_account_id': income.id})
+        invoice = order._create_invoices()
+        self.assertEqual(invoice.export_folio_sale_order_id, order)
+        self.assertEqual(invoice.invoice_line_ids.analytic_distribution, expected)
+        invoice.invoice_line_ids.analytic_distribution = {str(other_account.id): 100}
+        invoice.action_post()
+        self.assertEqual(invoice.state, 'posted')
+        self.assertEqual(invoice.invoice_line_ids.analytic_distribution, expected)
+        self.assertEqual(set(invoice.invoice_line_ids.analytic_line_ids.account_id.ids), set(managed) | {other_account.id})
+
+    def test_export_analytics_requires_unique_season_and_can_be_disabled(self):
+        shipment, order = self.sample()
+        order.order_line.product_id.write({'type': 'service', 'invoice_policy': 'order'})
+        order.date_order = '2045-11-02 16:00:00'
+        with self.assertRaisesRegex(ValidationError, 'temporada única'), self.env.cr.savepoint():
+            order.action_confirm()
+        self.assertEqual(order.state, 'draft')
+        order.company_id.export_auto_analytic = False
+        order.action_confirm()
+        self.assertEqual(order.state, 'sale')
+        self.assertFalse(order.export_analytic_season_id)
+
     def test_recovers_legacy_account_and_creates_for_draft_as_salesperson(self):
         shipment, source = self.sample()
         user = new_test_user(shipment.env, login='qa-t294-export-sales',
