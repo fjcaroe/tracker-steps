@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+from xml.etree import ElementTree
 
 from provision_mining_logistics import DATABASES, LOCK, MODULE, ODOO_USER, PG, ROOT, SERVICE, pg, run
 from release_mining_workspace import source_hash, wait_for_login
@@ -149,11 +150,28 @@ mods.button_immediate_uninstall()
 
 
 def test_flow(stage, cfg, database):
+    stock_views = COMMUNITY / "addons/stock/views/stock_picking_views.xml"
+    stock_modes = {}
+    for definition in ElementTree.parse(stock_views).iter("record"):
+        view_mode = definition.find("field[@name='view_mode']")
+        if definition.get("model") == "ir.actions.act_window" and view_mode is not None:
+            stock_modes[f"stock.{definition.get('id')}"] = view_mode.text
     payload = (HERE / "mining_logistics_sample.py").read_text(encoding="utf-8") + f"""
 assert env.cr.dbname == {database!r}
 assert not env['ir.module.module'].search_count([('state','=','installed'),('license','=','OEEL-1')])
 assert not env['ir.cron'].search_count([('active','=',True)])
 assert not env['ir.mail_server'].search_count([('active','=',True)])
+# The Enterprise add-on amended the existing stock actions in place.
+# Restore the modes from the pinned Community XML for those same actions.
+restored = []
+for xmlid, view_mode in {stock_modes!r}.items():
+    action = env.ref(xmlid, raise_if_not_found=False)
+    if action and 'map' in action.view_mode.split(','):
+        action.view_mode = view_mode
+        restored.append(xmlid)
+assert not env['ir.actions.act_window'].search_count([('view_mode','ilike','map')])
+env.cr.commit()
+print('T288_NATIVE_STOCK_VIEWS', sorted(restored))
 reviewer = env['res.users'].browse(6).exists()
 company = env.ref('base.main_company')
 assert reviewer.company_ids == company and not reviewer.has_group('base.group_system')

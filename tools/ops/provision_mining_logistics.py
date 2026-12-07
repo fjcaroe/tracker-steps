@@ -23,6 +23,7 @@ SYSTEMD = Path("/etc/systemd/system")
 ODOO_USER = "odoo_mineria"
 PG = Path("/usr/lib/postgresql/12/bin")
 PG_PORT = "55488"
+COMMUNITY_RUNTIME = Path("/opt/steps-validation/community-foundation-final-20261027/community-runtime")
 PORTS = {"certify": 8107, "publish": 8108}
 DATABASES = {"certify": "MINERIA_T288_QA", "publish": "MINERIA_T288"}
 HERE = Path(__file__).resolve().parent
@@ -115,7 +116,11 @@ def config(mode):
 
 
 def odoo_command(path):
-    return ["/usr/bin/python3.10", "/opt/odoo18/odoo-bin", "-c", str(path)]
+    settings = configparser.ConfigParser(interpolation=None)
+    settings.read(path)
+    roots = settings["options"].get("addons_path", "").split(",")
+    runtime = COMMUNITY_RUNTIME if str(COMMUNITY_RUNTIME / "addons") in roots else Path("/opt/odoo18")
+    return ["/usr/bin/python3.10", str(runtime / "odoo-bin"), "-c", str(path)]
 
 
 def initialize(mode, digest, resume=False):

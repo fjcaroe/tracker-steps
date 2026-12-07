@@ -101,11 +101,11 @@ def check_copy(stage, database, assets, access):
     work.chmod(0o711)
     data = work / "odoo-data"
     owned_dir(data, ODOO_USER)
-    filestore = data / "filestore" / database
-    shutil.copytree(ROOT / "publish" / "filestore" / LIVE_DB, filestore)
-    run("chown", "-R", f"{ODOO_USER}:{ODOO_USER}", data)
     config = configparser.ConfigParser(interpolation=None)
     config.read(CONFIG)
+    live_filestore = Path(config["options"]["data_dir"]) / "filestore" / LIVE_DB
+    shutil.copytree(live_filestore, data / "filestore" / database)
+    run("chown", "-R", f"{ODOO_USER}:{ODOO_USER}", data)
     config["options"].update(db_name=database, dbfilter=f"^{database}$",
                              data_dir=str(data), http_port="8117")
     config_path = data / "odoo.conf"

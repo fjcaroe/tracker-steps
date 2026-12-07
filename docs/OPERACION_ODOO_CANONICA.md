@@ -7,6 +7,19 @@ El prototipo usa la base independiente `MINERIA_T288` y el servicio local
 por túnel SSH. La instancia tiene su propio PostgreSQL por socket y su
 overlay privado. Correo y tareas programadas quedan desactivados.
 
+`MINERIA_T288` usa el motor Community verificado en las migraciones de
+Steps (`4b4efe68291d6def5bb7d2e1f2b829e0cda577d4`) y el módulo propio
+`step_mining_logistics` 18.0.1.2.0. El tablero muestra indicadores con acceso
+a sus documentos, logotipo y recorrido ficticio. El servicio, el dominio,
+el perfil nominal y el nombre de base de Desarrollo se conservan.
+`tools/ops/migrate_mining_to_community.py` prueba la retirada nativa de
+Enterprise en una copia, compara usuarios, relaciones, registros operativos
+y adjuntos, y verifica un ciclo de compra, recepción y salida al taller.
+El corte exige la certificación en navegador, conserva la fuente Enterprise
+renombrada y el respaldo decodificado bajo bloqueo. El servicio arranca
+Community mediante `50-community.conf`. Los procedimientos de alta y
+publicación anteriores corresponden a las etapas previas de la demo.
+
 `tools/ops/provision_mining_logistics.py certify` prepara la copia
 `MINERIA_T288_QA` con los mismos maestros ficticios. Certificar los formularios
 y la compra, recepción, cuarentena y salida a mantención en la copia. La

@@ -19,6 +19,12 @@
 El conjunto usa registros ficticios identificados. El flujo de autorización,
 liberación y cierre definitivo queda sujeto a los roles del cliente.
 
+En el inicio, **Estado de la operación** muestra compras por confirmar,
+recepciones pendientes, salidas al taller, productos en cuarentena y
+solicitudes de mantención abiertas. Cada indicador abre los registros que
+cuenta con los permisos del usuario. **Recorrido de demostración** abre
+directamente los documentos del caso identificado en la misma compañía.
+
 ## Primer piloto con el cliente
 
 Usar una faena, una bodega, un equipo y una OT anonimizada. Recorrer
