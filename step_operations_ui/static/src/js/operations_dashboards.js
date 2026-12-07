@@ -87,25 +87,20 @@ class StepsOperationsDashboard extends Component {
 export class MachineryDashboard extends StepsOperationsDashboard {
     static template = "step_operations_ui.MachineryDashboard";
 
+    setup() {
+        super.setup();
+        this.filters = useState({ period: "all", category_id: "", currency: "company" });
+    }
+
     async loadDashboard() {
         this.state.loading = true;
+        this.state.error = null;
         try {
-            // Keep requests sequential: development instances commonly use a
-            // small PostgreSQL connection pool and the dashboard must remain light.
-            const total = await this.safeCount("step.hrs.machinery");
-            const draft = await this.safeCount("step.hrs.machinery", [["state", "=", "draft"]]);
-            const progress = await this.safeCount("step.hrs.machinery", [["state", "=", "progress"]]);
-            const done = await this.safeCount("step.hrs.machinery", [["state", "in", ["done", "costed", "accounted"]]]);
-            const lines = await this.safeCount("step.hrs.machinery.line");
-            const vehicles = await this.safeCount("fleet.vehicle", [["es_maquina", "=", true]]);
-            const realCosts = await this.safeCount("real.cost.machinery");
-            const recent = await this.safeRead(
-                "step.hrs.machinery",
-                [],
-                ["name", "date", "state", "responsable_id", "fundo_id", "temp_id"],
-                { limit: 6, order: "date desc, id desc" }
-            );
-            this.state.data = { total, draft, progress, done, lines, vehicles, realCosts, recent };
+            this.state.data = await this.orm.call("step.hrs.machinery", "get_machinery_dashboard", [], {
+                period: this.filters.period,
+                category_id: Number(this.filters.category_id) || false,
+                currency: this.filters.currency,
+            });
         } catch {
             this.state.error = "No fue posible cargar el resumen de Maquinaria.";
         } finally {
@@ -113,8 +108,25 @@ export class MachineryDashboard extends StepsOperationsDashboard {
         }
     }
 
-    stateLabel(state) {
-        return { draft: "Nuevo", progress: "En progreso", done: "Listo" }[state] || state || "Sin estado";
+    changeFilter(event) {
+        const { name, value } = event.currentTarget;
+        this.filters[name] = value;
+        return this.loadDashboard();
+    }
+
+    formatValue(value, monetary = false, perHour = false) {
+        if (value == null) {
+            return "—";
+        }
+        const options = { maximumFractionDigits: 2 };
+        if (monetary) {
+            options.style = "currency";
+            options.currency = this.state.data.currency_name;
+            if (!perHour) {
+                delete options.maximumFractionDigits;
+            }
+        }
+        return new Intl.NumberFormat("es-CL", options).format(value);
     }
 }
 

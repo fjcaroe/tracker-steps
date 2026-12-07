@@ -20,12 +20,17 @@ HERE = Path(__file__).resolve().parent
 CASES = {
     "T292": ("step_employee_stock_loan", "mining_employee_loan", 8137),
     "T293": ("step_mining_audit", "mining_bodega_audit", 8138),
+    "T296": ("step_operations_ui", "mining_machinery_dashboard", 8139),
 }
 
 
 def prepare(stage, work, module, scenario, database, port, snapshot):
     before = installed(LIVE)
-    assert module not in before and all(info[1] != "OEEL-1" for info in before.values())
+    upgrading = module == "step_operations_ui"
+    assert (module in before) == upgrading
+    assert all(info[1] != "OEEL-1" for info in before.values())
+    if upgrading:
+        assert (18, 0, 2, 7, 4) > tuple(map(int, before[module][0].split(".")))
     pg("createdb", "-O", ODOO_USER, database)
     with (work / "source.dump").open("rb") as stream:
         pg("pg_restore", "--exit-on-error", "-d", database, stdin=stream)
@@ -40,10 +45,14 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
     config(cfg, data, database, port, paths)
     unit = database.lower()
     isolated(COMMUNITY, cfg, unit + "-install", work / "install.log",
-             "-d", database, "--no-http", "--stop-after-init", "--without-demo=all", "-i", module)
+             "-d", database, "--no-http", "--stop-after-init", "--without-demo=all",
+             "-u" if upgrading else "-i", module)
     versions = installed(database)
-    assert versions[module] == ["18.0.1.0.0", "LGPL-3"]
-    assert {name: spec for name, spec in versions.items() if name != module} == before
+    assert versions[module] == ["18.0.2.7.4" if upgrading else "18.0.1.0.0", "LGPL-3"]
+    same_versions = {name: spec for name, spec in versions.items() if name != module}
+    assert same_versions == {name: spec for name, spec in before.items() if name != module}
+    if upgrading:
+        assert data_digest(database) == snapshot, "The dashboard changed operational data"
     seed = HERE / (scenario + "_seed.py")
     if seed.is_file():
         isolated(COMMUNITY, cfg, unit+"-seed", work/"seed.log", "shell", "-d", database,
@@ -53,8 +62,9 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
 
 def exercise(work, cfg, database, scenario, case):
     log = work / "flow.log"
+    source = HERE / ("verify_machinery_dashboard.py" if case == "T296" else scenario + "_flow.py")
     isolated(COMMUNITY, cfg, database.lower()+"-flow", log, "shell", "-d", database,
-             "--no-http", "--log-level=error", payload=(HERE/(scenario+"_flow.py")).read_text(encoding="utf-8"))
+             "--no-http", "--log-level=error", payload=source.read_text(encoding="utf-8"))
     assert f"CASE_FLOW_OK {case}" in log.read_text(encoding="utf-8")
 
 

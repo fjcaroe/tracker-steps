@@ -3,10 +3,38 @@
     <t t-name="step_operations_ui.MachineryDashboard">
         <main class="o_steps_operations_dashboard is-machinery">
             <header class="o_steps_ops_hero">
-                <div><span>OPERACIÓN AGRÍCOLA</span><h1>Maquinaria</h1><p>Control operativo, horas máquina, costos y trazabilidad en un solo lugar.</p></div>
-                <div class="o_steps_ops_hero_actions">
-                    <button class="btn btn-light" t-on-click="() => this.openAction('step_machinery.action_step_hrs_machinery')"><i class="fa fa-plus me-1"/> Nuevo registro</button>
-                    <button class="btn btn-outline-light" t-on-click="() => this.openAction('step_machinery.step_machinery_vehicle_action')"><i class="fa fa-cogs me-1"/> Ver maquinarias</button>
+                <div><span>OPERACIÓN AGRÍCOLA</span><h1>Maquinarias</h1><p>Control operativo, horas máquina, costos y trazabilidad en un solo lugar.</p></div>
+                <div class="o_steps_ops_machinery_controls">
+                    <div class="o_steps_ops_machinery_filters">
+                        <label>Fecha
+                            <select class="form-select form-select-sm" name="period" t-on-change="changeFilter" t-att-disabled="state.loading">
+                                <option value="today" t-att-selected="filters.period === 'today'">Hoy</option>
+                                <option value="yesterday" t-att-selected="filters.period === 'yesterday'">Ayer</option>
+                                <option value="7" t-att-selected="filters.period === '7'">Últimos 7 días</option>
+                                <option value="30" t-att-selected="filters.period === '30'">Últimos 30 días</option>
+                                <option value="90" t-att-selected="filters.period === '90'">Últimos 90 días</option>
+                                <option value="all" t-att-selected="filters.period === 'all'">Todo</option>
+                            </select>
+                        </label>
+                        <label>Categoría de maquinaria
+                            <select class="form-select form-select-sm" name="category_id" t-on-change="changeFilter" t-att-disabled="state.loading">
+                                <option value="">Todas las categorías</option>
+                                <option t-foreach="state.data.categories || []" t-as="category" t-key="category.id"
+                                        t-att-value="category.id" t-att-selected="Number(filters.category_id) === category.id" t-esc="category.name"/>
+                            </select>
+                        </label>
+                        <label>Moneda
+                            <select class="form-select form-select-sm" name="currency" t-on-change="changeFilter" t-att-disabled="state.loading">
+                                <option value="company" t-att-selected="filters.currency === 'company'" t-esc="state.data.company_currency_name || 'Moneda de la empresa'"/>
+                                <option t-if="state.data.company_currency_name !== 'USD'" value="usd" t-att-selected="filters.currency === 'usd'">Dólares (USD)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="o_steps_ops_hero_actions">
+                        <button class="btn btn-light" t-on-click="() => this.openAction('step_machinery.action_step_hrs_machinery')"><i class="fa fa-plus me-1"/> Nuevo registro</button>
+                        <button class="btn btn-outline-light" t-on-click="() => this.openAction('step_machinery.step_machinery_vehicle_action')"><i class="fa fa-cogs me-1"/> Ver maquinarias</button>
+                        <button class="btn btn-outline-light" t-on-click="loadDashboard" t-att-disabled="state.loading"><i class="fa fa-refresh me-1"/> Actualizar</button>
+                    </div>
                 </div>
             </header>
             <div t-if="state.loading" class="o_steps_ops_loading"><i class="fa fa-spinner fa-spin"/> Preparando la información…</div>
@@ -22,12 +50,32 @@
                 <div class="o_steps_ops_grid">
                     <section class="o_steps_ops_panel">
                         <header><div><span>ACTIVIDAD RECIENTE</span><h2>Últimos registros de maquinaria</h2></div><button class="btn btn-link" t-on-click="() => this.openAction('step_machinery.action_step_hrs_machinery')">Ver todos</button></header>
-                        <div t-if="state.data.recent.length" class="o_steps_ops_recent">
-                            <button t-foreach="state.data.recent" t-as="row" t-key="row.id" t-on-click="() => this.openRecord('step.hrs.machinery', row.id)">
-                                <i class="fa fa-cogs"/><span><b t-esc="row.name"/><small><t t-esc="many2oneName(row.fundo_id, 'Sin fundo')"/> · <t t-esc="many2oneName(row.responsable_id)"/></small></span><strong t-att-class="'is-' + row.state" t-esc="stateLabel(row.state)"/><time t-esc="formatDate(row.date)"/>
-                            </button>
-                        </div>
-                        <div t-else="" class="o_steps_ops_empty">Aún no hay registros de maquinaria.</div>
+                        <t t-if="state.data.recent.length">
+                            <p t-if="state.data.missing_rates" class="alert alert-warning m-2" role="status">Falta cotización USD para algunas órdenes.</p>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0 o_steps_ops_machinery_table">
+                                    <thead><tr>
+                                        <th scope="col">OT</th><th scope="col">Máquina</th>
+                                        <th scope="col">Litros</th><th scope="col">Horas</th>
+                                        <th scope="col">Costo combustible</th><th scope="col">Otros costos</th>
+                                        <th scope="col">Costo total</th><th scope="col">Costo hora máquina</th>
+                                        <th scope="col">Rendimiento (L/h)</th>
+                                    </tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="state.data.recent" t-as="row" t-key="row.order_id + ':' + row.machine_id">
+                                            <th scope="row"><button class="btn btn-link p-0" t-on-click="() => this.openRecord('step.hrs.machinery', row.order_id)" t-esc="row.order"/></th>
+                                            <td t-esc="row.machine"/>
+                                            <t t-call="step_operations_ui.MachineryMetrics"/>
+                                        </tr>
+                                    </tbody>
+                                    <tfoot><tr><th scope="row" colspan="2">Total mostrado</th>
+                                        <t t-set="row" t-value="state.data.totals"/>
+                                        <t t-call="step_operations_ui.MachineryMetrics"/>
+                                    </tr></tfoot>
+                                </table>
+                            </div>
+                        </t>
+                        <div t-else="" class="o_steps_ops_empty">No hay registros de maquinaria para los filtros seleccionados.</div>
                     </section>
                     <aside class="o_steps_ops_panel o_steps_ops_status">
                         <header><div><span>FLUJO OPERATIVO</span><h2>Estado del trabajo</h2></div></header>
@@ -43,6 +91,16 @@
                 </section>
             </t>
         </main>
+    </t>
+
+    <t t-name="step_operations_ui.MachineryMetrics">
+        <td t-esc="formatValue(row.liters)"/>
+        <td t-esc="formatValue(row.hours)"/>
+        <td t-esc="formatValue(row.fuel, true)"/>
+        <td t-esc="formatValue(row.other, true)"/>
+        <td t-esc="formatValue(row.total, true)"/>
+        <td t-esc="formatValue(row.cost_per_hour, true, true)"/>
+        <td t-esc="formatValue(row.liters_per_hour)"/>
     </t>
 
     <t t-name="step_operations_ui.FreightDashboard">
