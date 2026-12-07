@@ -52,19 +52,20 @@ def live_files():
 
 
 def backup(stage):
-    # A DB dump that can be decoded and a private copy of the original filestore/config.
+    # Freeze the source state for this backup and reject concurrent changes at cutover.
+    source_state = data_digest(LIVE)
     dump(LIVE, stage / "source.dump")
     shutil.copytree(live_files(), stage / "source-files")
     shutil.copy2(LIVE_CONFIG, stage / "odoo.before.conf")
     shutil.chown(stage / "odoo.before.conf", ODOO_USER, 0)
+    return source_state
 
 
 def addon_paths(stage):
     return f"{stage / 'addons'},{live_options()['addons_path']}"
 
 
-def prepare(stage, backup_dir, database, unit, label):
-    source_state = data_digest(LIVE)
+def prepare(stage, backup_dir, database, unit, label, source_state):
     before = installed(LIVE)
     assert "step_mining_logistics" in before and "step_mining_operations" in before
     assert not (set(MODULES) & before.keys())
@@ -97,7 +98,7 @@ def prepare(stage, backup_dir, database, unit, label):
     example = next(line.removeprefix(marker) for line in (backup_dir / "seed.log").read_text().splitlines()
                    if line.startswith(marker))
     (backup_dir / "scenario.json").write_text(example, encoding="utf-8")
-    return cfg, after, files, json.loads(example), source_state
+    return cfg, after, files, json.loads(example)
 
 
 def certify(stage, commit, database, unit):
@@ -112,8 +113,8 @@ def certify(stage, commit, database, unit):
     for path in overlay.rglob("*"):
         path.chmod(0o755 if path.is_dir() else 0o644)
     original_config = cfg_digest()
-    backup(stage)
-    cfg, versions, _, example, source_state = prepare(stage, stage, database, unit, "qa-data")
+    snapshot = backup(stage)
+    cfg, versions, _, example = prepare(stage, stage, database, unit, "qa-data", snapshot)
     isolated(COMMUNITY, cfg, f"{unit}-flow", stage / "flow.log", "shell",
              "-d", database, "--no-http", "--log-level=error",
              payload=(HERE / "mining_policy_flow.py").read_text(encoding="utf-8"))
@@ -125,7 +126,7 @@ def certify(stage, commit, database, unit):
     wait_for_login(QA_PORT)
     proof = {
         "commit": commit, "addons": modules_digest(overlay), "versions": versions, "examples": example["examples"],
-        "source_config": original_config, "source_state": source_state,
+        "source_config": original_config, "qa_snapshot": snapshot,
     }
     (stage / "certificate.json").write_text(json.dumps(proof))
     print("T290_COPY_READY", stage, flush=True)
@@ -137,15 +138,17 @@ def publish(stage, commit, database, unit):
     assert proof["commit"] == browser["commit"] == commit and browser["database"] == database
     assert browser["passed"] and browser["widths"] == [1440, 390]
     assert proof["addons"] == modules_digest(stage / "addons")
-    assert proof["source_config"] == cfg_digest() and proof["source_state"] == data_digest(LIVE)
+    assert proof["source_config"] == cfg_digest(), "Source configuration changed since QA"
+    check_versions(installed(LIVE), proof["versions"])
 
-    delivery = stage / datetime.now(timezone.utc).strftime("publish-%Y%m%dT%H%M%SZ")
+    cutover = datetime.now(timezone.utc)
+    delivery = stage / cutover.strftime("publish-%Y%m%dT%H%M%SZ")
     delivery.mkdir(mode=0o700)
-    next_db = database.replace("_QA_", "_NEXT_")
+    next_db = database.replace("_QA_", "_NEXT_") + cutover.strftime("_%H%M%S")
     archive = database.replace("_QA_", "_BEFORE_")
     old_config = delivery / "odoo.before.conf"
-    backup(delivery)
-    _, versions, files, example, _ = prepare(stage, delivery, next_db, unit, "live-data")
+    snapshot = backup(delivery)
+    _, versions, files, example = prepare(stage, delivery, next_db, unit, delivery.name + "-data", snapshot)
     assert proof["versions"] == versions and proof["examples"] == example["examples"]
     new_config = files.parents[1] / "live.conf"
     config(new_config, files.parents[1], LIVE, 8108, addon_paths(stage))
@@ -153,8 +156,9 @@ def publish(stage, commit, database, unit):
     moved_db = moved_files = moved_config = False
     run("systemctl", "stop", SERVICE, unit)
     try:
-        assert proof["source_state"] == data_digest(LIVE), "Source changed before cutover"
+        assert snapshot == data_digest(LIVE), "Source changed after the publication backup"
         assert proof["source_config"] == cfg_digest(), "Source configuration changed before cutover"
+        same(fingerprint(next_db, files), fingerprint(LIVE, live_files()))
         rename_databases(LIVE, archive, next_db, LIVE)
         moved_db = True
         files.rename(files.with_name(LIVE))
