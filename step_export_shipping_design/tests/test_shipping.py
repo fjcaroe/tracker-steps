@@ -201,7 +201,10 @@ class ShippingCase(TransactionCase):
         invoice.action_post()
         self.assertEqual(invoice.state, 'posted')
         self.assertEqual(invoice.invoice_line_ids.analytic_distribution, expected)
-        self.assertEqual(set(invoice.invoice_line_ids.analytic_line_ids.account_id.ids), set(managed) | {other_account.id})
+        analytic_lines = invoice.invoice_line_ids.analytic_line_ids
+        for account_to_check in env['account.analytic.account'].browse(managed) | other_account:
+            field = account_to_check.plan_id._column_name()
+            self.assertEqual(analytic_lines.mapped(field), account_to_check)
 
     def test_export_analytics_requires_unique_season_and_can_be_disabled(self):
         shipment, order = self.sample()
