@@ -12,6 +12,35 @@ try:
         module=env['ir.module.module'].search([('name','=',name)])
         assert module.state=='installed' and module.latest_version==version
         assert Path(importlib.import_module('odoo.addons.'+name).__file__).resolve().parent==Path(ROOT)/name
+    if SHIPPING_ANALYTIC_BASELINE is not None:
+        baseline = SHIPPING_ANALYTIC_BASELINE
+        orders = env['sale.order'].browse(baseline['orders']).exists()
+        assert set(orders.ids) == set(baseline['orders'])
+        recovered = orders.export_analytic_account_id
+        assert len(recovered) == len(orders)
+        for note in orders:
+            analytic = note.export_analytic_account_id
+            assert analytic.company_id == note.company_id and analytic.active
+            assert analytic.plan_id.with_context(lang='en_US').name == 'Embarque' or analytic.plan_id.with_context(lang='es_CL').name == 'Embarque'
+            accepted = {str(note.export_folio), 'M%04d' % note.export_folio}
+            assert accepted & {analytic.with_context(lang=lang).name for lang in ('en_US', 'es_CL')}
+        shipments = env['step.export.export'].browse(baseline['shipments']).exists()
+        assert set(shipments.ids) == set(baseline['shipments'])
+        assert all(record.provision_analytic_account_id == record.folio_sale_order_id.export_analytic_account_id
+                   for record in shipments)
+        added = env['account.analytic.account'].with_context(active_test=False).search([
+            ('id', '>', baseline['account_max']),
+        ])
+        assert added == recovered.filtered(lambda account: account.id > baseline['account_max'])
+        sale_form = etree.fromstring(env['sale.order'].get_view(
+            view_id=env.ref('sale.view_order_form').id, view_type='form')['arch'])
+        assert sale_form.xpath('.//field[@name="export_analytic_account_id"]')
+        assert env.ref('step_export.menu_step_export_sale_orders').id in env['ir.ui.menu']._visible_menu_ids()
+        assert env['account.analytic.account'].get_view(view_type='form')['model'] == 'account.analytic.account'
+        print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
+            'ticket': 294, 'sales_notes': len(orders), 'new_accounts': len(added),
+            'shipments_linked': len(shipments), 'sales_menu': True, 'analytic_form': True,
+        }))
     fixture=env(context=dict(env.context,chart_template_load=True))
     shipment,order=ShippingCase.sample(SimpleNamespace(env=fixture))
     user=new_test_user(shipment.env,login='qa-t81-live-operator',groups='sales_team.group_sale_salesman',company_id=shipment.company_id.id,company_ids=[(6,0,shipment.company_id.ids)])
@@ -29,6 +58,8 @@ try:
     assert arch.xpath('.//button[@name="action_complete_instruction_freights"]')
     assert dict(record._fields['freight_payment']._description_selection(record.env))=={'collect':'Collect','prepaid':'Prepaid'}
     assert record.shipment_number==order.export_document_number=='257'
+    if SHIPPING_ANALYTIC_BASELINE is not None:
+        assert order.state == 'draft' and order.export_analytic_account_id == shipment.provision_analytic_account_id
     assert order.with_user(user)._prepare_invoice()['export_folio_sale_order_id']==order.id
     record.documentation_ids[0].write({'originals':5,'status':'sent','date':'2026-11-13'})
     record.action_validate_shipment(); assert record.state=='validated'

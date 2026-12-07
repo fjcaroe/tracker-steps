@@ -18,3 +18,4 @@ def post_init_hook(env):
         env.cr.execute('UPDATE ' + table + ' t SET ' + ','.join('"'+n+'"=o."'+n+'"' for n in columns) + ' FROM ' + temporary + ' o WHERE t.id=o.id')
         env.cr.execute('DROP TABLE ' + temporary)
     env.invalidate_all()
+    env['sale.order']._backfill_export_analytic_accounts()

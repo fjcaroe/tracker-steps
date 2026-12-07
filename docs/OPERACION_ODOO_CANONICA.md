@@ -259,6 +259,16 @@ Muestra la fecha efectiva y avisa si falta cotización. Verificar ambos
 menús y el caso OC00003 de Cerro en copias frescas. Publicar el mismo
 paquete con respaldo, bloqueo y paridad.
 
+T294 usa `shipping-design` en Desarrollo, Cerro y QA-Cerro. Al guardar una
+nota de Exportaciones con folio comercial único se crea o reutiliza la cuenta
+del plan analítico Embarque en la misma compañía. El embarque vinculado usa
+esa cuenta en Provisión gastos. La migración recupera las notas elegibles,
+incluidos los folios 261 a 270 de Cerro, y reutiliza la cuenta histórica del 260.
+La prueba en cada copia verifica formulario, menú, guardado en borrador,
+relación con el embarque y preservación de asientos y cuentas existentes.
+Usar el mismo paquete en los tres destinos. Publicar después de Desarrollo
+con respaldo decodificado, bloqueo compartido y paridad Cerro/QA-Cerro.
+
 T276 usa `shipping-design` en Desarrollo, Cerro y QA-Cerro. El instructivo
 propone el recibidor del folio seleccionado y limita su selector al mismo
 contacto comercial. Verificar el folio 260 en una copia fresca de Cerro,

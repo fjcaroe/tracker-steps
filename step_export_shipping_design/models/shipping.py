@@ -1,5 +1,5 @@
 from odoo import api, fields, models, Command, _
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 import unicodedata
 
 PAYMENT = [('collect', 'Collect'), ('prepaid', 'Prepaid')]
@@ -48,6 +48,11 @@ class Order(models.Model):
         help='Ingreso manual desde el número inicial configurado. Se usa en Nota de venta, Proforma e Invoice comerciales e instructivo y embarque vinculados.')
     export_folio_mode = fields.Selection(related='company_id.export_folio_mode')
     export_document_number = fields.Char(compute='_compute_document_number', string='Número comercial')
+    export_analytic_account_id = fields.Many2one(
+        'account.analytic.account', string='Cuenta analítica de embarque',
+        readonly=True, copy=False, check_company=True, ondelete='restrict',
+        groups='analytic.group_analytic_accounting',
+    )
 
     def init(self):
         # Ordinary orders have 0/NULL: only explicitly assigned positive folios
@@ -63,10 +68,58 @@ class Order(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
+            if 'export_analytic_account_id' in vals:
+                raise AccessError(_('La cuenta analítica se asigna desde el folio comercial.'))
             company = self.env['res.company'].browse(vals.get('company_id')) if vals.get('company_id') else self.env.company
             if vals.get('export_folio') and company.export_folio_mode == 'shared':
                 vals['name'] = str(vals['export_folio'])
-        return super().create(vals_list)
+        orders = super().create(vals_list)
+        orders._ensure_export_analytic_accounts()
+        return orders
+
+    def _ensure_export_analytic_accounts(self):
+        orders = self.sudo().filtered(lambda order: order.export_folio
+            and order.company_id.export_folio_mode == 'shared'
+            and order.step_export_sale_context and order.state != 'cancel')
+        if not orders:
+            return
+        plans = self.env['account.analytic.plan'].sudo()
+        plan = plans.with_context(lang='en_US').search([('name', '=', 'Embarque')])
+        plan |= plans.with_context(lang='es_CL').search([('name', '=', 'Embarque')])
+        if len(plan) != 1:
+            raise ValidationError(_('Debe existir un único plan analítico Embarque.'))
+        accounts = self.env['account.analytic.account'].sudo().with_context(active_test=False)
+        shipments = self.env['step.export.export'].sudo()
+        for order in orders.sorted(lambda order: (order.company_id.id, order.export_folio)):
+            folio = str(order.export_folio)
+            names = [folio, 'M%04d' % order.export_folio]
+            domain = [('company_id', '=', order.company_id.id), ('plan_id', '=', plan.id),
+                      ('name', 'in', names)]
+            # One sale order owns each folio within a company. Reuse historical
+            # accounts named with the equivalent M-prefixed folio.
+            account = accounts.with_context(lang='en_US').search(domain)
+            account |= accounts.with_context(lang='es_CL').search(domain)
+            if len(account) > 1 or account and not account.active:
+                raise ValidationError(_('Revise las cuentas analíticas duplicadas o archivadas del folio %s.', folio))
+            linked = shipments.search([('folio_sale_order_id', '=', order.id), ('company_id', '=', order.company_id.id)])
+            if linked.provision_analytic_account_id - account:
+                raise ValidationError(_('El embarque del folio %s ya tiene otra cuenta analítica.', folio))
+            if not account:
+                account = accounts.with_company(order.company_id).create({
+                    'name': folio, 'company_id': order.company_id.id, 'plan_id': plan.id,
+                })
+            if order.export_analytic_account_id != account:
+                super(Order, order).write({'export_analytic_account_id': account.id})
+            linked.filtered(lambda shipment: not shipment.provision_analytic_account_id).write({
+                'provision_analytic_account_id': account.id,
+            })
+
+    @api.model
+    def _backfill_export_analytic_accounts(self):
+        self.sudo().search([
+            ('export_folio', '>', 0), ('state', '!=', 'cancel'),
+            ('company_id.export_folio_mode', '=', 'shared'),
+        ])._ensure_export_analytic_accounts()
 
     @api.constrains('export_folio', 'company_id')
     def _check_folio(self):
@@ -75,6 +128,8 @@ class Order(models.Model):
                 raise ValidationError(_('Ingrese un folio desde el número inicial configurado.'))
 
     def write(self, vals):
+        if 'export_analytic_account_id' in vals:
+            raise AccessError(_('La cuenta analítica se asigna desde el folio comercial.'))
         if 'name' in vals and any(o.export_folio and str(o.export_folio) != vals['name'] for o in self):
             raise UserError(_('La nota de venta conserva el número de su folio comercial.'))
         if {'export_folio', 'company_id'}.intersection(vals):
@@ -89,8 +144,12 @@ class Order(models.Model):
                     super(Order, order).write(dict(vals, name=str(vals['export_folio'])))
                 else:
                     super(Order, order).write(vals)
+            self._ensure_export_analytic_accounts()
             return True
-        return super().write(vals)
+        result = super().write(vals)
+        if {'step_export_sale', 'step_export_sales_program_id', 'step_export_shipment_id', 'company_id'}.intersection(vals):
+            self._ensure_export_analytic_accounts()
+        return result
 
     def action_confirm(self):
         for order in self:
@@ -183,6 +242,7 @@ class Shipment(models.Model):
                 'copies': copies,'instructions': instructions}) for key,originals,copies,instructions in DOCUMENT_REQUIREMENTS])
         records = super().create(vals_list)
         records.action_complete_instruction_freights()
+        records.folio_sale_order_id._ensure_export_analytic_accounts()
         return records
 
     def _instruction_documents(self):

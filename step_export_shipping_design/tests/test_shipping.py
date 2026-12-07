@@ -56,6 +56,9 @@ class ShippingCase(TransactionCase):
         company = self.env['res.company'].create({'name':'QA Shipping Company','currency_id':self.env.ref('base.USD').id,
             'export_folio_mode':'shared' if shared else 'document','export_folio_initial':257, 'step_export_sale_format':True})
         env = self.env(context=dict(self.env.context,allowed_company_ids=company.ids,tracking_disable=True,mail_create_nosubscribe=True,no_reset_password=True))
+        plans = env['account.analytic.plan'].with_context(lang='en_US')
+        if shared and not plans.search_count([('name', '=', 'Embarque')]):
+            plans.create({'name': 'Embarque'})
         receiver = env['res.partner'].create({'name':'QA Shipping Receiver','step_export_receiver':True})
         season = env['step.temporada'].create({'name':'QA Shipping Season'})
         species = env['step.especie'].create({'name':'QA Shipping Species','type_especie':'frutal','group_especie':'baya'})
@@ -91,6 +94,8 @@ class ShippingCase(TransactionCase):
         shipment,order=self.sample()
         self.assertEqual(order.name,'257');self.assertEqual(shipment.shipment_number,'257')
         self.assertEqual(shipment.commercial_folio,'257');self.assertEqual(order.export_document_number,'257')
+        self.assertEqual(order.export_analytic_account_id, shipment.provision_analytic_account_id)
+        self.assertEqual(order.export_analytic_account_id.name, '257')
         base_kinds = {'dus', 'bl', 'phyto', 'origin', 'bill'}
         instruction_docs = shipment.documentation_ids.filtered(lambda document: document.kind in base_kinds)
         self.assertCountEqual(instruction_docs.mapped('kind'), base_kinds)
@@ -126,6 +131,32 @@ class ShippingCase(TransactionCase):
         self.assertEqual(order.export_document_number,order.name)
         second=order.copy();self.assertFalse(second.export_folio)
         self.assertEqual(order.company_id.export_folio_mode,'document')
+        self.assertFalse(order.export_analytic_account_id)
+
+    def test_recovers_legacy_account_and_creates_for_draft_as_salesperson(self):
+        shipment, source = self.sample()
+        user = new_test_user(shipment.env, login='qa-t294-export-sales',
+            groups='sales_team.group_sale_salesman', company_id=source.company_id.id,
+            company_ids=[Command.set(source.company_id.ids)])
+        orders = shipment.env['sale.order'].with_user(user)
+        legacy = shipment.env['account.analytic.account'].create({
+            'name': 'M0260', 'company_id': shipment.company_id.id,
+            'plan_id': source.export_analytic_account_id.plan_id.id,
+        })
+        values = {'company_id': shipment.company_id.id, 'partner_id': source.partner_id.id,
+                  'user_id': user.id, 'step_export_sale': True}
+        existing = orders.create(dict(values, export_folio=260))
+        draft = orders.create(values)
+        self.assertFalse(draft.sudo().export_analytic_account_id)
+        draft.write({'export_folio': 261})
+        account = draft.sudo().export_analytic_account_id
+        self.assertEqual(existing.sudo().export_analytic_account_id, legacy)
+        self.assertEqual((account.name, account.company_id, draft.state),
+                         ('261', shipment.company_id, 'draft'))
+        draft.write({'export_folio': 261})
+        self.assertEqual(draft.sudo().export_analytic_account_id, account)
+        with self.assertRaises(AccessError):
+            draft.write({'export_analytic_account_id': legacy.id})
 
     def test_folio_uses_the_native_receiver_when_contacts_have_the_same_name(self):
         shipment, order = self.sample()

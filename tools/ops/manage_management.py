@@ -50,6 +50,7 @@ SHIPMENT_PROVISION_INITIAL = False
 BUDGET_DESIGN_INITIAL = False
 DOCUMENT_DESIGN_INITIAL = False
 SHIPPING_DESIGN_INITIAL = False
+SHIPPING_ANALYTIC_BASELINE = None
 SAG_PROTOTYPE_INITIAL = False
 TRACEABILITY_INITIAL = False
 PROMOTION_COLUMNS = {}
@@ -146,6 +147,32 @@ def agriculture_snapshot(database):
     if not AGRICULTURE_COLUMNS.exists():
         AGRICULTURE_COLUMNS.write_text(json.dumps(proof))
     return proof
+
+
+def shipping_analytic_baseline(database):
+    return json.loads(query(database, """
+        WITH eligible AS (
+            SELECT o.id, o.company_id, o.export_folio
+              FROM sale_order o JOIN res_company c ON c.id=o.company_id
+             WHERE c.export_folio_mode='shared' AND o.export_folio>0 AND o.state<>'cancel'
+               AND (o.step_export_sale OR o.step_export_sales_program_id IS NOT NULL
+                    OR o.step_export_shipment_id IS NOT NULL)
+        ), shipments AS (
+            SELECT s.id, s.folio_sale_order_id, s.provision_analytic_account_id
+              FROM step_export_export s JOIN eligible o
+                ON s.folio_sale_order_id=o.id AND s.company_id=o.company_id
+        )
+        SELECT json_build_object(
+            'account_max', (SELECT coalesce(max(id), 0) FROM account_analytic_account),
+            'orders', ARRAY(SELECT id FROM eligible ORDER BY id),
+            'shipments', ARRAY(SELECT id FROM shipments
+                              WHERE provision_analytic_account_id IS NULL ORDER BY id),
+            'source', (SELECT md5(coalesce(string_agg(e::text, '|' ORDER BY e.id), '')) FROM eligible e),
+            'existing', (SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t.id), '')) FROM shipments t),
+            'accounts', (SELECT md5(coalesce(string_agg(a::text, '|' ORDER BY a.id), ''))
+                           FROM account_analytic_account a)
+        )
+    """))
 
 
 def snapshot(database):
@@ -320,6 +347,18 @@ def snapshot(database):
             if MODULES == ('step_export',) and EXPORT_PORT_ADDITIONS and table == 'step_export_export':
                 row = "(to_jsonb(t)-ARRAY['origin_port_id','destination_port_id'])"
             condition = " WHERE key <> 'web.base.url'" if (SETTINGS or PRODUCERS) and table == 'ir_config_parameter' else ''
+            if SHIPPING_ANALYTIC_BASELINE is not None:
+                if table == 'account_analytic_account':
+                    condition = " WHERE id <= %d" % SHIPPING_ANALYTIC_BASELINE['account_max']
+                if table in ('sale_order', 'step_export_export'):
+                    key = 'orders' if table == 'sale_order' else 'shipments'
+                    column = 'export_analytic_account_id' if table == 'sale_order' else 'provision_analytic_account_id'
+                    if table == 'sale_order':
+                        row = "(%s-'export_analytic_account_id')" % row
+                    ids = ','.join(map(str, SHIPPING_ANALYTIC_BASELINE[key]))
+                    if ids:
+                        row = "(CASE WHEN id IN (%s) THEN %s-ARRAY['%s','write_date','write_uid'] ELSE %s END)" % (
+                            ids, row, column, row)
             if TICKET_REVISION == 'bpa-inventory' and BPA_INVENTORY_INITIAL:
                 new_records = {
                     'stock_location': ('stock_location_bpa', 'stock_location_bpa_production'),
@@ -986,6 +1025,12 @@ def main():
         install.append('step_management_costs_producers')
     addon_paths = opts['addons_path'].split(',')
     baseline = {'config_sha256': digest(conf), 'modules': {}}
+    global SHIPPING_ANALYTIC_BASELINE
+    if args.kind == 'shipping-design' and tuple(map(int, proof['versions']['step_export_shipping_design'].split('.'))) >= (18, 0, 1, 0, 3):
+        assert query(database, "SELECT count(*) FROM ir_module_module WHERE name IN "
+                     "('step_export_shipping_design','step_export_shipment_provision') AND state='installed'") == '2'
+        SHIPPING_ANALYTIC_BASELINE = shipping_analytic_baseline(database)
+        baseline['shipping_analytic'] = SHIPPING_ANALYTIC_BASELINE
     if args.kind == 'packaging-master':
         from packing_material_hierarchy_setup import capture
         global MATERIAL_HIERARCHY_PLAN
@@ -1385,6 +1430,11 @@ def main():
             try:
                 with (backup / 'database.dump').open('wb') as stream:
                     run('sudo', '-u', 'postgres', 'pg_dump', '-Fc', database, stdout=stream)
+                if SHIPPING_ANALYTIC_BASELINE is not None:
+                    assert shipping_analytic_baseline(database) == SHIPPING_ANALYTIC_BASELINE, (
+                        'Concurrent change to eligible export notes, shipments or analytic accounts')
+                    with (backup / 'database.dump').open('rb') as stream:
+                        run('pg_restore', '--file=/dev/null', stdin=stream)
                 if args.kind == 'reception-excel' and installed.get('step_packing_ticket_revision') == '18.0.1.2.13':
                     if proof['versions'].get('step_packing_ticket_revision') == '18.0.1.2.14':
                         assert query(database, """SELECT count(*) FROM stock_quant_package
@@ -1545,6 +1595,7 @@ def verify(base, options, database, source, opts, proof, stage, installed, *, ap
         header += 'OUTPUT=' + repr(str(stage)) + '\n'
     header += 'MONTHLY_FRUIT_PLAN=' + repr(MONTHLY_FRUIT_PLAN) + '\n'
     header += 'APPLY_BCCH_RATES=' + repr(apply_bcch_rates) + '\n'
+    header += 'SHIPPING_ANALYTIC_BASELINE=' + repr(SHIPPING_ANALYTIC_BASELINE) + '\n'
     data_options = ['--data-dir=' + str(stage/'data')] if TICKET_REVISION in ('payroll-attendance', 'payroll-days', 'payroll-review', 'payroll-parameters', 'sale-format', 'client-revision', 'estimate-report', 'contract-report', 'fruit-reports', 'estimate-revision', 'fruit-categories', 'daily-estimate', 'shipment-provision', 'budget-design', 'shipping-design', 'document-design', 'purchase-mode', 'producer-change', 'balance-analytic', 'export-control', 'email-login', 'dispatch-improvements', 'export-dashboard', 'agro-analytics', 'harvest-planning', 'harvest-operations', 'harvest-app', 'agriculture-records', 'treasury-seasons', 'estimate-cancel-folios', 'supply-comparison', 'packing-fruit-proforma', 'producer-advances', 'bcch-rates', 'packing-proforma-policy', 'packing-holding-contract', 'journal-branches', 'packing-material-rules', 'packing-output-lots', 'reception-lots', 'reception-excel', 'harvest-container-control', 'packing-tag-folio', 'packing-material-consumption', 'packing-document-corrections', 'packing-producer-documents', 'packing-process-report', 'packing-tag-split', 'packing-fruit-masters', 'reception-packaging-match', 'reception-variety', 'agriculture-holding', 'reception-report', 'bpa-masters', 'bpa-inventory', 'export-branches', 'activities-company', 'activities-dashboard', 'activities-accounting-list', 'payroll-steps-layout', 'payroll-simpledigital-base', 'holding-purchase', 'packing-company', 'packing-dashboard', 'agriculture-multicompany', 'product-bpa', 'manual-contact', 'company-form', 'species-tariff', 'packaging-master', 'invoice-payments', 'packing-controls', 'packing-stock', 'reception-revision', 'packing-tare', 'export-catalog-currency', 'packing-ot-layout', 'dispatch-design', 'sag-prototype', 'sag-lot', 'traceability', 'sag-traceability') and database.startswith('MANAGEMENT_QA_') else []
     from contextlib import nullcontext
     report_server = nullcontext()
