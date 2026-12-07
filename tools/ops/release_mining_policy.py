@@ -101,9 +101,11 @@ def prepare(stage, backup_dir, database, unit, label):
 
 
 def certify(stage, commit, database, unit):
-    stage.mkdir(mode=0o711)
+    stage.mkdir()
+    stage.chmod(0o711)
     overlay = stage / "addons"
-    overlay.mkdir(mode=0o755)
+    overlay.mkdir()
+    overlay.chmod(0o755)
     for module in MODULES:
         shutil.copytree(HERE.parents[1] / module, overlay / module,
                         ignore=shutil.ignore_patterns("__pycache__"))
