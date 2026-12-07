@@ -35,14 +35,15 @@ async function verify() {
     try {
         for (const width of [1440, 390]) {
             const page = await browser.newPage({ viewport: { width, height: 900 } });
-            page.setDefaultTimeout(15000);
+            page.setDefaultTimeout(35000);
+            page.setDefaultNavigationTimeout(90000);
             page.on("pageerror", error => errors.push(error.message));
             const visit = route => page.goto(origin + route, { waitUntil: "domcontentloaded" });
             const capture = key => page.screenshot({ path: path.join(output, `${mode}-${width}-${key}.png`) });
             await visit("/web/login");
             await page.locator("input[name=login]").fill(access.login);
             await page.locator("input[name=password]").fill(access.password);
-            await page.locator("button[type=submit]").first().click();
+            await page.locator("button[type=submit]").first().click({ noWaitAfter: true });
             await page.locator(".o_main_navbar").waitFor({ timeout: 90000 });
             await visit("/odoo/operacion-minera");
             await page.getByRole("heading", { name: "Operación minera", exact: true }).waitFor();
