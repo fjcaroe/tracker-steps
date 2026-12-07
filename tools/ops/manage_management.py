@@ -306,6 +306,14 @@ def snapshot(database):
                         'container_reference','container_qty','gross_kg']}
                 if table in additions:
                     row = "(to_jsonb(t)-ARRAY[%s])" % ','.join("'%s'" % name for name in additions[table])
+            if TICKET_REVISION == 'shipping-design' and table == 'res_company':
+                # T295 initializes the option to True. Keep any other value
+                # in the comparison, including a previously disabled option.
+                row = ("(CASE WHEN to_jsonb(t)->>'export_auto_analytic' = 'true' "
+                       f"THEN {row}-'export_auto_analytic' ELSE {row} END)")
+            if TICKET_REVISION == 'shipping-design' and table == 'sale_order':
+                row = ("(CASE WHEN to_jsonb(t)->>'export_analytic_season_id' IS NULL "
+                       f"THEN {row}-'export_analytic_season_id' ELSE {row} END)")
             if TICKET_REVISION == 'shipment-provision' and SHIPMENT_PROVISION_INITIAL:
                 additions = {'step_export_export':['provision_analytic_account_id'], 'account_move':['shipment_provision_id']}
                 if table in additions:
