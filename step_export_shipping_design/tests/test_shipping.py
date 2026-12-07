@@ -182,7 +182,11 @@ class ShippingCase(TransactionCase):
             'company_id': company.id, 'default_account_id': income.id,
         })
         company.write({'step_export_sale_journal_id': journal.id, 'step_export_income_account_id': income.id})
-        invoice = order._create_invoices()
+        second = order.copy({'export_folio': 258, 'step_export_shipment_id': False, 'date_order': '2026-11-02 16:00:00'})
+        second.action_confirm()
+        invoices = (order | second)._create_invoices()
+        self.assertEqual(len(invoices), 2)
+        invoice = invoices.filtered(lambda move: move.export_folio_sale_order_id == order)
         self.assertEqual(invoice.export_folio_sale_order_id, order)
         self.assertEqual(invoice.invoice_line_ids.analytic_distribution, expected)
         invoice.invoice_line_ids.analytic_distribution = {str(other_account.id): 100}

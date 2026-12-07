@@ -1,5 +1,5 @@
 from odoo import _, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 
 
 class Company(models.Model):
@@ -18,6 +18,11 @@ class SaleOrder(models.Model):
     export_analytic_season_id = fields.Many2one(
         'step.temporada', string='Temporada de la distribución', readonly=True, copy=False,
     )
+
+    def write(self, values):
+        if 'export_analytic_season_id' in values:
+            raise AccessError(_('La temporada analítica se asigna al confirmar la nota.'))
+        return super().write(values)
 
     def _uses_export_analytics(self):
         self.ensure_one()
@@ -57,7 +62,7 @@ class SaleOrder(models.Model):
         if len(species) != 1 or not species.cost_id:
             raise ValidationError(_(
                 'El folio %(folio)s requiere una especie con cuenta de centro de costos para %(product)s.',
-                folio=order.export_folio, product=product.display_name,
+                folio=order.export_folio, product=product.display_name or _('la línea sin producto'),
             ))
         managed = season.cost_id | species.cost_id | order.export_analytic_account_id
         model = self.env['account.analytic.account'].sudo()
@@ -84,12 +89,15 @@ class SaleOrder(models.Model):
         notes._ensure_export_analytic_accounts()
         for order in notes:
             season = order._find_export_analytic_season()
-            order.export_analytic_season_id = season.id
+            super(SaleOrder, order).write({'export_analytic_season_id': season.id})
             for line in order.order_line.filtered(lambda row: not row.display_type and row.product_id):
                 line.analytic_distribution = order._export_analytic_distribution(
                     line.product_id, line.analytic_distribution, season,
                 )
         return super().action_confirm()
+
+    def _get_invoice_grouping_keys(self):
+        return [*super()._get_invoice_grouping_keys(), 'export_folio_sale_order_id']
 
 
 class SaleOrderLine(models.Model):
@@ -107,14 +115,20 @@ class AccountMove(models.Model):
     _inherit = 'account.move'
 
     def _post(self, soft=True):
-        for move in self.filtered(lambda invoice: invoice.state == 'draft' and invoice.move_type == 'out_invoice'):
-            order = move.export_folio_sale_order_id or move.step_export_shipment_id.folio_sale_order_id
+        today = fields.Date.context_today(self)
+        invoices = self.filtered(lambda invoice: invoice.state == 'draft' and invoice.move_type == 'out_invoice'
+                                 and (not soft or not invoice.date or invoice.date <= today))
+        for move in invoices:
+            source = move.sudo()
+            order = source.export_folio_sale_order_id or source.step_export_shipment_id.folio_sale_order_id
             if not order or not order._uses_export_analytics():
                 continue
             if order.company_id != move.company_id or order.state != 'sale':
                 raise ValidationError(_('Seleccione una nota de exportación confirmada de la empresa de la factura.'))
             season = order.export_analytic_season_id or order._find_export_analytic_season()
-            for line in move.invoice_line_ids.filtered(lambda row: row.display_type == 'product' and row.product_id):
+            for line in move.invoice_line_ids.filtered(lambda row: row.display_type == 'product'):
+                if line.sudo().sale_line_ids.order_id - order:
+                    raise ValidationError(_('Emita una factura de exportación por folio comercial.'))
                 line.analytic_distribution = order._export_analytic_distribution(
                     line.product_id, line.analytic_distribution, season,
                 )
