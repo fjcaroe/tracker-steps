@@ -20,7 +20,7 @@ from odoo import Command
 from lxml import etree
 
 assert env.cr.dbname == database
-assert not env['ir.module.module'].search_count([('license', '=', 'OEEL-1'), ('state', '!=', 'uninstalled')])
+assert not env['ir.module.module'].search_count([('license', '=', 'OEEL-1'), ('state', 'in', ('installed', 'to install', 'to upgrade', 'to remove'))])
 company = env.ref('base.main_company')
 assert company.name == 'Prototipo minero T288'
 users = env['res.users'].with_context(active_test=False, tracking_disable=True, no_reset_password=True)
