@@ -159,8 +159,7 @@ class Order(models.Model):
 
     def _prepare_invoice(self):
         vals = super()._prepare_invoice()
-        if self.export_folio:
-            vals['export_folio_sale_order_id'] = self.id
+        vals['export_folio_sale_order_id'] = self.id if self.export_folio else False
         return vals
 
 

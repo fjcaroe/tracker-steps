@@ -182,10 +182,18 @@ class ShippingCase(TransactionCase):
             'company_id': company.id, 'default_account_id': income.id,
         })
         company.write({'step_export_sale_journal_id': journal.id, 'step_export_income_account_id': income.id})
+        product = order.order_line.product_id
+        product.property_account_income_id = income
         second = order.copy({'export_folio': 258, 'step_export_shipment_id': False, 'date_order': '2026-11-02 16:00:00'})
+        ordinary = order.copy({'step_export_sale': False, 'step_export_shipment_id': False, 'step_box_pricing': False})
         second.action_confirm()
-        invoices = (order | second)._create_invoices()
-        self.assertEqual(len(invoices), 2)
+        ordinary.action_confirm()
+        orders = order | second | ordinary
+        for line in orders.order_line:
+            line.qty_delivered = line.product_uom_qty
+            self.assertGreater(line.qty_to_invoice, 0)
+        invoices = orders._create_invoices()
+        self.assertEqual(len(invoices), 3)
         invoice = invoices.filtered(lambda move: move.export_folio_sale_order_id == order)
         self.assertEqual(invoice.export_folio_sale_order_id, order)
         self.assertEqual(invoice.invoice_line_ids.analytic_distribution, expected)
@@ -214,6 +222,7 @@ class ShippingCase(TransactionCase):
             'name': 'QA Analytic Export Box', 'product_id': product.id, 'qty': 1,
             'step_packaging_group': 'export', 'step_export_kg_per_box': 1.5,
         })
+        order.order_line.product_uom_qty = 2
 
     def test_recovers_legacy_account_and_creates_for_draft_as_salesperson(self):
         shipment, source = self.sample()
