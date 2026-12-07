@@ -19,11 +19,11 @@
                             </thead>
                             <tbody>
                                 <tr t-foreach="o.move_ids.filtered(lambda m: m.state != 'cancel')" t-as="move">
-                                    <td t-field="move.loan_worker_id"/>
-                                    <td t-field="move.product_id"/>
+                                    <td><span t-field="move.loan_worker_id"/></td>
+                                    <td><span t-field="move.product_id"/></td>
                                     <td><span t-field="move.quantity"/> <span t-field="move.product_uom"/></td>
-                                    <td t-field="move.loan_delivery"/>
-                                    <td t-field="move.loan_due"/>
+                                    <td><span t-field="move.loan_delivery"/></td>
+                                    <td><span t-field="move.loan_due"/></td>
                                     <td style="min-width:90px;height:42px">________________</td>
                                     <td style="min-width:90px">________________</td>
                                 </tr>
