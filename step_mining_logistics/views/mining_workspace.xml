@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="purchase_order_form_mining" model="ir.ui.view">
+        <field name="name">purchase.order.form.mining</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="attributes">
+                <attribute name="class" add="o_steps_mining_form" separator=" "/>
+            </xpath>
+            <xpath expr="//sheet/div[@name='button_box']" position="before">
+                <div class="o_steps_mining_banner o_steps_mining_banner_purchase">
+                    <span>Abastecimiento</span>
+                    <h2>Compra de repuestos</h2>
+                    <p>Confirma proveedor y partidas. Desde la orden puedes abrir su recepción.</p>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="maintenance_request_form_mining" model="ir.ui.view">
+        <field name="name">maintenance.request.form.mining</field>
+        <field name="model">maintenance.request</field>
+        <field name="inherit_id" ref="maintenance.hr_equipment_request_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="attributes">
+                <attribute name="class" add="o_steps_mining_form" separator=" "/>
+            </xpath>
+            <xpath expr="//sheet/div[1]" position="before">
+                <div class="o_steps_mining_banner">
+                    <span>Mantención</span>
+                    <h2>Solicitud de mantención</h2>
+                    <p>Identifica el equipo y consulta los despachos de repuestos asociados.</p>
+                </div>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="mining_dispatch" string="Salidas de repuestos" groups="stock.group_stock_user">
+                    <field name="mining_dispatch_ids" nolabel="1" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="name" string="Folio"/>
+                            <field name="scheduled_date" string="Fecha programada"/>
+                            <field name="location_dest_id" string="Destino"/>
+                            <field name="state" widget="badge" decoration-success="state == 'done'"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="maintenance_equipment_form_mining" model="ir.ui.view">
+        <field name="name">maintenance.equipment.form.mining</field>
+        <field name="model">maintenance.equipment</field>
+        <field name="inherit_id" ref="maintenance.hr_equipment_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="attributes">
+                <attribute name="class" add="o_steps_mining_form" separator=" "/>
+            </xpath>
+            <xpath expr="//sheet/div[1]" position="before">
+                <div class="o_steps_mining_banner o_steps_mining_banner_equipment">
+                    <span>Equipos</span>
+                    <h2>Ficha de equipo</h2>
+                    <p>Consulta la identificación del equipo y abre sus solicitudes de mantención.</p>
+                </div>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_mining_workspace" model="ir.actions.client">
+        <field name="name">Operación minera</field>
+        <field name="tag">step_mining_logistics.workspace</field>
+        <field name="path">operacion-minera</field>
+    </record>
+
+    <menuitem id="menu_mining_root" name="Minería" action="action_mining_workspace"
+              sequence="1" groups="base.group_user"/>
+    <menuitem id="menu_mining_workspace" name="Inicio" parent="menu_mining_root"
+              action="action_mining_workspace" sequence="1"/>
+    <menuitem id="menu_mining_purchase" name="Abastecimiento" parent="menu_mining_root"
+              action="purchase.purchase_rfq" sequence="2" groups="purchase.group_purchase_user"/>
+    <menuitem id="menu_mining_inventory" name="Bodega" parent="menu_mining_root"
+              action="stock.stock_picking_type_action" sequence="3" groups="stock.group_stock_user"/>
+    <menuitem id="menu_mining_requests" name="Mantención" parent="menu_mining_root"
+              action="maintenance.hr_equipment_request_action" sequence="4"/>
+    <menuitem id="menu_mining_equipment" name="Equipos" parent="menu_mining_root"
+              action="maintenance.hr_equipment_action" sequence="5"/>
+</odoo>

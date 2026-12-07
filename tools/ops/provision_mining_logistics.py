@@ -1,4 +1,5 @@
 """Provision and certify the T288 prototype on the canonical Development host."""
+import ast
 import configparser
 import fcntl
 import hashlib
@@ -135,8 +136,10 @@ def initialize(mode, digest, resume=False):
                 stdout=output, stderr=output)
         shell = command[:2] + ["shell"] + command[2:]
         script = (HERE / "mining_logistics_sample.py").read_text(encoding="utf-8")
+        version = ast.literal_eval((HERE.parents[1] / MODULE / "__manifest__.py").read_text())["version"]
         script += (
-            "\nassert env['ir.module.module'].search([('name', '=', 'step_mining_logistics')]).latest_version == '18.0.1.0.0'\n"
+            "\nassert env['ir.module.module'].search([('name', '=', 'step_mining_logistics')]).latest_version == "
+            f"{version!r}\n"
             "if not env['product.product'].search_count([('default_code', '=', '000-T288-01')]):\n"
             f"    seed(env, {origin!r})\n"
             f"verify(env, exercise={mode == 'certify'})\n"

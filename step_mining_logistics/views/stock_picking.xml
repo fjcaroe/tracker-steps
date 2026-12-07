@@ -5,14 +5,75 @@
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
-            <field name="origin" position="after">
+            <xpath expr="//form" position="attributes">
+                <attribute name="class" add="o_steps_mining_form" separator=" "/>
+            </xpath>
+            <xpath expr="//sheet" position="inside">
                 <field name="mining_maintenance_dispatch" invisible="1"/>
+                <field name="mining_quarantine_receipt" invisible="1"/>
+            </xpath>
+            <xpath expr="//sheet/div[@name='button_box']" position="before">
+                <div class="o_steps_mining_banner o_steps_mining_banner_stock"
+                     invisible="mining_quarantine_receipt or mining_maintenance_dispatch">
+                    <span>Inventario</span>
+                    <h2>Operación de bodega</h2>
+                    <p>Revisa el origen, el destino y las cantidades del movimiento.</p>
+                </div>
+                <div class="o_steps_mining_banner o_steps_mining_banner_hold" invisible="not mining_quarantine_receipt">
+                    <span>Bodega y cuarentena</span>
+                    <h2>Ingreso a cuarentena</h2>
+                    <p>Registra el motivo. Puedes adjuntar evidencia en el historial del movimiento.</p>
+                </div>
+                <div class="o_steps_mining_banner" invisible="not mining_maintenance_dispatch">
+                    <span>Bodega a taller</span>
+                    <h2>Salida de repuestos a mantención</h2>
+                    <p>Vincula el despacho con la solicitud del equipo antes de validarlo.</p>
+                </div>
+            </xpath>
+            <field name="origin" position="after">
+                <field name="mining_quarantine_reason"
+                       invisible="not mining_quarantine_receipt"
+                       readonly="state in ('done', 'cancel')"
+                       placeholder="Ej. embalaje dañado o diferencia en la recepción"/>
                 <field name="mining_maintenance_request_id"
                        invisible="not mining_maintenance_dispatch"
                        readonly="state in ('done', 'cancel')"
                        options="{'no_create': True}"
                        domain="[('company_id', '=', company_id), ('equipment_id', '!=', False)]"/>
             </field>
+        </field>
+    </record>
+
+    <record id="stock_picking_type_form_mining" model="ir.ui.view">
+        <field name="name">stock.picking.type.form.mining</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.view_picking_type_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="Minería" groups="stock.group_stock_manager">
+                    <field name="mining_quarantine_receipt"/>
+                    <field name="mining_maintenance_dispatch"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="stock_overview_mining" model="ir.ui.view">
+        <field name="name">stock.picking.type.kanban.mining</field>
+        <field name="model">stock.picking.type</field>
+        <field name="inherit_id" ref="stock.stock_picking_type_kanban"/>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="class" add="o_steps_mining_stock" separator=" "/>
+            </xpath>
+            <xpath expr="//kanban/templates" position="before">
+                <field name="mining_quarantine_receipt"/>
+                <field name="mining_maintenance_dispatch"/>
+            </xpath>
+            <xpath expr="//div[@name='stock_picking']/a[1]" position="before">
+                <span t-if="record.mining_quarantine_receipt.raw_value" class="o_steps_mining_lane o_steps_mining_lane_hold">Material retenido</span>
+                <span t-elif="record.mining_maintenance_dispatch.raw_value" class="o_steps_mining_lane">Vínculo con mantención</span>
+            </xpath>
         </field>
     </record>
 </odoo>

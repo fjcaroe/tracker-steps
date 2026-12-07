@@ -32,6 +32,7 @@ def seed(env, base_url):
         "warehouse_id": warehouse.id,
         "default_location_src_id": env.ref("stock.stock_location_suppliers").id,
         "default_location_dest_id": quarantine.id,
+        "mining_quarantine_receipt": True,
     })
     env["maintenance.equipment"].create({"name": "Equipo piloto DEMO-01", "company_id": company.id})
     env["product.product"].create({
@@ -95,6 +96,7 @@ def verify(env, exercise):
         order.button_confirm()
         complete(order.picking_ids, 5)
         held = transfer(picking, quarantine, product, 2)
+        held.mining_quarantine_reason = "Embalaje dañado (prueba)"
         complete(held, 2)
         request = Form(requests)
         request.name = "Cambio de filtro DEMO-01"
@@ -117,7 +119,8 @@ def verify(env, exercise):
         assert quant._get_available_quantity(product, quarantine.default_location_dest_id) == 2
         assert quant._get_available_quantity(product, dispatch.default_location_dest_id) == 1
     env.cr.rollback()
-    print("T288_VERIFIED " + json.dumps({"copy_flow": exercise, "forms": 4, "version": "18.0.1.0.0"}))
+    version = env["ir.module.module"].search([("name", "=", "step_mining_logistics")]).latest_version
+    print("T288_VERIFIED " + json.dumps({"copy_flow": exercise, "forms": 4, "version": version}))
 
 
 def transfer(picking, operation, product, qty):

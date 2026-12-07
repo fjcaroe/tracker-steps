@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="step_mining_logistics.Workspace">
+        <main class="o_steps_mining_workspace">
+            <div class="o_steps_mining_workspace_body">
+                <section class="o_steps_mining_workspace_hero">
+                    <div>
+                        <p>Steps Minería</p>
+                        <h1>Operación minera</h1>
+                        <p>Revisa la compra, la recepción y el despacho de repuestos al taller con datos de demostración.</p>
+                    </div>
+                    <img src="/step_mining_logistics/static/landing/faena-minera-768.webp"
+                         alt="Bodega y taller en una faena minera ilustrativa" width="768" height="512"/>
+                </section>
+                <div class="o_steps_mining_workspace_grid">
+                    <article t-if="canPurchase">
+                        <i class="fa fa-shopping-cart" aria-hidden="true"/>
+                        <h2>Abastecimiento</h2>
+                        <p>Órdenes de compra, proveedores y acceso a las recepciones.</p>
+                        <button t-on-click="() => this.open('purchase.purchase_rfq')">Abrir compras</button>
+                    </article>
+                    <article t-if="canManageStock">
+                        <i class="fa fa-cubes" aria-hidden="true"/>
+                        <h2>Bodega y cuarentena</h2>
+                        <p>Recepciones, material retenido y salidas de repuestos al taller.</p>
+                        <button t-on-click="() => this.open('stock.stock_picking_type_action')">Abrir bodega</button>
+                    </article>
+                    <article>
+                        <i class="fa fa-wrench" aria-hidden="true"/>
+                        <h2>Mantención</h2>
+                        <p>Solicitudes por equipo y sus despachos de repuestos.</p>
+                        <button t-on-click="() => this.open('maintenance.hr_equipment_request_action')">Abrir solicitudes</button>
+                    </article>
+                    <article>
+                        <i class="fa fa-truck" aria-hidden="true"/>
+                        <h2>Equipos</h2>
+                        <p>Fichas e historial de solicitudes de la flota de demostración.</p>
+                        <button t-on-click="() => this.open('maintenance.hr_equipment_action')">Abrir equipos</button>
+                    </article>
+                </div>
+            </div>
+        </main>
+    </t>
+</templates>

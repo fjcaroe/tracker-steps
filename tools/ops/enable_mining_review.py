@@ -72,7 +72,7 @@ assert not env['ir.cron'].search_count([('active', '=', True)])
 assert not env['ir.mail_server'].search_count([('active', '=', True)])
 version = env['ir.module.module'].search([('name', '=', 'step_mining_logistics'),
                                           ('state', '=', 'installed')]).latest_version
-assert version == '18.0.1.0.0'
+assert version in ('18.0.1.0.0', '18.0.1.1.0')
 def deliveries():
     env.cr.execute('SELECT (SELECT count(*) FROM mail_mail), (SELECT count(*) FROM mail_notification)')
     return env.cr.fetchone()
@@ -119,6 +119,8 @@ if exercise:
     from runpy import run_path
     functions = run_path(sample_path)
     product = business['product.product'].search([('default_code', '=', '000-T288-01')])
+    quant = business['stock.quant']
+    previous = quant._get_available_quantity(product, kind.default_location_dest_id)
     order_line = {'product_id': product.id, 'product_qty': 3, 'price_unit': 100}
     vendor = business['res.partner'].search([('name', '=', 'Proveedor ficticio T288')])
     order = business['purchase.order'].create({'partner_id': vendor.id, 'order_line': [Command.create(order_line)]})
@@ -137,7 +139,7 @@ if exercise:
     })
     functions['complete'](issue, 1)
     assert issue.state == 'done'
-    assert business['stock.quant']._get_available_quantity(product, kind.default_location_dest_id) == 1
+    assert quant._get_available_quantity(product, kind.default_location_dest_id) == previous + 1
     env.cr.rollback()
 else:
     parameters = env['ir.config_parameter']
