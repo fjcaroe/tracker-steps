@@ -2,12 +2,12 @@
 <odoo>
     <menuitem id="menu_employees" name="Empleados" parent="step_mining_logistics.menu_mining_root"
               action="hr.open_view_employee_list_my" sequence="6" groups="hr.group_hr_user"/>
-    <menuitem id="menu_protection" name="ProtecciÃ³n Laboral" parent="step_mining_logistics.menu_mining_root"
+    <menuitem id="menu_protection" name="Protección Laboral" parent="step_mining_logistics.menu_mining_root"
               action="step_labor_protection.action_labor_dashboard" sequence="7"
               groups="step_labor_protection.group_labor_user,hr.group_hr_manager"/>
     <menuitem id="menu_fleet" name="Flota" parent="step_mining_logistics.menu_mining_root"
               action="fleet.fleet_vehicle_action" sequence="8" groups="fleet.fleet_group_user"/>
-    <menuitem id="menu_dispatch" name="GuÃ­as de despacho" parent="step_mining_logistics.menu_mining_root"
+    <menuitem id="menu_dispatch" name="Guías de despacho" parent="step_mining_logistics.menu_mining_root"
               action="step_dispatch_guide.action_dispatch_guides" sequence="9" groups="stock.group_stock_user"/>
     <menuitem id="menu_ppe" name="Entregas de EPP" parent="step_labor_protection.menu_labor_root"
               action="action_ppe" sequence="25" groups="stock.group_stock_user"/>

@@ -10,7 +10,6 @@ from pathlib import Path
 import re
 import shutil
 import sys
-import tempfile
 
 from migrate_mining_to_community import (
     COMMUNITY, LIVE, LIVE_CONFIG, PIN, command, config, dump, fingerprint,
@@ -38,17 +37,22 @@ def live_filestore():
 
 
 def data_digest(database):
-    # Include all business tables, settings and chatter when checking for
-    # concurrent writes. Ignore transient event-bus entries and dump tokens.
-    with tempfile.TemporaryFile() as data:
-        pg("pg_dump", "--data-only", "--no-owner", "--no-privileges",
-           "--exclude-table-data=public.bus_bus", database, stdout=data)
-        data.seek(0)
-        checksum = hashlib.sha256()
-        for line in data:
-            if not line.startswith((b"\\restrict ", b"\\unrestrict ")):
-                checksum.update(line)
-        return checksum.hexdigest()
+    # Canonical row order also works after restoring the snapshot.
+    sql = r"""
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT format(
+    'SELECT %L || chr(58) || count(*) || chr(58) ||
+        md5(coalesce(string_agg(encoded, chr(44) ORDER BY encoded COLLATE "C"), ''''))
+     FROM (SELECT md5(to_jsonb(t)::text) AS encoded FROM %I.%I AS t) AS rows',
+    tablename, schemaname, tablename)
+FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'bus_bus'
+ORDER BY tablename COLLATE "C"
+\gexec
+COMMIT;
+"""
+    result = pg("psql", "-XAtq", "-v", "ON_ERROR_STOP=1", database, input=sql,
+                text=True, capture_output=True).stdout
+    return hashlib.sha256(result.encode()).hexdigest()
 
 
 def addon_hashes(stage):

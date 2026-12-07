@@ -2,7 +2,7 @@
 <templates xml:space="preserve">
     <t t-name="step_mining_operations.LaborDashboard" t-inherit="step_labor_protection.Dashboard" t-inherit-mode="extension">
         <xpath expr="//section[hasclass('o_step_labor_hero')]/div/p" position="replace">
-            <p>Protocolos de prevenciÃ³n y entregas de protecciÃ³n personal para la operaciÃ³n minera.</p>
+            <p>Protocolos de prevención y entregas de protección personal para la operación minera.</p>
         </xpath>
         <xpath expr="//section[hasclass('o_step_labor_actions')]/button[contains(@t-on-click, 'entrega_epp')]" position="replace">
             <button t-if="state.data.mining_ppe" class="btn btn-light"
@@ -14,9 +14,15 @@
             <button t-if="state.data.mining_ppe" class="o_step_labor_kpi o_step_labor_kpi--green"
                     t-on-click="() => this.openAction('step_mining_operations.action_ppe')">
                 <span>Entregas EPP</span><strong t-esc="formatNumber(state.data.mining_ppe.total)"/>
-                <small>entregas validadas del perÃ­odo</small>
+                <small>entregas validadas del período</small>
             </button>
         </xpath>
-        <xpath expr="//button[contains(@t-on-click, 'studio_customization.')]" position="replace"/>
+        <xpath expr="//section[hasclass('o_step_labor_actions')]//button[contains(@t-on-click, 'accidentes_laborales')]" position="replace"/>
+        <xpath expr="//section[hasclass('o_step_labor_actions')]//button[contains(@t-on-click, 'inducciones_y_cursos')]" position="replace"/>
+        <xpath expr="//section[hasclass('o_step_labor_kpis')]//button[contains(@t-on-click, 'inducciones_y_cursos')]" position="replace"/>
+        <xpath expr="//section[hasclass('o_step_labor_kpis')]//button[contains(@t-on-click, 'accidentes_laborales')]" position="replace"/>
+        <xpath expr="//section[hasclass('o_step_labor_kpis')]//button[contains(@t-on-click, 'riesgos_laborales')]" position="replace"/>
+        <xpath expr="//section[hasclass('o_step_labor_grid')]//button[contains(@t-on-click, 'riesgos_laborales')]" position="replace"/>
+        <xpath expr="//section[hasclass('o_step_labor_grid')]//button[contains(@t-on-click, 'medidas_preventivas')]" position="replace"/>
     </t>
 </templates>

@@ -10,7 +10,7 @@ class StockPickingType(models.Model):
     @api.constrains("mining_ppe", "code")
     def _check_mining_ppe_code(self):
         if any(record.mining_ppe and record.code != "outgoing" for record in self):
-            raise ValidationError(_("La entrega de EPP debe ser una operaciÃ³n de salida."))
+            raise ValidationError(_("La entrega de EPP debe ser una operación de salida."))
 
 
 class ProductTemplate(models.Model):
@@ -27,7 +27,7 @@ class StockPicking(models.Model):
         "hr.employee", string="Trabajador que recibe", check_company=True, index="btree_not_null",
     )
     mining_ppe_reason = fields.Selection(
-        [("initial", "Primera entrega"), ("renewal", "RenovaciÃ³n"), ("replacement", "ReposiciÃ³n")],
+        [("initial", "Primera entrega"), ("renewal", "Renovación"), ("replacement", "Reposición")],
         string="Motivo de entrega",
     )
 
@@ -50,7 +50,7 @@ class StockPicking(models.Model):
                 raise UserError(_("La entrega de EPP debe salir de bodega hacia el destinatario."))
             moves = picking.move_ids.filtered(lambda move: move.state != "cancel")
             if not moves or any(not move.product_id.mining_ppe or not move.product_id.is_storable for move in moves):
-                raise UserError(_("Use Ãºnicamente productos almacenables marcados como EPP minero."))
+                raise UserError(_("Use únicamente productos almacenables marcados como EPP minero."))
         return super()._action_done()
 
 
