@@ -1,5 +1,33 @@
 # Operación y publicación de Odoo
 
+### T290 — Política de inventario en Community
+
+En Inventario → Operaciones → Abastecimiento → Política de inventario se
+consultan las reglas nativas por producto, compañía y ubicación. La pantalla
+muestra stock proyectado, mínimo, máximo y reposición sugerida. La criticidad
+prioriza la revisión y conserva la lógica de reposiciones y permisos. Las
+reglas creadas desde esta pantalla se inician en modo manual. Los usuarios
+de bodega pueden consultar. Los administradores de Inventario pueden ajustar
+la regla y solicitar reposición según la ruta de abastecimiento.
+
+Instalar step_inventory_policy en la edición Community de Steps.
+step_mining_inventory_policy añade el mismo acceso al menú Minería.
+Los ejemplos ficticios se generan solo en MINERIA_T288. El filtro tiene
+mínimo 20, máximo 32 y reposición en múltiplos de 4. El casco permite comparar
+con una regla sin reposición pendiente.
+
+tools/ops/release_mining_policy.py certify <commit> restaura una copia
+privada del piloto y prueba crear la política, detectar el faltante, generar
+la solicitud de cotización y validar su recepción nativa. La prueba de
+tools/ops/verify_mining_policy.cjs queda como browser.json, con el mismo
+commit y las vistas de escritorio y móvil. publish <commit> prepara el
+mismo paquete sobre un respaldo nuevo, bajo el bloqueo compartido, y
+comprueba la integridad antes del corte. Los movimientos de prueba se
+revierten en la copia.
+
+LAB_TAREAS y CERRO_EL_PLOMO requieren su edición Community certificada
+para publicar este paquete. Los ejemplos corresponden al piloto minero.
+
 ### T289 — Módulos Steps para la demo minera
 
 La publicación se limita a `MINERIA_T288` y usa el motor Community de Steps
