@@ -49,7 +49,7 @@ class StockPicking(models.Model):
         self.check_access("read")
         if not self.is_employee_loan or self.state != "done":
             raise UserError(_("Valide la salida antes de emitir el acta de préstamo."))
-        return self.env.ref("step_employee_stock_loan.action_employee_loan_receipt").report_action(self)
+        return self.env.ref("step_employee_stock_loan.action_employee_loan_receipt").report_action(self, config=False)
 
     @api.model
     def action_employee_loan_operations(self):

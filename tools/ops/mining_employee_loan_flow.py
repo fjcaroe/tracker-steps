@@ -6,7 +6,6 @@ from odoo.exceptions import UserError
 company = env.ref("base.main_company")
 types = env["stock.picking.type"].search([("employee_loan", "=", True), ("company_id", "=", company.id)])
 types.ensure_one()
-warehouse = types.warehouse_id
 source, custody = types.default_location_src_id, types.default_location_dest_id
 employee = env["hr.employee"].create({"name": "QA T292 trabajador", "company_id": company.id})
 second = env["hr.employee"].create({"name": "QA T292 trabajador 2", "company_id": company.id})
@@ -16,7 +15,6 @@ quant = env["stock.quant"]
 quant._update_available_quantity(product, source, 10)
 today = fields.Date.today()
 picking_model = env["stock.picking"]
-move_model = env["stock.move"]
 
 
 def draft(mode, rows):
@@ -74,6 +72,16 @@ complete(mass)
 assert len(mass.move_ids) == 3 and mass.move_ids.loan_worker_id == employee | second
 assert sum(mass.move_ids.mapped("loan_pending")) == 3
 proof = env.ref("step_employee_stock_loan.action_employee_loan_balance")
+reviewer = env["res.users"].search([("active", "=", True), ("totp_enabled", "=", True)]).filtered(
+    lambda user: user.company_ids == company and user.has_group("stock.group_stock_user"),
+)[:1]
+assert reviewer
+user_env = env(user=reviewer, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+for menu in ("menu_loan_operations", "menu_employee_loan_balance"):
+    assert env.ref("step_employee_stock_loan." + menu).id in user_env["ir.ui.menu"]._visible_menu_ids()
+form = user_env["stock.picking"].get_view(env.ref("stock.view_picking_form").id, "form")["arch"]
+assert "employee_loan_worker_id" in form and "loan_pending" in proof.domain
+assert user_env["stock.picking"].action_employee_loan_operations()["context"]["default_picking_type_id"] == types.id
 assert "loan_pending" in proof.domain
 env.cr.rollback()
 print("CASE_FLOW_OK T292")
