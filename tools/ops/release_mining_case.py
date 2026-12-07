@@ -19,6 +19,7 @@ from release_mining_workspace import source_hash, wait_for_login
 HERE = Path(__file__).resolve().parent
 CASES = {
     "T292": ("step_employee_stock_loan", "mining_employee_loan", 8137),
+    "T293": ("step_mining_audit", "mining_bodega_audit", 8138),
 }
 
 
