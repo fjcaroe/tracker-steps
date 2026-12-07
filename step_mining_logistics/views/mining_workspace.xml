@@ -71,6 +71,16 @@
         <field name="tag">step_mining_logistics.workspace</field>
         <field name="path">operacion-minera</field>
     </record>
+    <record id="action_mining_site_map" model="ir.actions.client">
+        <field name="name">Mapa de faena</field>
+        <field name="tag">step_mining_logistics.site_map</field>
+        <field name="path">mapa-minero</field>
+    </record>
+    <record id="action_mining_scanner" model="ir.actions.client">
+        <field name="name">Lector de repuestos</field>
+        <field name="tag">step_mining_logistics.scanner</field>
+        <field name="path">lector-mineria</field>
+    </record>
 
     <menuitem id="menu_mining_root" name="Minería" action="action_mining_workspace"
               web_icon="step_mining_logistics,static/description/icon.png"
@@ -85,4 +95,8 @@
               action="maintenance.hr_equipment_request_action" sequence="4"/>
     <menuitem id="menu_mining_equipment" name="Equipos" parent="menu_mining_root"
               action="maintenance.hr_equipment_action" sequence="5"/>
+    <menuitem id="menu_mining_site_map" name="Mapa de faena" parent="menu_mining_root"
+              action="action_mining_site_map" sequence="6" groups="stock.group_stock_user"/>
+    <menuitem id="menu_mining_scanner" name="Lector de repuestos" parent="menu_mining_root"
+              action="action_mining_scanner" sequence="7" groups="stock.group_stock_user"/>
 </odoo>

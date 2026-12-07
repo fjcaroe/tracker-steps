@@ -72,7 +72,7 @@ assert not env['ir.cron'].search_count([('active', '=', True)])
 assert not env['ir.mail_server'].search_count([('active', '=', True)])
 version = env['ir.module.module'].search([('name', '=', 'step_mining_logistics'),
                                           ('state', '=', 'installed')]).latest_version
-assert version in ('18.0.1.0.0', '18.0.1.1.0', '18.0.1.2.0')
+assert version in ('18.0.1.0.0', '18.0.1.1.0', '18.0.1.2.0', '18.0.1.3.0')
 def deliveries():
     env.cr.execute('SELECT (SELECT count(*) FROM mail_mail), (SELECT count(*) FROM mail_notification)')
     return env.cr.fetchone()

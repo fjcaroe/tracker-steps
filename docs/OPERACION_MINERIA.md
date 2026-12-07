@@ -25,6 +25,24 @@ solicitudes de mantención abiertas. Cada indicador abre los registros que
 cuenta con los permisos del usuario. **Recorrido de demostración** abre
 directamente los documentos del caso identificado en la misma compañía.
 
+## Mapa y lector de repuestos
+
+- [Mapa de faena](https://mineria-dev.stepsapp.cl/odoo/mapa-minero) muestra el
+  plano esquemático de la bodega de demostración. Recepción y Taller abren
+  los traslados pendientes. Bodega y Cuarentena abren las existencias de su
+  ubicación nativa para la compañía activa.
+- [Lector de repuestos](https://mineria-dev.stepsapp.cl/odoo/lector-mineria)
+  acepta cámara, lector USB/Bluetooth en modo teclado o ingreso manual.
+  También se abre desde **Leer repuestos** en el formulario de un traslado
+  pendiente.
+- Hay una recepción de tres filtros y una salida a taller de dos filtros de
+  prueba. Busca **DEMO T288 LECTOR** en el selector. Usa la etiqueta EAN-13
+  `2000000000015` o la referencia `000-T288-01`. Cada lectura suma una unidad.
+  **Guardar conteo** registra las cantidades en los movimientos nativos.
+  Abre el traslado y pulsa **Validar** para terminar con los controles habituales
+  de Odoo. Los productos con lotes, series, paquetes completos o unidades
+  distintas se registran desde el formulario del traslado.
+
 ## Primer piloto con el cliente
 
 Usar una faena, una bodega, un equipo y una OT anonimizada. Recorrer

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="step_mining_logistics.SiteMap">
+        <main class="o_steps_mining_tool">
+            <div class="o_steps_mining_tool_body">
+                <header class="o_steps_mining_tool_heading">
+                    <p>Steps Minería</p>
+                    <h1>Mapa de faena</h1>
+                    <span>Plano esquemático de la demo. Selecciona una zona para abrir sus operaciones en Odoo.</span>
+                </header>
+                <section t-if="site.zones.length" class="o_steps_mining_site"
+                         aria-label="Plano de la faena de demostración">
+                    <div class="o_steps_mining_site_label">
+                        <i class="fa fa-map-marker" aria-hidden="true"/>
+                        <strong t-esc="site.warehouse"/>
+                    </div>
+                    <svg class="o_steps_mining_site_lines" viewBox="0 0 1000 440" preserveAspectRatio="none" aria-hidden="true">
+                        <path d="M65 330 H862 M245 330 V117 H744 M630 330 V247 H790"/>
+                        <path d="M65 330 H862 M245 330 V117 H744 M630 330 V247 H790" class="o_steps_mining_site_dashes"/>
+                    </svg>
+                    <button t-foreach="site.zones" t-as="zone" t-key="zone.key"
+                            t-attf-class="o_steps_mining_zone o_steps_mining_zone_#{zone.key}"
+                            t-on-click="() => this.open(zone)">
+                        <span class="o_steps_mining_zone_name">
+                            <strong t-esc="zone.label"/>
+                            <i class="fa fa-arrow-right" aria-hidden="true"/>
+                        </span>
+                        <span class="o_steps_mining_zone_location" t-esc="zone.location"/>
+                        <span class="o_steps_mining_zone_stat">
+                            <strong t-esc="zone.count"/> <span t-esc="zone.subtitle"/>
+                        </span>
+                    </button>
+                </section>
+                <p t-else="" class="o_steps_mining_empty">La compañía activa aún no tiene una bodega minera configurada.</p>
+            </div>
+        </main>
+    </t>
+
+    <t t-name="step_mining_logistics.Scanner">
+        <main class="o_steps_mining_tool">
+            <div class="o_steps_mining_tool_body">
+                <header class="o_steps_mining_tool_heading">
+                    <p>Steps Minería</p>
+                    <h1>Lector de repuestos</h1>
+                    <span>Escanea con la cámara o con un lector que escriba como teclado. También puedes ingresar el código y pulsar Enter.</span>
+                </header>
+                <section class="o_steps_mining_scan_panel">
+                    <label for="mining-picking">Recepción o salida a mantención</label>
+                    <select id="mining-picking" class="form-select" t-on-change="select"
+                            t-att-disabled="state.busy or pending.length">
+                        <option value="">Selecciona una operación pendiente</option>
+                        <option t-foreach="state.queue" t-as="pick" t-key="pick.id"
+                                t-att-value="pick.id" t-att-selected="state.picking?.id === pick.id">
+                            <t t-esc="pick.label"/> · <t t-esc="pick.kind"/> <t t-if="pick.origin">· <t t-esc="pick.origin"/></t>
+                        </option>
+                    </select>
+                    <p t-if="!state.queue.length" class="o_steps_mining_empty">No hay recepciones ni salidas pendientes.</p>
+                    <t t-if="state.picking">
+                        <div class="o_steps_mining_scan_transfer">
+                            <div><strong t-esc="state.picking.label"/> · <span t-esc="state.picking.kind"/></div>
+                            <span><t t-esc="state.picking.source"/> <span aria-hidden="true">→</span> <t t-esc="state.picking.destination"/></span>
+                        </div>
+                        <form class="o_steps_mining_scan_form" t-on-submit.prevent="submit">
+                            <div>
+                                <label for="mining-barcode">Código de barras o referencia</label>
+                                <input id="mining-barcode" type="text" class="form-control" t-ref="barcode"
+                                       t-model="state.code" autocomplete="off" autocapitalize="off"
+                                       t-att-disabled="state.busy"/>
+                            </div>
+                            <button type="submit" class="o_steps_mining_tool_primary" t-att-disabled="state.busy">Registrar lectura</button>
+                            <button t-if="hasCamera" type="button" class="o_steps_mining_tool_secondary"
+                                    t-att-disabled="state.busy" t-on-click="camera">
+                                <i class="fa fa-camera" aria-hidden="true"/> Usar cámara
+                            </button>
+                        </form>
+                        <div class="o_steps_mining_scan_rows">
+                            <div t-foreach="state.picking.rows" t-as="row" t-key="row.id" class="o_steps_mining_scan_row">
+                                <div>
+                                    <strong t-esc="row.product"/>
+                                    <small t-esc="row.barcode || row.reference"/>
+                                    <small t-if="!row.supported">Usa el traslado para lotes, series, paquetes completos o unidades distintas.</small>
+                                </div>
+                                <span class="o_steps_mining_scan_count">
+                                    <b t-esc="state.counts[row.id]"/> <span>de</span> <t t-esc="row.supported ? row.limit : row.expected"/> <t t-esc="row.uom"/>
+                                </span>
+                                <button t-if="state.counts[row.id] &gt; row.counted" type="button"
+                                        class="o_steps_mining_tool_secondary" t-on-click="() => this.undo(row)"
+                                        t-att-disabled="state.busy">Quitar una</button>
+                            </div>
+                            <p t-if="!state.picking.rows.length" class="o_steps_mining_empty">Agrega los repuestos en el formulario del traslado.</p>
+                        </div>
+                        <div class="o_steps_mining_scan_actions">
+                            <button type="button" class="o_steps_mining_tool_primary" t-on-click="save"
+                                    t-att-disabled="state.busy or !pending.length">Guardar conteo</button>
+                            <button t-if="pending.length" type="button" class="o_steps_mining_tool_secondary"
+                                    t-on-click="discard" t-att-disabled="state.busy">Descartar lecturas</button>
+                            <button type="button" class="o_steps_mining_tool_secondary" t-on-click="openPicking"
+                                    t-att-disabled="state.busy or pending.length">Abrir traslado</button>
+                        </div>
+                    </t>
+                    <p t-if="state.feedback" role="status" t-att-class="state.error ? 'o_steps_mining_scan_error' : 'o_steps_mining_scan_message'"
+                       t-esc="state.feedback"/>
+                </section>
+                <aside class="o_steps_mining_scan_demo">
+                    <div>
+                        <h2>Etiqueta de prueba</h2>
+                        <p>Filtro piloto · 2000000000015. Ábrela en otro equipo para probar la cámara.</p>
+                    </div>
+                    <a href="/report/barcode/?barcode_type=EAN13&amp;value=2000000000015&amp;width=440&amp;height=100&amp;humanreadable=1"
+                       target="_blank" rel="noopener" class="o_steps_mining_tool_secondary">
+                        <i class="fa fa-barcode" aria-hidden="true"/> Abrir etiqueta
+                    </a>
+                </aside>
+            </div>
+        </main>
+    </t>
+</templates>
