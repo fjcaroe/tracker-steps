@@ -1,0 +1,143 @@
+<odoo>
+    <record id="audit_list" model="ir.ui.view">
+        <field name="name">mining.audit.list</field><field name="model">step.mining.audit</field>
+        <field name="arch" type="xml">
+            <list string="Auditorías">
+                <field name="name"/><field name="date"/><field name="warehouse_id"/><field name="shift"/>
+                <field name="kind"/><field name="auditor_id"/><field name="state"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+    <record id="audit_form" model="ir.ui.view">
+        <field name="name">mining.audit.form</field><field name="model">step.mining.audit</field>
+        <field name="arch" type="xml">
+            <form string="Auditoría de bodega">
+                <header>
+                    <button name="action_start" type="object" string="Iniciar ejecución" invisible="state != 'draft'"
+                            groups="step_mining_audit.group_audit_auditor" class="oe_highlight"/>
+                    <button name="action_issue_report" type="object" string="Emitir informe" invisible="state != 'active'"
+                            groups="step_mining_audit.group_audit_auditor" class="oe_highlight"/>
+                    <button name="action_acknowledge" type="object" string="Validar informe"
+                            invisible="state != 'follow_up' or acknowledged_by_id"/>
+                    <button name="action_close" type="object" string="Cerrar auditoría" invisible="state != 'follow_up'"
+                            groups="step_mining_audit.group_audit_auditor"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <h1><field name="name" readonly="1"/></h1>
+                    <group>
+                        <group>
+                            <field name="company_id" readonly="state != 'draft'" groups="base.group_multi_company"/>
+                            <field name="warehouse_id" readonly="state != 'draft'"/>
+                            <field name="date" readonly="state != 'draft'"/>
+                            <field name="shift" readonly="state != 'draft'"/>
+                            <field name="kind" readonly="state != 'draft'"/>
+                        </group>
+                        <group>
+                            <field name="auditor_id" options="{'no_create': True}" readonly="state != 'draft'"/>
+                            <field name="logistics_id" options="{'no_create': True}" readonly="state != 'draft'"/>
+                            <field name="contract_manager_id" options="{'no_create': True}" readonly="state != 'draft'"/>
+                            <field name="acknowledged_by_id"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Apertura">
+                            <group>
+                                <field name="scope" readonly="state != 'draft'"/>
+                                <field name="opening_notes" readonly="state != 'draft'"/>
+                                <field name="logistics_notified" readonly="state != 'draft'"/>
+                            </group>
+                        </page>
+                        <page string="Lista de verificación">
+                            <field name="line_ids" readonly="state != 'active'">
+                                <list editable="bottom" create="0" delete="0">
+                                    <field name="title" readonly="1"/>
+                                    <field name="requirement" readonly="1"/>
+                                    <field name="source" readonly="1"/>
+                                    <field name="result"/>
+                                    <field name="evidence"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Hallazgos F07">
+                            <field name="finding_ids" readonly="state != 'active'">
+                                <list decoration-danger="severity == 'critical' and state != 'verified'">
+                                    <field name="severity"/><field name="description"/><field name="responsible_id"/>
+                                    <field name="due_date"/><field name="state"/>
+                                </list>
+                                <form>
+                                    <sheet>
+                                        <group>
+                                            <field name="line_id" domain="[('audit_id','=',parent.id)]" options="{'no_create': True}"/>
+                                            <field name="severity"/><field name="description"/><field name="cause"/>
+                                            <field name="evidence"/><field name="action_plan"/><field name="responsible_id"/>
+                                            <field name="due_date"/>
+                                            <field name="stop_record" invisible="severity != 'critical'" required="severity == 'critical'"/>
+                                        </group>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Informe">
+                            <group><field name="closing_notes" readonly="state != 'active'"/>
+                                <field name="report_notes" readonly="state != 'active'"/></group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="finding_list" model="ir.ui.view">
+        <field name="name">mining.audit.finding.list</field><field name="model">step.mining.audit.finding</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-danger="severity == 'critical' and state != 'verified'">
+                <field name="audit_id"/><field name="severity"/><field name="description"/>
+                <field name="responsible_id"/><field name="due_date"/><field name="state"/>
+            </list>
+        </field>
+    </record>
+    <record id="finding_form" model="ir.ui.view">
+        <field name="name">mining.audit.finding.form</field><field name="model">step.mining.audit.finding</field>
+        <field name="arch" type="xml">
+            <form create="0">
+                <header>
+                    <button name="action_corrected" type="object" string="Marcar corrección" invisible="state != 'open'"/>
+                    <button name="action_verify" type="object" string="Verificar efectividad" invisible="state != 'corrected'"
+                            groups="step_mining_audit.group_audit_auditor"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="audit_id" readonly="1"/><field name="line_id" readonly="1"/>
+                            <field name="severity" readonly="1"/><field name="description" readonly="1"/>
+                            <field name="evidence" readonly="1"/><field name="cause" readonly="1"/>
+                            <field name="stop_record" readonly="1" invisible="severity != 'critical'"/>
+                        </group>
+                        <group>
+                            <field name="action_plan" readonly="1"/><field name="responsible_id" readonly="1"/>
+                            <field name="due_date" readonly="1"/>
+                            <field name="completed_evidence" readonly="state != 'open'"/>
+                            <field name="effectiveness" readonly="state != 'corrected'"
+                                   groups="step_mining_audit.group_audit_auditor"/>
+                            <field name="verified_by_id"/><field name="verified_date"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_audits" model="ir.actions.act_window">
+        <field name="name">Auditorías de bodega</field><field name="res_model">step.mining.audit</field>
+        <field name="view_mode">list,form</field><field name="path">auditorias-mineria</field>
+    </record>
+    <record id="action_findings" model="ir.actions.act_window">
+        <field name="name">Seguimiento F07</field><field name="res_model">step.mining.audit.finding</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_root" name="Auditoría de bodega" groups="step_mining_audit.group_audit_participant" sequence="42"/>
+    <menuitem id="menu_audits" name="Auditorías" parent="menu_root" action="action_audits" sequence="10"/>
+    <menuitem id="menu_findings" name="Seguimiento F07" parent="menu_root" action="action_findings" sequence="20"/>
+</odoo>

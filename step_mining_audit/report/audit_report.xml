@@ -1,0 +1,49 @@
+<odoo>
+    <record id="action_audit_report" model="ir.actions.report">
+        <field name="name">Informe de auditoría</field>
+        <field name="model">step.mining.audit</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">step_mining_audit.audit_report</field>
+        <field name="binding_model_id" ref="model_step_mining_audit"/>
+    </record>
+    <template id="audit_report">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Informe de auditoría de bodega</h2>
+                        <p><span t-field="o.name"/> · <span t-field="o.state"/></p>
+                        <p><strong>Bodega o CUS</strong> <span t-field="o.warehouse_id"/>
+                           · <strong>Fecha</strong> <span t-field="o.date"/>
+                           · <strong>Turno</strong> <span t-field="o.shift"/></p>
+                        <p><strong>Auditor</strong> <span t-field="o.auditor_id"/>
+                           · <strong>Validación de jefatura</strong> <span t-field="o.acknowledged_by_id"/></p>
+                        <h3>Alcance</h3><div t-field="o.scope"/>
+                        <h3>Lista de verificación</h3>
+                        <table class="table table-sm">
+                            <thead><tr><th>Área</th><th>Criterio</th><th>Resultado</th><th>Evidencia</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="o.line_ids" t-as="line">
+                                    <td t-field="line.title"/><td t-field="line.requirement"/>
+                                    <td t-field="line.result"/><td t-field="line.evidence"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <h3>Hallazgos F07</h3>
+                        <div t-foreach="o.finding_ids" t-as="finding" style="page-break-inside:avoid">
+                            <strong t-field="finding.severity"/> <span t-field="finding.description"/>
+                            <p><strong>Evidencia</strong> <span t-field="finding.evidence"/>
+                               · <strong>Causa</strong> <span t-field="finding.cause"/></p>
+                            <p><strong>Acción</strong> <span t-field="finding.action_plan"/>
+                               · <strong>Responsable</strong> <span t-field="finding.responsible_id"/>
+                               · <strong>Plazo</strong> <span t-field="finding.due_date"/></p>
+                            <p t-if="finding.stop_record" t-field="finding.stop_record"/>
+                            <p t-if="finding.effectiveness"><strong>Efectividad</strong> <span t-field="finding.effectiveness"/></p>
+                        </div>
+                        <h3>Conclusiones</h3><div t-field="o.report_notes"/>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

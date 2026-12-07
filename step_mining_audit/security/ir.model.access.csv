@@ -1,0 +1,8 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+criterion_read,audit criterion read,model_step_mining_audit_criterion,group_audit_participant,1,0,0,0
+audit_participate,audit participate,model_step_mining_audit,group_audit_participant,1,0,0,0
+audit_run,audit run,model_step_mining_audit,group_audit_auditor,1,1,1,1
+line_read,audit line read,model_step_mining_audit_line,group_audit_participant,1,0,0,0
+line_evaluate,audit line evaluate,model_step_mining_audit_line,group_audit_auditor,1,1,0,0
+finding_correct,audit finding correct,model_step_mining_audit_finding,group_audit_participant,1,1,0,0
+finding_run,audit finding run,model_step_mining_audit_finding,group_audit_auditor,1,1,1,1

@@ -1,0 +1,66 @@
+<odoo noupdate="1">
+    <record id="sequence_audit" model="ir.sequence">
+        <field name="name">Auditoría minera</field><field name="code">step.mining.audit</field>
+        <field name="prefix">AUD-MIN-</field><field name="padding">5</field>
+    </record>
+    <record id="criterion_1" model="step.mining.audit.criterion">
+        <field name="sequence">10</field>
+        <field name="name">Planificación y control previo (7.1)</field>
+        <field name="requirement">Verificar AST/PTS, EPP, autorizaciones, accesos, iluminación y alertas antes de iniciar.</field>
+        <field name="source">F01 y AST/PTS</field>
+    </record>
+    <record id="criterion_2" model="step.mining.audit.criterion">
+        <field name="sequence">20</field>
+        <field name="name">Recepción y descarga (7.2)</field>
+        <field name="requirement">Verificar zona autorizada, inmovilización del camión, segregación, conformidad y acta firmada.</field>
+        <field name="source">F02, actas y guías</field>
+    </record>
+    <record id="criterion_3" model="step.mining.audit.criterion">
+        <field name="sequence">30</field>
+        <field name="name">No conformidades y cuarentena (7.3)</field>
+        <field name="requirement">Identificar, segregar y bloquear el material hasta la liberación autorizada.</field>
+        <field name="source">Registro de cuarentena y fotografías</field>
+    </record>
+    <record id="criterion_4" model="step.mining.audit.criterion">
+        <field name="sequence">40</field>
+        <field name="name">Estiba y caída de objetos (7.4 y 7.5)</field>
+        <field name="requirement">Revisar anclajes, carga visible, manejo de objetos de más de 5 kg, protección sobre 2 m y barreras.</field>
+        <field name="source">F01 e inspección</field>
+    </record>
+    <record id="criterion_5" model="step.mining.audit.criterion">
+        <field name="sequence">50</field>
+        <field name="name">Inventario y conciliación (7.6 y 7.8)</field>
+        <field name="requirement">Revisar respaldo de movimientos, conteos, investigación de diferencias y autorizaciones.</field>
+        <field name="source">F02, F03 y F06</field>
+    </record>
+    <record id="criterion_6" model="step.mining.audit.criterion">
+        <field name="sequence">60</field>
+        <field name="name">Despachos, préstamos y devoluciones (7.9)</field>
+        <field name="requirement">Verificar OT o vale, actas firmadas, vencimientos e inspección de herramientas.</field>
+        <field name="source">F03, F04 y F05</field>
+    </record>
+    <record id="criterion_7" model="step.mining.audit.criterion">
+        <field name="sequence">70</field>
+        <field name="name">Cierre de jornada y entrega de turno (7.10)</field>
+        <field name="requirement">Verificar firmas, pendientes y comunicación de controles críticos.</field>
+        <field name="source">F08</field>
+    </record>
+    <record id="criterion_8" model="step.mining.audit.criterion">
+        <field name="sequence">80</field>
+        <field name="name">Desviaciones, ambiente y emergencias (7.11)</field>
+        <field name="requirement">Revisar causas y acciones, vías de evacuación, extintores y segregación de residuos.</field>
+        <field name="source">F07, F11 y F12</field>
+    </record>
+    <record id="criterion_9" model="step.mining.audit.criterion">
+        <field name="sequence">90</field>
+        <field name="name">Indicadores de gestión (7.12)</field>
+        <field name="requirement">Revisar KPI por turno, informe mensual y acciones ante incumplimientos.</field>
+        <field name="source">F09</field>
+    </record>
+    <record id="criterion_10" model="step.mining.audit.criterion">
+        <field name="sequence">100</field>
+        <field name="name">Capacitación y competencias</field>
+        <field name="requirement">Verificar formación en controles críticos, manejo manual, almacenamiento, STD-010 y acreditaciones.</field>
+        <field name="source">F14 y registros de capacitación</field>
+    </record>
+</odoo>

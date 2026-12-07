@@ -1,0 +1,53 @@
+<odoo>
+    <record id="group_audit_participant" model="res.groups">
+        <field name="name">Auditoría de bodega / Participante</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="group_audit_auditor" model="res.groups">
+        <field name="name">Auditoría de bodega / Auditor</field>
+        <field name="implied_ids" eval="[(4, ref('group_audit_participant'))]"/>
+    </record>
+    <record id="group_audit_manager" model="res.groups">
+        <field name="name">Auditoría de bodega / Responsable</field>
+        <field name="implied_ids" eval="[(4, ref('group_audit_auditor'))]"/>
+    </record>
+    <record id="audit_company_rule" model="ir.rule">
+        <field name="name">Auditoría por empresa</field><field name="model_id" ref="model_step_mining_audit"/>
+        <field name="domain_force">[('company_id','in',company_ids)]</field>
+    </record>
+    <record id="line_company_rule" model="ir.rule">
+        <field name="name">Lista por empresa</field><field name="model_id" ref="model_step_mining_audit_line"/>
+        <field name="domain_force">[('audit_id.company_id','in',company_ids)]</field>
+    </record>
+    <record id="finding_company_rule" model="ir.rule">
+        <field name="name">Hallazgo por empresa</field><field name="model_id" ref="model_step_mining_audit_finding"/>
+        <field name="domain_force">[('audit_id.company_id','in',company_ids)]</field>
+    </record>
+    <record id="audit_assignee_rule" model="ir.rule">
+        <field name="name">Auditorías del responsable asignado</field><field name="model_id" ref="model_step_mining_audit"/>
+        <field name="groups" eval="[(4, ref('group_audit_participant'))]"/>
+        <field name="domain_force">['|','|','|',('auditor_id','=',user.id),('logistics_id','=',user.id),('contract_manager_id','=',user.id),('finding_ids.responsible_id','=',user.id)]</field>
+    </record>
+    <record id="line_assignee_rule" model="ir.rule">
+        <field name="name">Lista de auditoría asignada</field><field name="model_id" ref="model_step_mining_audit_line"/>
+        <field name="groups" eval="[(4, ref('group_audit_participant'))]"/>
+        <field name="domain_force">['|','|','|',('audit_id.auditor_id','=',user.id),('audit_id.logistics_id','=',user.id),('audit_id.contract_manager_id','=',user.id),('audit_id.finding_ids.responsible_id','=',user.id)]</field>
+    </record>
+    <record id="finding_assignee_rule" model="ir.rule">
+        <field name="name">Hallazgos del responsable asignado</field><field name="model_id" ref="model_step_mining_audit_finding"/>
+        <field name="groups" eval="[(4, ref('group_audit_participant'))]"/>
+        <field name="domain_force">['|','|','|',('responsible_id','=',user.id),('audit_id.auditor_id','=',user.id),('audit_id.logistics_id','=',user.id),('audit_id.contract_manager_id','=',user.id)]</field>
+    </record>
+    <record id="audit_manager_rule" model="ir.rule">
+        <field name="name">Responsable de auditorías</field><field name="model_id" ref="model_step_mining_audit"/>
+        <field name="groups" eval="[(4, ref('group_audit_manager'))]"/><field name="domain_force">[(1,'=',1)]</field>
+    </record>
+    <record id="line_manager_rule" model="ir.rule">
+        <field name="name">Responsable de listas</field><field name="model_id" ref="model_step_mining_audit_line"/>
+        <field name="groups" eval="[(4, ref('group_audit_manager'))]"/><field name="domain_force">[(1,'=',1)]</field>
+    </record>
+    <record id="finding_manager_rule" model="ir.rule">
+        <field name="name">Responsable de hallazgos</field><field name="model_id" ref="model_step_mining_audit_finding"/>
+        <field name="groups" eval="[(4, ref('group_audit_manager'))]"/><field name="domain_force">[(1,'=',1)]</field>
+    </record>
+</odoo>
