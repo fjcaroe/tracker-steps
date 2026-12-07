@@ -33,7 +33,8 @@ employee = env["hr.employee"].create({
 brand = env["fleet.vehicle.model.brand"].create({"name": "Marca piloto T289"})
 vehicle_model = env["fleet.vehicle.model"].create({"name": "CamiÃ³n piloto T289", "brand_id": brand.id})
 vehicle = env["fleet.vehicle"].create({
-    "model_id": vehicle_model.id, "company_id": company.id, "license_plate": "PILOTO-T289", "es_maquina": True,
+    "model_id": vehicle_model.id, "company_id": company.id, "license_plate": "PILOTO-T289",
+    "driver_id": reviewer.partner_id.id, "es_maquina": True,
 })
 product = env["product.product"].create({
     "name": "Casco piloto T289", "default_code": "EPP-DEMO-T289", "company_id": company.id,
@@ -85,6 +86,7 @@ result = {
     "records": {"empleados": employee.id, "flota": vehicle.id, "guia": guide.id, "epp": picking.id},
 }
 assert "step_work_schedule" in auth["hr.employee"].get_view(view_type="form")["arch"]
+assert vehicle.with_env(auth).has_access("read")
 assert "es_maquina" in auth["fleet.vehicle"].get_view(view_type="form")["arch"]
 assert "mining_ppe_employee_id" in auth["stock.picking"].get_view(view_type="form")["arch"]
 assert env.ref("step_mining_operations.action_ppe").with_env(auth).run()["context"]["default_picking_type_id"] == operation.id

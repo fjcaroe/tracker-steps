@@ -16,7 +16,13 @@ const forms = {
 
 async function field(page, name) {
     const widget = page.locator(forms[name]).first();
-    await widget.waitFor();
+    try {
+        await widget.waitFor();
+    } catch (error) {
+        await page.screenshot({ path: path.join(output, mode + "-diagnostico-" + name + ".png") });
+        console.error(page.url(), await page.getByRole("tab").allTextContents());
+        throw error;
+    }
     return widget;
 }
 
@@ -58,13 +64,19 @@ async function verify() {
             Object.keys(scenario.menus).forEach(findMenu);
             for (const name of ["empleados", "flota", "guia"]) {
                 await page.goto(origin + "/odoo/" + findMenu(name) + "/" + scenario.records[name]);
+                if (name === "flota") {
+                    const vehicleTab = page.getByRole("tab", { name: /^(Veh.culo|Vehicle)$/i });
+                    if (await vehicleTab.count()) await vehicleTab.first().click();
+                }
                 await field(page, name);
                 if (name === "empleados") {
                     await page.getByText(/Agr[ií]cola/).first().click();
                     await page.locator(".o_field_widget[name=is_propio]").waitFor();
                 }
                 if (name === "guia") {
-                    assert.match(await page.locator(".o_form_view").innerText(), /PILOTO-T289/);
+                    const plate = page.locator(".o_field_widget[name=truck_plate]").first();
+                    assert.match(await plate.evaluate(widget =>
+                        widget.querySelector("input")?.value || widget.innerText), /PILOTO-T289/);
                 }
                 await capture(name);
             }
