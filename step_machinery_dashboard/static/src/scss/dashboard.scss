@@ -1,0 +1,25 @@
+.is-machinery .o_steps_ops_hero h1 { color: #fff; }
+.o_steps_ops_machinery_controls { flex: 1 1 540px; }
+.o_steps_ops_machinery_filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
+
+    label { font-size: .85rem; }
+    select { margin-top: 3px; }
+}
+.o_steps_ops_machinery_table {
+    th, td { padding: 8px 10px; }
+    th:nth-child(n + 3), td:nth-child(n + 3), tfoot td { text-align: right; }
+    td { white-space: nowrap; }
+    tfoot { background: #f3f6f2; font-weight: 700; }
+}
+
+@media (max-width: 900px) {
+    .o_steps_ops_machinery_controls { flex-basis: auto; width: 100%; }
+}
+@media (max-width: 525px) {
+    .o_steps_ops_machinery_filters { grid-template-columns: 1fr; }
+    .o_steps_ops_machinery_controls .o_steps_ops_hero_actions { justify-content: flex-start; }
+}

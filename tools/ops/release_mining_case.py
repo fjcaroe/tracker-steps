@@ -21,17 +21,13 @@ HERE = Path(__file__).resolve().parent
 CASES = {
     "T292": ("step_employee_stock_loan", "mining_employee_loan", 8137),
     "T293": ("step_mining_audit", "mining_bodega_audit", 8138),
-    "T296": ("step_operations_ui", "mining_machinery_dashboard", 8139),
+    "T296": ("step_machinery_dashboard", "mining_machinery_dashboard", 8139),
 }
 
 
 def prepare(stage, work, module, scenario, database, port, snapshot):
     before = installed(LIVE)
-    upgrading = module == "step_operations_ui"
-    assert (module in before) == upgrading
-    assert all(info[1] != "OEEL-1" for info in before.values())
-    if upgrading:
-        assert (18, 0, 2, 7, 4) > tuple(map(int, before[module][0].split(".")))
+    assert module not in before and all(info[1] != "OEEL-1" for info in before.values())
     pg("createdb", "-O", ODOO_USER, database)
     with (work / "source.dump").open("rb") as stream:
         pg("pg_restore", "--exit-on-error", "-d", database, stdin=stream)
@@ -47,12 +43,12 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
     unit = database.lower()
     isolated(COMMUNITY, cfg, unit + "-install", work / "install.log",
              "-d", database, "--no-http", "--stop-after-init", "--without-demo=all",
-             "-u" if upgrading else "-i", module)
+             "-i", module)
     versions = installed(database)
-    assert versions[module] == ["18.0.2.7.4" if upgrading else "18.0.1.0.0", "LGPL-3"]
+    assert versions[module] == ["18.0.1.0.0", "LGPL-3"]
     same_versions = {name: spec for name, spec in versions.items() if name != module}
     assert same_versions == {name: spec for name, spec in before.items() if name != module}
-    if upgrading:
+    if module == "step_machinery_dashboard":
         for table in ("step_hrs_machinery", "step_hrs_machinery_line", "real_cost_machinery", "fleet_vehicle"):
             sql = f"SELECT md5(coalesce(jsonb_agg(to_jsonb(r) ORDER BY id)::text, '[]')) FROM {table} r"
             assert query(database, sql) == query(LIVE, sql), f"The dashboard changed {table}"

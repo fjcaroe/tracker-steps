@@ -272,7 +272,8 @@ def main():
     if args.kind == 'fruit-reports':
         modules = ('step_producer_fruit_reports',)
     if args.kind == 'machinery-dashboard':
-        modules = ('step_operations_ui',)
+        assert args.environment in ('development', 'cerro', 'qa-cerro')
+        modules = ('step_machinery_dashboard',)
     if args.kind == 'freight':
         modules = ('step_operations_ui', 'step_dispatch_guide')
     if args.kind == 'homepage':
