@@ -91,7 +91,7 @@ class MiningScanner extends Component {
             this.state.counts[next.id] += 1;
             this.feedback(_t("%s · %s escaneados", next.product, this.state.counts[next.id]));
         } else if (matching.some(row => !row.supported)) {
-            this.feedback(_t("Use el formulario del traslado para registrar lotes, series o unidades distintas."), true);
+            this.feedback(_t("Use el traslado para registrar lotes, series, paquetes completos o unidades distintas."), true);
         } else {
             this.feedback(matching.length ? _t("Se alcanzó lo previsto o reservado.") : _t("El código no pertenece a este traslado."), true);
         }

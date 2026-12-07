@@ -46,6 +46,7 @@ class StockPicking(models.Model):
                 product.tracking == "none"
                 and move.product_uom == product.uom_id
                 and move.product_uom.rounding <= 1
+                and not move.move_line_ids.package_level_id
             )
             rows.append({
                 "id": move.id, "product": product.display_name, "barcode": product.barcode or "",
@@ -134,7 +135,11 @@ class StockPicking(models.Model):
             else:
                 scanned = move.product_uom._compute_quantity(remaining, line.product_uom_id, round=False)
                 line.quantity -= scanned
-                line.copy({"quantity": scanned, "picked": True})
+                line.copy({
+                    "quantity": scanned, "picked": True, "location_id": line.location_id.id,
+                    "location_dest_id": line.location_dest_id.id, "product_uom_id": line.product_uom_id.id,
+                    "move_id": move.id, "picking_id": self.id,
+                })
                 return
         if float_compare(remaining, 0, precision_rounding=rounding) > 0:
             raise UserError(_("Cambió la reserva. Revise la disponibilidad en el traslado."))

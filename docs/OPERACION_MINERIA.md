@@ -40,8 +40,8 @@ directamente los documentos del caso identificado en la misma compañía.
   `2000000000015` o la referencia `000-T288-01`. Cada lectura suma una unidad.
   **Guardar conteo** registra las cantidades en los movimientos nativos.
   Abre el traslado y pulsa **Validar** para terminar con los controles habituales
-  de Odoo. Los productos con lotes, series o unidades distintas se registran
-  desde el formulario del traslado.
+  de Odoo. Los productos con lotes, series, paquetes completos o unidades
+  distintas se registran desde el formulario del traslado.
 
 ## Primer piloto con el cliente
 

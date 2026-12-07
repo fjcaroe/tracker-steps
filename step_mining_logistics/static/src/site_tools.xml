@@ -78,7 +78,7 @@
                                 <div>
                                     <strong t-esc="row.product"/>
                                     <small t-esc="row.barcode || row.reference"/>
-                                    <small t-if="!row.supported">Usa el formulario para lotes, series o unidades distintas.</small>
+                                    <small t-if="!row.supported">Usa el traslado para lotes, series, paquetes completos o unidades distintas.</small>
                                 </div>
                                 <span class="o_steps_mining_scan_count">
                                     <b t-esc="state.counts[row.id]"/> <span>de</span> <t t-esc="row.supported ? row.limit : row.expected"/> <t t-esc="row.uom"/>
