@@ -1,5 +1,6 @@
 """Certify and publish T289 on the isolated Community service in Development."""
 
+import ast
 import configparser
 from datetime import datetime, timezone
 import fcntl
@@ -30,10 +31,14 @@ ADDONS = (
 QA_PORT = 8129
 
 
-def live_filestore():
+def live_options():
     settings = configparser.ConfigParser(interpolation=None)
-    settings.read(LIVE_CONFIG)
-    return Path(settings["options"]["data_dir"]) / "filestore" / LIVE
+    settings.read(LIVE_CONFIG, encoding="utf-8")
+    return settings["options"]
+
+
+def live_filestore():
+    return Path(live_options()["data_dir"]) / "filestore" / LIVE
 
 
 def data_digest(database):
@@ -103,7 +108,16 @@ env.cr.commit()
 
 def certify(stage, commit, database, qa_unit):
     original = installed(LIVE)
-    assert MODULE not in original and original["step_mining_logistics"][0] == "18.0.1.2.0"
+    mining_module = "step_mining_logistics"
+    manifest_source = SOURCE / mining_module / "__manifest__.py"
+    mining_version = ast.literal_eval(manifest_source.read_text(encoding="utf-8"))["version"]
+    assert MODULE not in original and original[mining_module][0] == mining_version
+    current_overlay = next(
+        Path(directory.strip()) / mining_module
+        for directory in live_options()["addons_path"].split(",")
+        if (Path(directory.strip()) / mining_module / "__manifest__.py").is_file()
+    )
+    assert source_hash(SOURCE / mining_module) == source_hash(current_overlay)
     stage.mkdir(mode=0o711)
     overlay = stage / "addons"
     overlay.mkdir(mode=0o755)
@@ -113,8 +127,6 @@ def certify(stage, commit, database, qa_unit):
         shutil.copytree(SOURCE / name, overlay / name, ignore=shutil.ignore_patterns("__pycache__"))
     for item in overlay.rglob("*"):
         item.chmod(0o755 if item.is_dir() else 0o644)
-    current_overlay = live_filestore().parents[1].parent.parent / "addons" / "step_mining_logistics"
-    assert source_hash(overlay / "step_mining_logistics") == source_hash(current_overlay)
     before = fingerprint(LIVE, live_filestore())
     source_state = data_digest(LIVE)
     backup = stage / "source.dump"
