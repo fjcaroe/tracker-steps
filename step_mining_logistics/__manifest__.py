@@ -1,6 +1,6 @@
 {
     "name": "Logística minera",
-    "version": "18.0.1.1.0",
+    "version": "18.0.1.2.0",
     "category": "Inventory/Inventory",
     "license": "LGPL-3",
     "depends": ["purchase_stock", "maintenance"],

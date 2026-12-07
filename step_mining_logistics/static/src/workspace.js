@@ -11,10 +11,12 @@ class MiningWorkspace extends Component {
 
     setup() {
         this.action = useService("action");
+        const orm = useService("orm");
         onWillStart(async () => {
-            [this.canPurchase, this.canManageStock] = await Promise.all([
+            [this.canPurchase, this.canManageStock, this.overview] = await Promise.all([
                 user.hasGroup("purchase.group_purchase_user"),
                 user.hasGroup("stock.group_stock_user"),
+                orm.call("step.mining.workspace", "load_overview", []),
             ]);
         });
     }

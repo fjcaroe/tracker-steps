@@ -5,12 +5,26 @@
             <div class="o_steps_mining_workspace_body">
                 <section class="o_steps_mining_workspace_hero">
                     <div>
-                        <p>Steps Minería</p>
+                        <p class="o_steps_mining_wordmark">
+                            <img src="/step_mining_logistics/static/description/icon.svg" alt="" width="44" height="44"/>
+                            <span>Steps Minería</span>
+                        </p>
                         <h1>Operación minera</h1>
                         <p>Revisa la compra, la recepción y el despacho de repuestos al taller con datos de demostración.</p>
                     </div>
                     <img src="/step_mining_logistics/static/landing/faena-minera-768.webp"
                          alt="Bodega y taller en una faena minera ilustrativa" width="768" height="512"/>
+                </section>
+                <section class="o_steps_mining_metrics" aria-label="Estado de la operación">
+                    <h2>Estado de la operación</h2>
+                    <div>
+                        <button t-foreach="overview.metrics" t-as="metric" t-key="metric.key"
+                                t-att-class="metric.key === 'quarantine' and metric.count ? 'o_steps_mining_metric_hold' : ''"
+                                t-on-click="() => this.open(metric.action)">
+                            <strong t-esc="metric.count"/>
+                            <span t-esc="metric.label"/>
+                        </button>
+                    </div>
                 </section>
                 <div class="o_steps_mining_workspace_grid">
                     <article t-if="canPurchase">
@@ -38,6 +52,15 @@
                         <button t-on-click="() => this.open('maintenance.hr_equipment_action')">Abrir equipos</button>
                     </article>
                 </div>
+                <section t-if="overview.demo.length" class="o_steps_mining_demo" aria-label="Recorrido de demostración">
+                    <h2>Recorrido de demostración</h2>
+                    <div>
+                        <button t-foreach="overview.demo" t-as="item" t-key="item.key"
+                                t-on-click="() => this.open(item.action)">
+                            <span t-esc="item.label"/><i class="fa fa-arrow-right" aria-hidden="true"/>
+                        </button>
+                    </div>
+                </section>
             </div>
         </main>
     </t>

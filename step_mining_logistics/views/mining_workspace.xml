@@ -73,6 +73,7 @@
     </record>
 
     <menuitem id="menu_mining_root" name="Minería" action="action_mining_workspace"
+              web_icon="step_mining_logistics,static/description/icon.png"
               sequence="1" groups="base.group_user"/>
     <menuitem id="menu_mining_workspace" name="Inicio" parent="menu_mining_root"
               action="action_mining_workspace" sequence="1"/>

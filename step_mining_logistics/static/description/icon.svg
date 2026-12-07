@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Steps Minería">
+  <rect x="4" y="4" width="120" height="120" rx="29" fill="#183f31"/>
+  <path d="M24 78 51 43l15 15 16-22 24 31v12H24Z" fill="#ddf592"/>
+  <path d="m51 43 15 15 16-22 24 31H87L74 53l-9 12Z" fill="#b8d46f"/>
+  <path d="M22 83h78l-12 11H31Zm14 16h47l-10 8H49Z" fill="#f4f1d9"/>
+  <path d="M28 77h66l-7 6H22Z" fill="#9c6c37"/>
+</svg>
