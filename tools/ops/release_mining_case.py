@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,7 @@ import re
 import shutil
 
 from migrate_mining_to_community import (
-    COMMUNITY, LIVE, LIVE_CONFIG, PIN, config, installed, isolated, rename_databases,
+    COMMUNITY, LIVE, LIVE_CONFIG, PIN, config, installed, isolated, query, rename_databases,
 )
 from provision_mining_logistics import LOCK, ODOO_USER, ROOT, SERVICE, pg, run
 from release_mining_operations import data_digest
@@ -52,7 +53,9 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
     same_versions = {name: spec for name, spec in versions.items() if name != module}
     assert same_versions == {name: spec for name, spec in before.items() if name != module}
     if upgrading:
-        assert data_digest(database) == snapshot, "The dashboard changed operational data"
+        for table in ("step_hrs_machinery", "step_hrs_machinery_line", "real_cost_machinery", "fleet_vehicle"):
+            sql = f"SELECT md5(coalesce(jsonb_agg(to_jsonb(r) ORDER BY id)::text, '[]')) FROM {table} r"
+            assert query(database, sql) == query(LIVE, sql), f"The dashboard changed {table}"
     seed = HERE / (scenario + "_seed.py")
     if seed.is_file():
         isolated(COMMUNITY, cfg, unit+"-seed", work/"seed.log", "shell", "-d", database,
@@ -68,13 +71,21 @@ def exercise(work, cfg, database, scenario, case):
     assert f"CASE_FLOW_OK {case}" in log.read_text(encoding="utf-8")
 
 
-def certify(stage, case, commit, module, scenario, port):
+def certify(stage, case, commit, module, scenario, port, release):
     stage.mkdir()
     stage.chmod(0o711)
     (stage/"addons").mkdir(mode=0o755)
     (stage/"addons").chmod(0o755)
     addon = stage/"addons"/module
-    shutil.copytree(HERE.parents[1]/module, addon, ignore=shutil.ignore_patterns("__pycache__"))
+    package = None
+    if case == "T296":
+        import manage_management
+        manage_management.MODULES = (module,)
+        package = hashlib.sha256(release.read_bytes()).hexdigest()
+        manifest = manage_management.extract(release, stage / "addons")
+        assert manifest["commit"] == commit
+    else:
+        shutil.copytree(HERE.parents[1]/module, addon, ignore=shutil.ignore_patterns("__pycache__"))
     for path in (addon, *addon.rglob("*")):
         path.chmod(0o755 if path.is_dir() else 0o644)
     config_hash = cfg_digest()
@@ -85,14 +96,16 @@ def certify(stage, case, commit, module, scenario, port):
         exercise(stage, cfg, database, scenario, case)
     finally:
         pg("dropdb", "--if-exists", database)
-    proof = dict(commit=commit, sha256=source_hash(addon), versions=versions, source_config=config_hash)
+    proof = dict(commit=commit, sha256=source_hash(addon), versions=versions, source_config=config_hash, package=package)
     (stage/"certificate.json").write_text(json.dumps(proof), encoding="utf-8")
     print("CASE_CERTIFIED", case, stage, json.dumps(proof), flush=True)
 
 
-def publish(stage, case, commit, module, scenario, port):
+def publish(stage, case, commit, module, scenario, port, release):
     proof = json.loads((stage/"certificate.json").read_text(encoding="utf-8"))
     assert proof["commit"] == commit and proof["sha256"] == source_hash(stage/"addons"/module)
+    if case == "T296":
+        assert proof["package"] == hashlib.sha256(release.read_bytes()).hexdigest()
     assert cfg_digest() == proof["source_config"], "Mining changed since this case was certified"
     suffix = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     work = stage / ("publish-" + suffix)
@@ -140,9 +153,11 @@ def main():
     parser.add_argument("mode", choices=("certify","publish"))
     parser.add_argument("case", choices=CASES)
     parser.add_argument("commit")
+    parser.add_argument("--release", type=Path)
     args = parser.parse_args()
     assert os.geteuid() == 0 and os.uname().nodename == "odoo-new"
     assert re.fullmatch("[0-9a-f]{40}", args.commit)
+    assert bool(args.release) == (args.case == "T296")
     assert run("git", "-C", COMMUNITY, "rev-parse", "HEAD",
                capture_output=True, text=True).stdout.strip() == PIN
     assert str(COMMUNITY/"odoo-bin") in run(
@@ -153,7 +168,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         stage = ROOT/f"{args.case.lower()}-{args.commit[:12]}"
         operation = certify if args.mode == "certify" else publish
-        operation(stage, args.case, args.commit, *CASES[args.case])
+        operation(stage, args.case, args.commit, *CASES[args.case], args.release)
 
 
 if __name__ == "__main__":
