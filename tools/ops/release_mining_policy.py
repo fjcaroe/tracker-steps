@@ -144,15 +144,17 @@ def publish(stage, commit, database, unit):
     next_db = database.replace("_QA_", "_NEXT_")
     archive = database.replace("_QA_", "_BEFORE_")
     old_config = delivery / "odoo.before.conf"
+    backup(delivery)
+    _, versions, files, example, _ = prepare(stage, delivery, next_db, unit, "live-data")
+    assert proof["versions"] == versions and proof["examples"] == example["examples"]
+    new_config = files.parents[1] / "live.conf"
+    config(new_config, files.parents[1], LIVE, 8108, addon_paths(stage))
+
     moved_db = moved_files = moved_config = False
     run("systemctl", "stop", SERVICE, unit)
     try:
         assert proof["source_state"] == data_digest(LIVE), "Source changed before cutover"
-        backup(delivery)
-        _, versions, files, example, _ = prepare(stage, delivery, next_db, unit, "live-data")
-        assert proof["versions"] == versions and proof["examples"] == example["examples"]
-        new_config = files.parents[1] / "live.conf"
-        config(new_config, files.parents[1], LIVE, 8108, addon_paths(stage))
+        assert proof["source_config"] == cfg_digest(), "Source configuration changed before cutover"
         rename_databases(LIVE, archive, next_db, LIVE)
         moved_db = True
         files.rename(files.with_name(LIVE))

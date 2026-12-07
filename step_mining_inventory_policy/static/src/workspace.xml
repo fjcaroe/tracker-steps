@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<templates xml:space="preserve">
+    <t t-name="step_mining_inventory_policy.Workspace" t-inherit="step_mining_logistics.Workspace" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_steps_mining_site_links')]" position="inside">
+            <button t-on-click="() => this.open('step_inventory_policy.action_policy')">
+                <i class="fa fa-cubes" aria-hidden="true"/> Política de inventario
+            </button>
+        </xpath>
+    </t>
+</templates>

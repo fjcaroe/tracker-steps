@@ -8,7 +8,6 @@ const [origin, scenarioPath, commit, mode, output] = process.argv.slice(2);
 const scenario = JSON.parse(fs.readFileSync(scenarioPath, "utf8").replace(/^\uFEFF/, ""));
 const database = mode === "qa" ? scenario.database : "MINERIA_T288";
 const widths = [1440, 390];
-const policyPath = "/odoo/politica-inventario";
 
 async function readField(page, name) {
     const field = page.locator(`.o_field_widget[name=${name}]`).first();
@@ -51,17 +50,17 @@ async function verify() {
             assert(miningMenu?.actionID && miningMenu.actionID === stockMenu?.actionID);
             assert.equal(miningMenu.actionPath, "politica-inventario");
 
+            await visit("/odoo/operacion-minera");
+            await page.getByRole("heading", { name: "Operación minera", exact: true }).waitFor();
             if (width === 1440) {
-                await visit("/odoo/operacion-minera");
-                await page.getByRole("heading", { name: "Operación minera", exact: true }).waitFor();
-                await page.getByRole("menuitem", { name: "Política de inventario", exact: true }).click();
-            } else {
-                await visit(policyPath);
+                await page.locator('[data-menu-xmlid="step_mining_inventory_policy.menu_mining_inventory_policy"]').waitFor();
             }
+            await page.getByRole("button", { name: "Política de inventario", exact: true }).click();
             const filter = scenario.examples["000-T288-01"];
             const helmet = scenario.examples["EPP-DEMO-T289"];
-            const filterRow = page.getByRole("row").filter({ hasText: filter.name });
-            const helmetRow = page.getByRole("row").filter({ hasText: helmet.name });
+            const records = width === 1440 ? page.getByRole("row") : page.locator(".o_kanban_record");
+            const filterRow = records.filter({ hasText: filter.name });
+            const helmetRow = records.filter({ hasText: helmet.name });
             await filterRow.waitFor();
             await helmetRow.waitFor();
             assert.match(await filterRow.innerText(), /Crítica/);
@@ -70,12 +69,11 @@ async function verify() {
 
             if (width === 1440) {
                 await page.locator(".o_searchview_dropdown_toggler").click();
-                await page.getByRole("menuitemcheckbox", { name: "Por reponer", exact: true }).click();
+                await page.locator(".o_filter_menu").getByText("Por reponer", { exact: true }).click();
                 await helmetRow.waitFor({ state: "detached" });
-                await filterRow.getByText(filter.name, { exact: false }).click();
-            } else {
-                await visit(policyPath + "/" + filter.id);
+                await page.keyboard.press("Escape");
             }
+            await filterRow.getByText(filter.name, { exact: false }).click();
             await page.getByText("Producto y bodega", { exact: true }).waitFor();
             await page.getByText("Umbrales y cantidades", { exact: true }).waitFor();
             assert.match(await readField(page, "product_id"), /Filtro piloto/);
