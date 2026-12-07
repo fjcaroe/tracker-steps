@@ -20,6 +20,15 @@ renombrada y el respaldo decodificado bajo bloqueo. El servicio arranca
 Community mediante `50-community.conf`. Los procedimientos de alta y
 publicación anteriores corresponden a las etapas previas de la demo.
 
+La versión 18.0.1.3.0 incorpora el plano operativo y el lector sobre Community.
+El lector usa el componente de cámara de Odoo. El conteo se guarda en los
+movimientos nativos con comprobación de permisos, lectura previa y cantidad
+prevista o reservada. La validación conserva el flujo de Inventario.
+`tools/ops/release_mining_scanner.py certify <commit>` actualiza una copia
+fresca y genera los casos ficticios. Verificar el plano, la cámara y la
+validación de ambas operaciones en navegador. `publish <commit>` exige el
+certificado del mismo paquete y el respaldo bajo el bloqueo compartido.
+
 `tools/ops/provision_mining_logistics.py certify` prepara la copia
 `MINERIA_T288_QA` con los mismos maestros ficticios. Certificar los formularios
 y la compra, recepción, cuarentena y salida a mantención en la copia. La

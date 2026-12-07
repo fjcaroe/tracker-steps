@@ -16,7 +16,7 @@
     color: #153d30;
 
     button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #6c9a4e; outline-offset: 2px; }
-    .o_steps_mining_tool_body { width: min(100%, 1210px); margin: auto; padding: clamp(12px, 3vw, 30px); }
+    .o_steps_mining_tool_body { width: 100%; max-width: 1210px; margin: auto; padding: clamp(12px, 3vw, 30px); }
     .o_steps_mining_tool_heading {
         background: linear-gradient(110deg, #183f31, #285d48);
         color: #fff;
@@ -49,7 +49,7 @@
     .o_steps_mining_site_lines path { stroke: #c2b899; stroke-width: 34; fill: none; stroke-linecap: round; stroke-linejoin: round; }
     .o_steps_mining_site_lines .o_steps_mining_site_dashes { stroke: #f5f1dd; stroke-width: 2; stroke-dasharray: 10 7; }
     .o_steps_mining_zone {
-        position: absolute; width: min(30%, 260px); min-height: 101px; text-align: left;
+        position: absolute; width: 30%; max-width: 260px; min-height: 101px; text-align: left;
         padding: 12px; border: 1px solid #a5b69f; border-left: 5px solid #4b7359; border-radius: 9px;
         background: #fff; color: #153d30; box-shadow: 0 4px 14px #28332217;
     }

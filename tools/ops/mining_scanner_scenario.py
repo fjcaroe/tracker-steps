@@ -62,11 +62,14 @@ def exercise_scanner(env, receipt, issue):
         assert_scan_error(env, lambda: picking.mining_apply_scan(
             details["version"], [[line["id"], quantity + 1]],
         ), "supera")
-        result = picking.mining_apply_scan(details["version"], [[line["id"], quantity]])
-        assert result["rows"][0]["counted"] == quantity and picking.state == before
+        result = picking.mining_apply_scan(details["version"], [[line["id"], 1]])
+        assert result["rows"][0]["counted"] == 1 and result["rows"][0]["limit"] == quantity
+        assert picking.state == before
         assert_scan_error(env, lambda: picking.mining_apply_scan(
             details["version"], [[line["id"], quantity]],
         ), "cambió")
+        result = picking.mining_apply_scan(result["version"], [[line["id"], quantity]])
+        assert result["rows"][0]["counted"] == quantity
         picking.button_validate()
         assert picking.state == "done" and picking.move_ids.quantity == quantity
 

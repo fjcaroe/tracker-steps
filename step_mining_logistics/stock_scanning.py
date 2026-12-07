@@ -39,6 +39,7 @@ class StockPicking(models.Model):
         for move in self.move_ids.filtered(lambda record: record.state in SCAN_STATES).sorted("id"):
             product = move.product_id
             expected = move.product_uom_qty
+            counted = move._get_picked_quantity() if move.picked else 0
             # A dispatch may only record the quantity reserved from its source bin.
             limit = min(expected, move.quantity) if self.mining_maintenance_dispatch else expected
             supported = (
@@ -50,7 +51,7 @@ class StockPicking(models.Model):
                 "id": move.id, "product": product.display_name, "barcode": product.barcode or "",
                 "reference": product.default_code or "", "uom": move.product_uom.display_name,
                 "expected": expected, "limit": max(0, int(limit)) if supported else 0,
-                "counted": move.quantity if move.picked else 0, "supported": supported,
+                "counted": counted, "supported": supported and counted == int(counted),
             })
         lines = self.move_line_ids.sorted("id")
         changes = [
@@ -113,9 +114,30 @@ class StockPicking(models.Model):
             move = self.env["stock.move"].browse(move_id)
             if float_compare(quantity, row["counted"], precision_rounding=move.product_uom.rounding) < 0:
                 raise UserError(_("Corrija las cantidades ya registradas desde el formulario del traslado."))
-            move.write({"quantity": quantity, "picked": True})
+            if self.mining_maintenance_dispatch:
+                self._mining_mark_reserved_lines(move, quantity - row["counted"])
+            else:
+                move.write({"quantity": quantity, "picked": True})
             seen.add(move_id)
         return self.mining_scanner_details()
+
+    def _mining_mark_reserved_lines(self, move, remaining):
+        # Keep the unscanned reservation so a partial save can be resumed.
+        rounding = move.product_uom.rounding
+        for line in move.move_line_ids.filtered(lambda value: not value.picked and value.quantity > 0).sorted("id"):
+            if float_compare(remaining, 0, precision_rounding=rounding) <= 0:
+                break
+            reserved = line.product_uom_id._compute_quantity(line.quantity, move.product_uom, round=False)
+            if float_compare(reserved, remaining, precision_rounding=rounding) <= 0:
+                line.picked = True
+                remaining -= reserved
+            else:
+                scanned = move.product_uom._compute_quantity(remaining, line.product_uom_id, round=False)
+                line.quantity -= scanned
+                line.copy({"quantity": scanned, "picked": True})
+                return
+        if float_compare(remaining, 0, precision_rounding=rounding) > 0:
+            raise UserError(_("Cambió la reserva. Revise la disponibilidad en el traslado."))
 
     def _mining_check_scanner_role(self):
         if not self.env.user.has_group("stock.group_stock_user"):
