@@ -154,8 +154,8 @@ def test_flow(stage, cfg, database):
     stock_modes = {}
     for definition in ElementTree.parse(stock_views).iter("record"):
         view_mode = definition.find("field[@name='view_mode']")
-        if definition.get("model") == "ir.actions.act_window" and view_mode is not None:
-            stock_modes[f"stock.{definition.get('id')}"] = view_mode.text
+        if definition.get("model") == "ir.actions.act_window":
+            stock_modes[f"stock.{definition.get('id')}"] = view_mode.text if view_mode is not None else None
     payload = (HERE / "mining_logistics_sample.py").read_text(encoding="utf-8") + f"""
 assert env.cr.dbname == {database!r}
 assert not env['ir.module.module'].search_count([('state','=','installed'),('license','=','OEEL-1')])
@@ -164,12 +164,15 @@ assert not env['ir.mail_server'].search_count([('active','=',True)])
 # The Enterprise add-on amended the existing stock actions in place.
 # Restore the modes from the pinned Community XML for those same actions.
 restored = []
+actions_model = env['ir.actions.act_window']
+default_mode = actions_model.default_get(['view_mode'])['view_mode']
 for xmlid, view_mode in {stock_modes!r}.items():
     action = env.ref(xmlid, raise_if_not_found=False)
     if action and 'map' in action.view_mode.split(','):
-        action.view_mode = view_mode
+        action.view_mode = view_mode or default_mode
         restored.append(xmlid)
-assert not env['ir.actions.act_window'].search_count([('view_mode','ilike','map')])
+leftover = actions_model.search([('view_mode','ilike','map')])
+assert not leftover, leftover.get_external_id()
 env.cr.commit()
 print('T288_NATIVE_STOCK_VIEWS', sorted(restored))
 reviewer = env['res.users'].browse(6).exists()
