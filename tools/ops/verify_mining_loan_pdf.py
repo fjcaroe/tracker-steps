@@ -3,7 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from time import monotonic
 
-from PyPDF2 import PdfReader
+from odoo.tools.pdf import PdfFileReader
 
 
 picking = env["stock.picking"].search([("name", "=", "WH/LOAN/00003"), ("is_employee_loan", "=", True)])
@@ -26,7 +26,7 @@ pdf, kind = record.env["ir.actions.report"].with_context(force_report_rendering=
 )
 duration = monotonic() - start
 assert kind == "pdf" and pdf.startswith(b"%PDF-") and duration < 25
-text = " ".join(" ".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages).split())
+text = " ".join(" ".join(page.extractText() or "" for page in PdfFileReader(BytesIO(pdf)).pages).split())
 assert "WH/LOAN/00003" in text and "Entrega conforme" in text and "Devoluci" in text
 Path(OUTPUT).write_bytes(pdf)
 env.cr.rollback()
