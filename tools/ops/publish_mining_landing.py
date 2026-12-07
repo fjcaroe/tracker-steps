@@ -78,14 +78,14 @@ def verify_profile(origin, database, access):
         request = Request(origin + route, data=json.dumps(
             {"jsonrpc": "2.0", "method": "call", "id": 1, "params": params}
         ).encode(), headers={"Content-Type": "application/json"})
-        with session.open(request, timeout=20) as response:
+        with session.open(request, timeout=100) as response:
             reply = json.load(response)
         assert "error" not in reply, f"Respuesta de Odoo falló en {route}"
         return reply["result"]
 
     identity = rpc("/web/session/authenticate", {"db": database, **access})
     assert identity["db"] == database and identity["uid"] == 6 and not identity["is_system"]
-    with session.open(origin + "/web/webclient/load_menus/t288-landing", timeout=20) as response:
+    with session.open(origin + "/web/webclient/load_menus/t288-landing", timeout=100) as response:
         menus = {row.get("xmlid") or "" for row in json.load(response).values()}
     assert {"stock.menu_stock_root", "maintenance.menu_maintenance_title"}.issubset(menus)
     assert any(name.startswith("purchase.") for name in menus)
@@ -127,6 +127,7 @@ http {{
             proxy_pass http://127.0.0.1:8117;
             proxy_set_header Host $host;
             proxy_set_header X-Forwarded-Proto https;
+            proxy_read_timeout 120s;
         }}
     }}
 }}
