@@ -227,6 +227,14 @@ class Shipment(models.Model):
         super()._onchange_sales_program_instruction()
         self._onchange_folio_receiver()
 
+    def copy_data(self, default=None):
+        values = super().copy_data(default)
+        if default and default.get('folio_sale_order_id') and 'provision_analytic_account_id' not in default:
+            for shipment, copied in zip(self, values):
+                if copied and copied.get('folio_sale_order_id') != shipment.folio_sale_order_id.id:
+                    copied.pop('provision_analytic_account_id', None)
+        return values
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:

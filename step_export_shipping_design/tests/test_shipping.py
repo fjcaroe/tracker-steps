@@ -178,6 +178,8 @@ class ShippingCase(TransactionCase):
         self.assertEqual(draft.receiver_id, source.partner_id)
         saved = model.create(dict(values, receiver_id=draft.receiver_id.id))
         self.assertEqual(saved.shipment_number, '258')
+        self.assertEqual(saved.provision_analytic_account_id, source.export_analytic_account_id)
+        self.assertNotEqual(saved.provision_analytic_account_id, shipment.provision_analytic_account_id)
         saved.action_validate_shipment()
         self.assertEqual(saved.state, 'validated')
 
