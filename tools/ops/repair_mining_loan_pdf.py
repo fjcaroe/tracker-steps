@@ -47,8 +47,9 @@ def verify_report(work, cfg, database, label):
     assert "T297_PDF_OK " in log and "TimeoutError" not in log and "network error" not in log
     text = run("gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=txtwrite",
                "-sOutputFile=-", str(output), text=True, capture_output=True).stdout
-    words = " ".join(text.split())
-    assert "WH/LOAN/00003" in words and "Entrega conforme" in words and "Devoluci" in words
+    assert all(token in text for token in ("WH/LOAN/00003", "Acta de préstamo y devolución",
+                                           "Devolución", "prevista", "Trabajador", "Producto"))
+    assert text.count("conforme") == 2
     return next(line for line in log.splitlines() if line.startswith("T297_PDF_OK "))
 
 
