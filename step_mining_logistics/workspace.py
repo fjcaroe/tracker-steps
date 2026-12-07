@@ -69,3 +69,41 @@ class MiningWorkspace(models.AbstractModel):
                 "context": {"create": False, "edit": False, "delete": False},
             },
         }
+
+    @api.model
+    def load_site_map(self):
+        if not self.env.user.has_group("stock.group_stock_user"):
+            raise AccessError(_("Se requiere acceso a Inventario para consultar el plano."))
+        operations = self.env["stock.picking.type"]
+        dispatch = operations.search([
+            ("company_id", "=", self.env.company.id), ("mining_maintenance_dispatch", "=", True),
+        ], order="id", limit=1)
+        warehouse = dispatch.warehouse_id
+        if not warehouse:
+            return {"warehouse": "", "zones": []}
+        quarantine = operations.search([
+            ("warehouse_id", "=", warehouse.id), ("mining_quarantine_receipt", "=", True),
+        ], order="id", limit=1)
+        company = [("company_id", "=", warehouse.company_id.id)]
+        zones = []
+        for key, title, location, operation in (
+            ("receiving", _("Recepción"), warehouse.in_type_id.default_location_dest_id, warehouse.in_type_id),
+            ("warehouse", _("Bodega"), warehouse.lot_stock_id, False),
+            ("quarantine", _("Cuarentena"), quarantine.default_location_dest_id, False),
+            ("workshop", _("Taller"), dispatch.default_location_dest_id, dispatch),
+        ):
+            if not location:
+                continue
+            if operation:
+                model = "stock.picking"
+                domain = company + [("picking_type_id", "=", operation.id), ("state", "not in", ("done", "cancel"))]
+                subtitle = _("Traslados abiertos")
+            else:
+                model = "stock.quant"
+                domain = company + [("location_id", "child_of", location.id), ("quantity", ">", 0)]
+                subtitle = _("Líneas de existencias")
+            zones.append({
+                **self._metric(key, title, model, domain),
+                "location": location.display_name, "subtitle": subtitle,
+            })
+        return {"warehouse": warehouse.display_name, "zones": zones}

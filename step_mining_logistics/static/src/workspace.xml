@@ -15,6 +15,14 @@
                     <img src="/step_mining_logistics/static/landing/faena-minera-768.webp"
                          alt="Bodega y taller en una faena minera ilustrativa" width="768" height="512"/>
                 </section>
+                <div t-if="canManageStock" class="o_steps_mining_site_links">
+                    <button t-on-click="() => this.open('step_mining_logistics.action_mining_site_map')">
+                        <i class="fa fa-map-o" aria-hidden="true"/> Mapa de faena
+                    </button>
+                    <button t-on-click="() => this.open('step_mining_logistics.action_mining_scanner')">
+                        <i class="fa fa-barcode" aria-hidden="true"/> Lector de repuestos
+                    </button>
+                </div>
                 <section class="o_steps_mining_metrics" aria-label="Estado de la operación">
                     <h2>Estado de la operación</h2>
                     <div>

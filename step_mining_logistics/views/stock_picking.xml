@@ -8,6 +8,11 @@
             <xpath expr="//form" position="attributes">
                 <attribute name="class" add="o_steps_mining_form" separator=" "/>
             </xpath>
+            <xpath expr="//header" position="inside">
+                <button name="action_open_mining_scanner" string="Leer repuestos" type="object"
+                        icon="fa-barcode" groups="stock.group_stock_user"
+                        invisible="state not in ('confirmed', 'assigned', 'partially_available') or (picking_type_code != 'incoming' and not mining_maintenance_dispatch)"/>
+            </xpath>
             <xpath expr="//sheet" position="inside">
                 <field name="mining_maintenance_dispatch" invisible="1"/>
                 <field name="mining_quarantine_receipt" invisible="1"/>

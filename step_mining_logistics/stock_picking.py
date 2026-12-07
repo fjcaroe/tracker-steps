@@ -26,11 +26,14 @@ class StockPicking(models.Model):
             if not (picking.mining_quarantine_reason or "").strip():
                 raise UserError(_("Registre el motivo de cuarentena antes de validar el ingreso."))
         for picking in self.filtered("mining_maintenance_dispatch"):
-            request = picking.mining_maintenance_request_id.sudo()
-            if not request or request.company_id != picking.company_id or not request.equipment_id:
-                raise UserError(_("Seleccione una solicitud de mantención de la misma compañía con un equipo asignado."))
-            picking._check_mining_quarantine_sources()
+            picking._check_mining_dispatch()
         return super()._action_done()
+
+    def _check_mining_dispatch(self):
+        request = self.mining_maintenance_request_id.sudo()
+        if not request or request.company_id != self.company_id or not request.equipment_id:
+            raise UserError(_("Seleccione una solicitud de mantención de la misma compañía con un equipo asignado."))
+        self._check_mining_quarantine_sources()
 
     def _check_mining_quarantine_sources(self):
         quarantine = self.env["stock.picking.type"].sudo().search([
