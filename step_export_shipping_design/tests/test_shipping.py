@@ -154,8 +154,7 @@ class ShippingCase(TransactionCase):
         season = shipment.season_id
         season.write({'start_date': '2026-11-02', 'end_date': '2026-11-02', 'cost_id': season_account.id})
         shipment.species_id.cost_id = species_account
-        product = order.order_line.product_id
-        product.write({'type': 'service', 'invoice_policy': 'order', 'step_export_species_id': shipment.species_id.id})
+        self._prepare_export_analytics_sale(order, shipment.species_id)
         order.date_order = '2026-11-02 16:00:00'
         order.order_line.analytic_distribution = {f'{wrong_shipment.id},{other_account.id}': 100}
 
@@ -194,7 +193,7 @@ class ShippingCase(TransactionCase):
 
     def test_export_analytics_requires_unique_season_and_can_be_disabled(self):
         shipment, order = self.sample()
-        order.order_line.product_id.write({'type': 'service', 'invoice_policy': 'order'})
+        self._prepare_export_analytics_sale(order, shipment.species_id)
         order.date_order = '2045-11-02 16:00:00'
         with self.assertRaisesRegex(ValidationError, 'temporada única'), self.env.cr.savepoint():
             order.action_confirm()
@@ -203,6 +202,14 @@ class ShippingCase(TransactionCase):
         order.action_confirm()
         self.assertEqual(order.state, 'sale')
         self.assertFalse(order.export_analytic_season_id)
+
+    def _prepare_export_analytics_sale(self, order, species):
+        product = order.order_line.product_id
+        product.write({'type': 'service', 'invoice_policy': 'order', 'step_export_species_id': species.id})
+        order.order_line.product_packaging_id = order.env['product.packaging'].create({
+            'name': 'QA Analytic Export Box', 'product_id': product.id, 'qty': 1,
+            'step_packaging_group': 'export', 'step_export_kg_per_box': 1.5,
+        })
 
     def test_recovers_legacy_account_and_creates_for_draft_as_salesperson(self):
         shipment, source = self.sample()
