@@ -1,6 +1,6 @@
 {
     "name": "Steps - Panel de maquinarias",
-    "version": "18.0.1.0.1",
+    "version": "18.0.1.0.2",
     "category": "Operations/Agriculture",
     "author": "Steps Consulting",
     "license": "LGPL-3",

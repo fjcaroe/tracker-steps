@@ -7,12 +7,21 @@
     margin-bottom: 8px;
 
     label { font-size: .85rem; }
-    select { margin-top: 3px; }
+    select {
+        margin-top: 3px;
+        color: #173029 !important;
+        background-color: #fff !important;
+    }
 }
 .o_steps_ops_machinery_table {
     th, td { padding: 8px 10px; }
     th:nth-child(n + 3), td:nth-child(n + 3), tfoot td { text-align: right; }
     td { white-space: nowrap; }
+    td:nth-child(2) {
+        min-width: 9rem;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
     tfoot { background: #f3f6f2; font-weight: 700; }
 }
 
