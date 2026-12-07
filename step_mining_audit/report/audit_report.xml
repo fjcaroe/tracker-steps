@@ -24,8 +24,8 @@
                             <thead><tr><th>Área</th><th>Criterio</th><th>Resultado</th><th>Evidencia</th></tr></thead>
                             <tbody>
                                 <tr t-foreach="o.line_ids" t-as="line">
-                                    <td t-field="line.title"/><td t-field="line.requirement"/>
-                                    <td t-field="line.result"/><td t-field="line.evidence"/>
+                                    <td><span t-field="line.title"/></td><td><span t-field="line.requirement"/></td>
+                                    <td><span t-field="line.result"/></td><td><span t-field="line.evidence"/></td>
                                 </tr>
                             </tbody>
                         </table>
