@@ -21,7 +21,7 @@
                         <select class="form-select form-select-sm" name="category_id" t-on-change="changeFilter" t-att-disabled="state.loading">
                             <option value="">Todas las categorías</option>
                             <option t-foreach="state.data.categories || []" t-as="category" t-key="category.id"
-                                    t-att-value="category.id" t-att-selected="Number(filters.category_id) === category.id" t-esc="category.name"/>
+                                    t-att-value="category.id" t-att-selected="filters.category_id === category.id" t-esc="category.name"/>
                         </select>
                     </label>
                     <label>Moneda

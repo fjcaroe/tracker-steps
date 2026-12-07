@@ -9,7 +9,7 @@ class MachineryDashboardDetails extends MachineryDashboard {
 
     setup() {
         super.setup();
-        this.filters = useState({ period: "all", category_id: "", currency: "company" });
+        this.filters = useState({ period: "all", category_id: false, currency: "company" });
     }
 
     async loadDashboard() {
@@ -18,7 +18,7 @@ class MachineryDashboardDetails extends MachineryDashboard {
         try {
             this.state.data = await this.orm.call("step.hrs.machinery", "get_machinery_dashboard", [], {
                 period: this.filters.period,
-                category_id: Number(this.filters.category_id) || false,
+                category_id: this.filters.category_id,
                 currency: this.filters.currency,
             });
         } catch {
@@ -30,7 +30,7 @@ class MachineryDashboardDetails extends MachineryDashboard {
 
     changeFilter(event) {
         const { name, value } = event.currentTarget;
-        this.filters[name] = value;
+        this.filters[name] = name === "category_id" ? Number(value) || false : value;
         return this.loadDashboard();
     }
 

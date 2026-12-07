@@ -1,5 +1,6 @@
 """Certify and publish a module on the isolated Steps Mining Community service."""
 import argparse
+import ast
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -27,7 +28,12 @@ CASES = {
 
 def prepare(stage, work, module, scenario, database, port, snapshot):
     before = installed(LIVE)
-    assert module not in before and all(info[1] != "OEEL-1" for info in before.values())
+    candidate = ast.literal_eval((stage / "addons" / module / "__manifest__.py").read_text(encoding="utf-8"))["version"]
+    upgrading = module in before
+    if upgrading:
+        assert module == "step_machinery_dashboard"
+        assert tuple(map(int, candidate.split("."))) > tuple(map(int, before[module][0].split(".")))
+    assert all(info[1] != "OEEL-1" for info in before.values())
     pg("createdb", "-O", ODOO_USER, database)
     with (work / "source.dump").open("rb") as stream:
         pg("pg_restore", "--exit-on-error", "-d", database, stdin=stream)
@@ -43,9 +49,9 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
     unit = database.lower()
     isolated(COMMUNITY, cfg, unit + "-install", work / "install.log",
              "-d", database, "--no-http", "--stop-after-init", "--without-demo=all",
-             "-i", module)
+             "-u" if upgrading else "-i", module)
     versions = installed(database)
-    assert versions[module] == ["18.0.1.0.0", "LGPL-3"]
+    assert versions[module] == [candidate, "LGPL-3"]
     same_versions = {name: spec for name, spec in versions.items() if name != module}
     assert same_versions == {name: spec for name, spec in before.items() if name != module}
     if module == "step_machinery_dashboard":
