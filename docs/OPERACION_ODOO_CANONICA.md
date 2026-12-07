@@ -46,6 +46,20 @@ la huella de los archivos y activa el cambio con el bloqueo compartido.
 La portada y sus archivos tienen rutas propias. Su publicación no requiere
 modificar la base activa ni actualizar módulos de Odoo.
 
+La [operación minera](https://mineria-dev.stepsapp.cl/odoo/operacion-minera)
+agrupa Abastecimiento, Bodega, Mantención y Equipos. La versión 18.0.1.1.0
+añade encabezados y navegación a los formularios nativos, conserva el motivo
+de cuarentena y enlaza en ambos sentidos la salida de repuestos y su
+solicitud. El tipo de ingreso de la bodega de demostración se identifica
+mediante migración; los movimientos ya terminados conservan su historial.
+`tools/ops/release_mining_workspace.py certify <commit>` crea una copia,
+prueba los bloqueos y prepara un recorrido ficticio e idempotente. Verificar
+en navegador el mismo perfil y guardar `browser.json` con el commit, la base
+de copia y el resultado. `publish <commit>` exige la misma huella, la
+versión de origen y la concordancia de registros operativos. Respalda base,
+filestore y configuración, actualiza el overlay privado y registra los
+documentos ficticios solo en MINERIA_T288. El dominio sigue en Desarrollo.
+
 T287 habilita Días corridos en el formulario de una etapa abierta desde
 Vivero → Operaciones → Ciclos de siembra. La duración en minutos de
 Fabricación se conserva. Usar `tools/ops/release_ecoplantas_ui.py` con

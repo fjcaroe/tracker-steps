@@ -2,15 +2,22 @@
 
 ## Recorrido en Desarrollo
 
-1. En [Minería en Desarrollo](https://mineria-dev.stepsapp.cl/web/login),
-   abrir Compras y buscar el proveedor ficticio. El repuesto de muestra se
-   identifica por el código `000-T288-01`.
-2. En Inventario, abrir Bodega piloto y ubicar Ingreso a cuarentena y Salida
-   a mantención. En esta última, elegir el tipo de operación y revisar el
-   campo Solicitud de mantención.
-3. En Mantenimiento, ir a Equipos y abrir Equipo piloto DEMO-01. La solicitud
-   de salida debe tener un equipo de la misma compañía. Los movimientos
-   completos de aceptación se ejecutan en una copia.
+1. En [Operación minera en Desarrollo](https://mineria-dev.stepsapp.cl/odoo/operacion-minera),
+   abrir Abastecimiento y buscar la referencia de proveedor
+   `DEMO-T288-COMPRA-001`. Desde la orden se puede abrir su recepción de
+   diez filtros de muestra, código `000-T288-01`.
+2. En Bodega, abrir Ingreso a cuarentena y buscar una segunda entrega con
+   referencia `DEMO-T288-GUIA-002`. Dos filtros quedaron retenidos por
+   embalaje dañado. El movimiento conserva el motivo y permite anexar
+   respaldo en su historial. Para las salidas de mantención, Odoo
+   bloquea el descuento directo desde ubicaciones de cuarentena.
+3. En Mantención, abrir **DEMO T288 — Cambio de filtro del equipo DEMO-01**.
+   La pestaña Salidas de repuestos muestra el traslado de un filtro al
+   taller. El formulario de salida abre la solicitud vinculada y la ficha
+   del equipo se encuentra en el menú Equipos.
+
+El conjunto usa registros ficticios identificados. El flujo de autorización,
+liberación y cierre definitivo queda sujeto a los roles del cliente.
 
 ## Primer piloto con el cliente
 
