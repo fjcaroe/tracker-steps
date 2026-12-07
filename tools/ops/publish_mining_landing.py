@@ -138,10 +138,10 @@ pid {work}/nginx.pid;
             for _ in range(45):
                 assert odoo.poll() is None and nginx.poll() is None, "La copia privada no inició"
                 try:
-                    with urlopen(QA_EDGE + "/web/login", timeout=5) as response:
+                    with urlopen(QA_EDGE + "/web/login", timeout=25) as response:
                         if response.status == 200:
                             break
-                except (HTTPError, URLError):
+                except (URLError, TimeoutError):
                     time.sleep(1)
             else:
                 raise RuntimeError("La copia privada no respondió")
