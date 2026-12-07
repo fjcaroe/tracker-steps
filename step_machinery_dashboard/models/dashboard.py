@@ -28,8 +28,10 @@ class MachineryDashboard(models.Model):
         vehicles = self.env['fleet.vehicle']
         vehicle_domain = [('es_maquina', '=', True), ('company_id', 'in', [False, company.id])]
         category_field = 'model_id.category_id'
-        categories = vehicles.with_context(active_test=False).search(vehicle_domain).mapped(category_field)
-        categories.check_access('read')
+        categories = self.env['fleet.vehicle.model.category']
+        can_read_vehicles = vehicles.has_access('read')
+        if can_read_vehicles and categories.has_access('read'):
+            categories = vehicles.with_context(active_test=False).search(vehicle_domain).mapped(category_field)
         if category_id and category_id not in categories.ids:
             raise ValidationError(_('Seleccione una categoría de maquinaria disponible.'))
 
@@ -49,6 +51,12 @@ class MachineryDashboard(models.Model):
             ['machinery_id', 'machinery_ids'],
             ['lrts_combustible:sum', 'hrs_maquina:sum', 'fuel_total_cost:sum', 'total_machine_cost:sum'],
         )
+        machine_names = {}
+        if can_read_vehicles:
+            visible_machines = vehicles.with_context(active_test=False).search(
+                [('id', 'in', [group[1].id for group in groups])],
+            )
+            machine_names = {machine.id: machine.display_name for machine in visible_machines}
         rank = {order.id: idx for idx, order in enumerate(orders)}
         recent = []
         for order, machine, liters, hours, fuel, total in sorted(
@@ -59,7 +67,7 @@ class MachineryDashboard(models.Model):
                 fuel, total = self._dashboard_convert_costs(order, display_currency, fuel, total)
             recent.append({
                 'order_id': order.id, 'order': order.ot_number or order.name,
-                'machine_id': machine.id, 'machine': machine.display_name,
+                'machine_id': machine.id, 'machine': machine_names.get(machine.id, _('Sin acceso a la maquinaria')),
                 'liters': liters, 'hours': hours, 'fuel': fuel,
                 'other': display_currency.round(total - fuel) if total is not None else None,
                 'total': total, 'cost_per_hour': total / hours if hours and total is not None else None,
@@ -88,7 +96,7 @@ class MachineryDashboard(models.Model):
             'progress': state_counts.get('progress', 0),
             'done': sum(state_counts.get(state, 0) for state in ('done', 'costed', 'accounted')),
             'lines': lines.search_count(line_domain),
-            'vehicles': vehicles.search_count(vehicle_domain),
+            'vehicles': vehicles.search_count(vehicle_domain) if can_read_vehicles else 0,
             'realCosts': self.env['real.cost.machinery'].search_count(
                 [('company_id', '=', company.id), *date_domain],
             ),
