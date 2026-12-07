@@ -1,5 +1,45 @@
 # Operación y publicación de Odoo
 
+
+### T293 — Auditoría de bodega minera
+
+El piloto Community muestra Auditoría de bodega. La auditoría guarda bodega,
+turno y responsables, genera los diez criterios del numeral G y solicita
+evidencia para cada evaluación. El informe usa el registro F07 para las no
+conformidades. Un hallazgo crítico exige documentar la detención y los avisos.
+El responsable registra la corrección, Prevención verifica la efectividad y
+la jefatura asignada valida el cierre. La frecuencia mensual se registra
+como tipo de auditoría, su programación queda a cargo de Prevención y SIG.
+El informe y los adjuntos quedan bajo el acceso de la empresa y los roles
+asignados. La instalación piloto habilita el perfil nominal de revisión.
+
+### T292 — Préstamos de inventario al personal
+
+Inventario → Operaciones → Salidas a préstamo usa traslados nativos hacia
+una custodia interna fuera del stock disponible. El trabajador y las fechas
+se registran en la cabecera individual o por línea en una salida masiva.
+El acta tiene espacio de firma por línea. Usar Devolver sobre el traslado
+validado para registrar devoluciones, incluso parciales. Inventario por
+trabajador muestra el saldo pendiente y resalta las fechas vencidas.
+Un bien nuevo se crea en el catálogo nativo y puede prestarse sin control
+de existencias cuando corresponda. Los productos almacenables conservan
+sus movimientos nativos.
+
+En el piloto, tools/ops/release_mining_case.py certifica T292 y T293 en
+una copia privada, prueba cada flujo y publica el mismo módulo con respaldo
+decodificado, bloqueo compartido y comparación del estado antes del corte.
+Usar una certificación fresca si cambia la configuración de origen.
+Los destinos generales de Desarrollo y Cerro requieren su edición Community
+certificada antes de publicar el préstamo.
+
+### T291 — Ajustes de la demo minera
+
+tools/ops/grant_mining_settings.py concede Ajustes nativos a la cuenta
+interna indicada por entrada estándar en MINERIA_T288 únicamente después
+de comprobar el segundo factor. El proceso ensaya el menú y el formulario
+en una copia, conserva un respaldo decodificado y vuelve a comprobar el
+permiso en la base activa. La cuenta sigue usando su autenticador.
+
 ### T290 — Política de inventario en Community
 
 En Inventario → Operaciones → Abastecimiento → Política de inventario se
