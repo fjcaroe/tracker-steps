@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from lxml import etree
-from odoo import fields
+from odoo import Command, fields
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 
@@ -16,6 +16,9 @@ def verify_dashboard(env):
     user = new_test_user(env, login='qa.t296.machinery',
                          groups='base.group_user,fleet.fleet_group_manager',
                          company_id=env.company.id, company_ids=[(6, 0, env.company.ids)])
+    allowed_machinery_profile = env.ref('step_agricultural_access.group_app_machinery', raise_if_not_found=False)
+    if allowed_machinery_profile:
+        user.write({'groups_id': [Command.link(allowed_machinery_profile.id)]})
     assert menu.id in env['ir.ui.menu'].with_user(user)._visible_menu_ids()
     company = env.company
     orders = orders.with_user(user).with_context(allowed_company_ids=company.ids)
@@ -50,7 +53,19 @@ def verify_dashboard(env):
     usage.date = today - timedelta(days=7)
     assert not orders.get_machinery_dashboard(period='7', category_id=category.id)['recent']
     assert orders.get_machinery_dashboard(period='30', category_id=category.id)['recent']
-    assert orders.get_machinery_dashboard(category_id=category.id, currency='usd')['currency_name'] == 'USD'
+    usd = env.ref('base.USD')
+    if company.currency_id == env.ref('base.CLP'):
+        rates = env['res.currency.rate']
+        rate = rates.search([('currency_id', '=', usd.id), ('company_id', '=', company.root_id.id),
+                             ('name', '=', usage.date)])
+        if rate:
+            rate.rate = 0.001
+        else:
+            rates.create({'currency_id': usd.id, 'company_id': company.root_id.id,
+                          'name': usage.date, 'rate': 0.001})
+        dollars = orders.get_machinery_dashboard(category_id=category.id, currency='usd')
+        row, = dollars['recent']
+        assert dollars['currency_name'] == 'USD' and (row['fuel'], row['other'], row['total']) == (80, 40, 120)
     lines.search([('machinery_id', '=', usage.id)]).write({'hrs_maquina': 0})
     row, = orders.get_machinery_dashboard(category_id=category.id)['recent']
     assert row['cost_per_hour'] is None and row['liters_per_hour'] is None
