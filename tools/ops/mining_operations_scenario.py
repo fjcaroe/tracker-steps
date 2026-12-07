@@ -6,6 +6,7 @@ from odoo import Command
 from odoo.exceptions import AccessError, UserError
 
 
+existing_mail = env["mail.mail"].search([]).ids
 assert env.cr.dbname.startswith("MINERIA_T289_QA_")
 company = env.ref("base.main_company")
 assert company.name == "Prototipo minero T288"
@@ -20,7 +21,7 @@ assert not reviewer.has_group("fleet.fleet_group_manager")
 assert not reviewer.has_group("step_labor_protection.group_labor_confidential")
 env["ir.cron"].search([("active", "=", True)]).active = False
 env["ir.mail_server"].search([("active", "=", True)]).active = False
-assert not env["mail.mail"].search_count([])
+assert env["mail.mail"].search([]).ids == existing_mail
 env = env(context=dict(env.context, allowed_company_ids=company.ids, mail_create_nosubscribe=True,
                        mail_notify_force_send=False, tracking_disable=True))
 warehouse = env["stock.warehouse"].search([("company_id", "=", company.id)])
@@ -58,9 +59,13 @@ picking = env["stock.picking"].create({
 dispatch = env.ref("steps_mining_demo.dispatch")
 driver = env["res.partner"].create({"name": "Chofer piloto T289", "step_chofer": True, "company_id": company.id})
 auth = env(user=reviewer, su=False)
+carrier = env["res.partner"].create({
+    "name": "Transportes piloto T289", "step_carga": True, "company_id": company.id,
+})
 defaults = dispatch.with_env(auth).action_create_dispatch_guide()["context"]
 guide = auth["step.dispatch.guide"].with_context(**defaults).create({
-    "external_folio": "DEMO-T289", "driver_partner_id": driver.id, "vehicle_id": vehicle.id,
+    "external_folio": "DEMO-T289", "carrier_id": carrier.id,
+    "driver_partner_id": driver.id, "vehicle_id": vehicle.id,
 })
 assert guide.picking_id == dispatch and guide.line_ids.product_id == dispatch.move_ids.product_id
 assert company.dispatch_dte_provider == "third_party"
@@ -119,5 +124,5 @@ env.cr.rollback()
 assert picking.state == "draft" and guide.state == "draft"
 assert not env["ir.cron"].search_count([("active", "=", True)])
 assert not env["ir.mail_server"].search_count([("active", "=", True)])
-assert not env["mail.mail"].search_count([])
+assert env["mail.mail"].search([]).ids == existing_mail
 print("T289_SCENARIO_OK " + json.dumps(result))

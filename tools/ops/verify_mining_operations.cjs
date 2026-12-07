@@ -60,7 +60,7 @@ async function verify() {
                 await page.goto(origin + "/odoo/" + findMenu(name) + "/" + scenario.records[name]);
                 await field(page, name);
                 if (name === "empleados") {
-                    await page.getByText("Agricola", { exact: true }).first().click();
+                    await page.getByText(/Agr[ií]cola/).first().click();
                     await page.locator(".o_field_widget[name=is_propio]").waitFor();
                 }
                 if (name === "guia") {
@@ -76,7 +76,10 @@ async function verify() {
             const row = page.locator(".o_data_row").first();
             await row.waitFor();
             await row.click();
-            assert.match(await (await field(page, "epp")).innerText(), /Trabajadora piloto T289/);
+            const employee = await field(page, "epp");
+            const employeeName = await employee.evaluate(widget =>
+                widget.querySelector("input")?.value || widget.innerText);
+            assert.match(employeeName, /Trabajadora piloto T289/);
             await page.locator(".o_field_widget[name=mining_ppe_reason]").waitFor();
             await capture("epp");
             await page.close();
@@ -89,6 +92,6 @@ async function verify() {
 }
 
 verify().catch(error => {
-    console.error(error.message);
+    console.error(error.message.replaceAll(access.login, "[oculto]").replaceAll(access.password, "[oculto]"));
     process.exitCode = 1;
 });

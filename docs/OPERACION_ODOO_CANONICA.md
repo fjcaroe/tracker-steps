@@ -1,5 +1,35 @@
 # Operación y publicación de Odoo
 
+### T289 — Módulos Steps para la demo minera
+
+La publicación se limita a `MINERIA_T288` y usa el motor Community de Steps
+ya certificado en T288. Incorpora Empleados, Protección Laboral, Flota con
+los campos de Maquinaria y Guías de despacho. El puente
+`step_mining_operations` enlaza las acciones existentes y usa los
+trabajadores, productos y movimientos de Inventario para entregar EPP.
+El motivo de entrega y el trabajador quedan en el movimiento. La guía se
+vincula a su traslado y el modo Tercero registra un folio externo. El
+ejemplo queda en borrador y no emite DTE.
+
+`tools/ops/release_mining_operations.py certify <commit>` restaura una
+copia privada, comprueba que las versiones ya instaladas se mantienen,
+retira la selección automática de módulos Enterprise sin proveedor y
+conserva los permisos previos antes de habilitar el perfil de revisión.
+La prueba de flujo valida EPP con descuento en bodega y confirma una
+guía desde una salida a taller. Se revierten ambos movimientos de prueba.
+El módulo conserva los protocolos nativos y los permisos confidenciales
+de Ley Karin. Las antiguas acciones de Studio quedan en su instalación
+de origen; la ficha de EPP del prototipo usa Inventario.
+
+`tools/ops/verify_mining_operations.cjs` recibe el origen, `scenario.json`,
+el commit, `qa` o `live` y la ruta privada de capturas. Recibe el acceso
+nominal por entrada estándar. Revisar los formularios a 1440 y 390 px.
+Guardar su prueba QA como `browser.json` en el directorio certificado.
+`publish <commit>` exige las mismas huellas, compara el estado de origen
+bajo el bloqueo compartido y conserva la base, el filestore y la
+configuración anteriores. Verificar después por HTTPS con el mismo perfil.
+Los criterios de dotación y reposición reales se levantan por cargo y faena.
+
 ### T288 — Prototipo de logística minera en Desarrollo
 
 El prototipo usa la base independiente `MINERIA_T288` y el servicio local
