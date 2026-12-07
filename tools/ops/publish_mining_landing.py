@@ -29,8 +29,8 @@ QA_EDGE = "http://127.0.0.1:8118"
 def landing_locations(directory):
     return f"""
     location = / {{
-        alias {directory}/index.html;
-        default_type text/html;
+        root {directory};
+        try_files /index.html =404;
         expires -1;
     }}
     location ^~ /mineria-assets/ {{
