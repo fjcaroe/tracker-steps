@@ -22,6 +22,18 @@ ficticio T288 con el código `000-T288-01`. Mantención contiene el
 Equipo piloto DEMO-01. Se prueban los movimientos en la copia.
 La definición de autorización y cierre de la OT queda pendiente del usuario.
 
+La revisión por navegador usa [Minería en Desarrollo](https://mineria-dev.stepsapp.cl/web/login).
+El dominio sirve exclusivamente `MINERIA_T288` y conserva PostgreSQL, HTTP
+interno y archivos del prototipo aislados. El rol nominal abre Compras,
+Inventario y Mantenimiento con los permisos nativos. El equipo de muestra se
+comparte con ese revisor mediante el seguimiento nativo del registro.
+`tools/ops/enable_mining_review.py` recibe el perfil por entrada estándar,
+respalda y ensaya la compra y salida en una copia privada fresca. Después
+habilita HTTPS, comprueba el inicio y configura únicamente el perfil de
+revisión. Entregar la clave inicial por un canal privado con acceso restringido.
+La secuencia de la demo y los criterios del próximo piloto están en
+[Operación minera](OPERACION_MINERIA.md).
+
 T287 habilita Días corridos en el formulario de una etapa abierta desde
 Vivero → Operaciones → Ciclos de siembra. La duración en minutos de
 Fabricación se conserva. Usar `tools/ops/release_ecoplantas_ui.py` con
