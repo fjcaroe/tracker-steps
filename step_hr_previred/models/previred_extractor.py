@@ -31,6 +31,8 @@ _logger = logging.getLogger(__name__)
 #: Estados que NUNCA pueden exportarse, sea cual sea el motor: una liquidación
 #: en borrador no está calculada y una cancelada fue rechazada.
 FORBIDDEN_STATES = ("draft", "cancel")
+MINIMUM_WAGE_FIELDS = ("ingreso_minimo_mensual", "sueldo_minimo",
+                       "ingreso_minimo", "trab_dependiente_independiente")
 
 
 class PreviredExtractor(models.AbstractModel):
@@ -775,13 +777,13 @@ class PreviredExtractor(models.AbstractModel):
                     previred.field_label(position), old or "0", value))
             row[position - 1] = value
 
-        indicator = self._monthly_previred_indicator(payslip, dataset)
+        indicators = self._monthly_previred_indicators(payslip, dataset)
         for position, field, fallback in (
                 (previred.F_SIS_CONTRIBUTION, "tasa_sis", previred.sis_rate),
                 (previred.F_LIFE_EXPECTANCY, "expectativa_vida",
                  previred.life_expectancy_rate)):
-            rate = getattr(indicator, field, 0) if indicator else 0
-            _set(position, _contribution(rate if rate > 0 else fallback(dataset.period)))
+            rate = indicators.get(field) or fallback(dataset.period)
+            _set(position, _contribution(rate))
         _set(previred.F_UNEMPLOYMENT_TAXABLE, base)
         _set(previred.F_UNEMPLOYMENT_EMPLOYER,
              _contribution(previred.unemployment_employer_rate(
@@ -825,26 +827,32 @@ class PreviredExtractor(models.AbstractModel):
         return bool(getattr(entry_type, "is_leave", False)) and (
             "licencia" in name)
 
-    def _monthly_previred_indicator(self, payslip, dataset):
+    def _monthly_previred_indicators(self, payslip, dataset):
         """Usa el indicador nativo del período que se declara."""
+        if dataset.monthly_indicators is not None:
+            return dataset.monthly_indicators
+        dataset.monthly_indicators = {}
         if "previred.indicator" not in self.env:
-            return False
+            return dataset.monthly_indicators
         model = self.env["previred.indicator"].sudo()
         start = datetime.strptime(dataset.period, "%Y%m").date()
         domain = [("date", ">=", start),
                   ("date", "<", start + relativedelta(months=1))]
         if "company_id" in model._fields:
             domain.append(("company_id", "in", [False, payslip.company_id.id]))
-        return model.search(domain, order="date desc, id desc", limit=1)
+        indicator = model.search(domain, order="date desc, id desc", limit=1)
+        if indicator:
+            for name in (*MINIMUM_WAGE_FIELDS, "tasa_sis", "expectativa_vida"):
+                if name in model._fields and indicator[name] > 0:
+                    dataset.monthly_indicators[name] = Decimal(str(indicator[name]))
+        return dataset.monthly_indicators
 
     def _medical_leave_minimum_wage(self, payslip, dataset):
         """Lee el indicador mensual existente; conserva el respaldo histórico."""
-        indicator = self._monthly_previred_indicator(payslip, dataset)
-        if indicator:
-            for name in ("ingreso_minimo_mensual", "sueldo_minimo",
-                         "ingreso_minimo", "trab_dependiente_independiente"):
-                if name in indicator._fields and indicator[name] > 0:
-                    return Decimal(str(indicator[name]))
+        indicators = self._monthly_previred_indicators(payslip, dataset)
+        for name in MINIMUM_WAGE_FIELDS:
+            if name in indicators:
+                return indicators[name]
         return previred.minimum_wage(dataset.period)
 
     def _medical_leave_previous_taxable(self, payslip, dataset):
