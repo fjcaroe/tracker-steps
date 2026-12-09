@@ -1,5 +1,11 @@
 # Changelog
 
+## 18.0.3.9.2
+
+* T299: la asignación familiar de una empresa sin CCAF se conserva en el
+  campo 22 y el campo 73 informa ese mismo monto como crédito IPS. El monto
+  se copia una sola vez, aunque el exportador de origen ya informe el campo 73.
+
 ## 18.0.3.8.7
 
 Tickets Helpdesk S&S #60 y #61.
