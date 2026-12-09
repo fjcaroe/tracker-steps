@@ -46,7 +46,14 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
     upgrading = module in before
     if module == "step_machinery_category_cost":
         assert "step_machinery" in before
-        assert not query(LIVE, "SELECT name FROM ir_module_module WHERE state IN ('to upgrade','to install','to remove')")
+        pending = query(LIVE, "SELECT name || '|' || license || '|' || state FROM ir_module_module "
+                             "WHERE state IN ('to upgrade','to install','to remove') ORDER BY name")
+        roots = [COMMUNITY / "addons", COMMUNITY / "odoo" / "addons", stage / "addons"]
+        roots += [Path(path.strip()) for path in live_options()["addons_path"].split(",")]
+        for item in pending.splitlines():
+            name, license_name, state = item.split("|")
+            assert (license_name, state) == ("OEEL-1", "to install"), f"Pending module operation: {name}"
+            assert not any((root / name / "__manifest__.py").is_file() for root in roots), name
     if upgrading:
         assert module in {CASES[case][0] for case in PACKAGE_CASES}
         assert tuple(map(int, candidate.split("."))) > tuple(map(int, before[module][0].split(".")))
