@@ -24,9 +24,11 @@ CASES = {
     "T293": ("step_mining_audit", "mining_bodega_audit", 8138),
     "T296": ("step_machinery_dashboard", "mining_machinery_dashboard", 8139),
     "T300": ("step_machinery_category_cost", "machinery_category_cost", 8140),
+    "T301": ("step_hr_job_company_cost", "job_company_cost", 8141),
 }
 
-PACKAGE_CASES = {"T296", "T300"}
+PACKAGE_CASES = {"T296", "T300", "T301"}
+JOB_COMPANION = "step_previred_indicators_community"
 
 
 def verify_category_data(database):
@@ -40,15 +42,53 @@ def verify_category_data(database):
         assert query(database, sql) == query(LIVE, sql), f"The category cost installation changed {table}"
 
 
-def prepare(stage, work, module, scenario, database, port, snapshot):
+
+def configure_job_cost_company(work, cfg, database, unit, company):
+    script = f"""
+assert env.cr.dbname == {database!r} and env.cr.dbname.startswith(('MINERIA_T301_QA_', 'MINERIA_T301_NEXT_'))
+company = env.ref('base.main_company')
+assert company.id == {company['company_id']!r} and company.currency_id.name == {company['currency']!r}
+company.write({{'rate_base': {company['rate_base']!r}, 'rate_additional': {company['rate_additional']!r}}})
+env.cr.commit()
+"""
+    isolated(COMMUNITY, cfg, unit + "-rates", work / "company-rates.log", "shell", "-d", database,
+             "--no-http", "--log-level=error", payload=script)
+
+
+def verify_job_cost_data(database, company):
+    for table in ("hr_job", "hr_employee", "hr_contract", "resource_calendar", "resource_calendar_attendance", "res_company"):
+        row = "to_jsonb(r)"
+        if table == "hr_job":
+            row += ("-ARRAY['step_cost_period','step_cost_calendar_id','step_cost_scheme','step_cost_wage',"
+                    "'step_cost_gratuity','step_cost_other_taxable','step_cost_other_nontaxable',"
+                    "'step_cost_overtime_rate','step_cost_overtime_limit']")
+        if table == "res_company":
+            row += "-ARRAY['rate_base','rate_additional','write_date','write_uid']"
+        sql = f"SELECT md5(coalesce(jsonb_agg({row} ORDER BY id)::text, '[]')) FROM {table} r"
+        assert query(database, sql) == query(LIVE, sql), f"Job costing changed {table}"
+    company_id = company['company_id']
+    rates = query(database, "SELECT rate_base || '|' || rate_additional FROM res_company "
+                            f"WHERE id={company_id}")
+    assert tuple(map(float, rates.split("|"))) == (company['rate_base'], company['rate_additional'])
+    assert query(database, f"SELECT count(*) FROM res_company WHERE id<>{company_id} "
+                           "AND (coalesce(rate_base,0) <> 0 OR coalesce(rate_additional,0) <> 0)") == "0"
+
+
+def prepare(stage, work, module, scenario, database, port, snapshot, company=None):
     before = installed(LIVE)
     candidate = ast.literal_eval((stage / "addons" / module / "__manifest__.py").read_text(encoding="utf-8"))["version"]
     upgrading = module in before
     if module == "step_machinery_category_cost":
         assert "step_machinery" in before
+    if company:
+        assert "step_hr" in before and JOB_COMPANION not in before and not upgrading
+        assert query(LIVE, "SELECT to_regclass('public.previred_indicator') IS NULL") == "t"
+    if module == "step_machinery_category_cost" or company:
         pending = query(LIVE, "SELECT name || '|' || license || '|' || state FROM ir_module_module "
                              "WHERE state IN ('to upgrade','to install','to remove') ORDER BY name")
         roots = [COMMUNITY / "addons", COMMUNITY / "odoo" / "addons", stage / "addons"]
+        if company:
+            roots.append(stage / "provider")
         roots += [Path(path.strip()) for path in live_options()["addons_path"].split(",")]
         for item in pending.splitlines():
             name, license_name, state = item.split("|")
@@ -68,17 +108,22 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
     shutil.copytree(work / "source-files", files)
     run("chown", "-R", f"{ODOO_USER}:{ODOO_USER}", data)
     cfg = data / "case.conf"
-    paths = f"{stage / 'addons'},{live_options()['addons_path']}"
+    overlays = [stage / "addons"]
+    targets = {module: [candidate, "LGPL-3"]}
+    if company:
+        provider_root = stage / "provider"
+        overlays.append(provider_root)
+        provider = ast.literal_eval((provider_root / JOB_COMPANION / "__manifest__.py").read_text(encoding="utf-8"))
+        targets[JOB_COMPANION] = [provider["version"], "LGPL-3"]
+    paths = ",".join([*(str(path) for path in overlays), live_options()["addons_path"]])
     config(cfg, data, database, port, paths)
     unit = database.lower()
-    test_options = ("--test-tags=/step_machinery_category_cost",) if module == "step_machinery_category_cost" else ()
+    test_options = (f"--test-tags=/{module}",) if module == "step_machinery_category_cost" or company else ()
     isolated(COMMUNITY, cfg, unit + "-install", work / "install.log",
              "-d", database, "--no-http", "--stop-after-init", "--without-demo=all",
-             "-u" if upgrading else "-i", module, *test_options)
+             "-u" if upgrading else "-i", ",".join(targets), *test_options)
     versions = installed(database)
-    assert versions[module] == [candidate, "LGPL-3"]
-    same_versions = {name: spec for name, spec in versions.items() if name != module}
-    assert same_versions == {name: spec for name, spec in before.items() if name != module}
+    assert versions == {**before, **targets}, "Unexpected change in installed modules"
     if module == "step_machinery_dashboard":
         for table in ("step_hrs_machinery", "step_hrs_machinery_line", "real_cost_machinery", "fleet_vehicle"):
             sql = f"SELECT md5(coalesce(jsonb_agg(to_jsonb(r) ORDER BY id)::text, '[]')) FROM {table} r"
@@ -86,6 +131,10 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
     if module == "step_machinery_category_cost":
         assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
         verify_category_data(database)
+    if company:
+        assert re.search(r"0 failed, 0 error\(s\) of 3 tests", (work / "install.log").read_text())
+        configure_job_cost_company(work, cfg, database, unit, company)
+        verify_job_cost_data(database, company)
     seed = HERE / (scenario + "_seed.py")
     if seed.is_file():
         isolated(COMMUNITY, cfg, unit+"-seed", work/"seed.log", "shell", "-d", database,
@@ -95,17 +144,17 @@ def prepare(stage, work, module, scenario, database, port, snapshot):
 
 def exercise(work, cfg, database, scenario, case, overlay=None, *, live=False):
     log = work / ("live-flow.log" if live else "flow.log")
-    source = HERE / (f"verify_{scenario}.py" if case == "T300" else
+    source = HERE / (f"verify_{scenario}.py" if case in ("T300", "T301") else
                      "verify_machinery_dashboard.py" if case == "T296" else scenario + "_flow.py")
     payload = source.read_text(encoding="utf-8")
-    if case == "T300":
+    if case in ("T300", "T301"):
         payload = f"ROOT={str(overlay)!r}\n" + payload
     isolated(COMMUNITY, cfg, database.lower()+"-flow", log, "shell", "-d", database,
              "--no-http", "--log-level=error", payload=payload)
     assert f"CASE_FLOW_OK {case}" in log.read_text(encoding="utf-8")
 
 
-def certify(stage, case, commit, module, scenario, port, release):
+def certify(stage, case, commit, module, scenario, port, release, companion=None, company=None):
     stage.mkdir()
     stage.chmod(0o711)
     (stage/"addons").mkdir(mode=0o755)
@@ -120,26 +169,43 @@ def certify(stage, case, commit, module, scenario, port, release):
         assert manifest["commit"] == commit
     else:
         shutil.copytree(HERE.parents[1]/module, addon, ignore=shutil.ignore_patterns("__pycache__"))
-    for path in (addon, *addon.rglob("*")):
-        path.chmod(0o755 if path.is_dir() else 0o644)
+    overlays = [addon]
+    if companion:
+        provider = stage / "provider"
+        provider.mkdir(mode=0o755)
+        provider.chmod(0o755)
+        manage_management.MODULES = (JOB_COMPANION,)
+        manifest = manage_management.extract(companion, provider)
+        assert manifest["commit"] == commit
+        overlays.append(provider / JOB_COMPANION)
+    for overlay in overlays:
+        for path in (overlay, *overlay.rglob("*")):
+            path.chmod(0o755 if path.is_dir() else 0o644)
     config_hash = cfg_digest()
     snapshot = backup(stage)
     database = f"MINERIA_{case}_QA_{commit[:10].upper()}"
     try:
-        _, cfg, versions, _ = prepare(stage, stage, module, scenario, database, port, snapshot)
+        _, cfg, versions, _ = prepare(stage, stage, module, scenario, database, port, snapshot, company)
         exercise(stage, cfg, database, scenario, case, stage / "addons")
     finally:
         pg("dropdb", "--if-exists", database)
     proof = dict(commit=commit, sha256=source_hash(addon), versions=versions, source_config=config_hash, package=package)
+    if companion:
+        proof.update(companion=hashlib.sha256(companion.read_bytes()).hexdigest(),
+                     companion_tree=source_hash(stage / "provider" / JOB_COMPANION), company=company)
     (stage/"certificate.json").write_text(json.dumps(proof), encoding="utf-8")
     print("CASE_CERTIFIED", case, stage, json.dumps(proof), flush=True)
 
 
-def publish(stage, case, commit, module, scenario, port, release):
+def publish(stage, case, commit, module, scenario, port, release, companion=None, company=None):
     proof = json.loads((stage/"certificate.json").read_text(encoding="utf-8"))
     assert proof["commit"] == commit and proof["sha256"] == source_hash(stage/"addons"/module)
     if case in PACKAGE_CASES:
         assert proof["package"] == hashlib.sha256(release.read_bytes()).hexdigest()
+    if companion:
+        assert proof["companion"] == hashlib.sha256(companion.read_bytes()).hexdigest()
+        assert proof["companion_tree"] == source_hash(stage / "provider" / JOB_COMPANION)
+        assert proof["company"] == company
     assert cfg_digest() == proof["source_config"], "Mining changed since this case was certified"
     suffix = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     work = stage / ("publish-" + suffix)
@@ -148,7 +214,7 @@ def publish(stage, case, commit, module, scenario, port, release):
     database = f"MINERIA_{case}_NEXT_{suffix}"
     archive = f"MINERIA_{case}_BEFORE_{suffix}"
     snapshot = backup(work)
-    files, cfg, versions, paths = prepare(stage, work, module, scenario, database, port, snapshot)
+    files, cfg, versions, paths = prepare(stage, work, module, scenario, database, port, snapshot, company)
     exercise(work, cfg, database, scenario, case, stage / "addons")
     assert versions == proof["versions"] and proof["sha256"] == source_hash(stage/"addons"/module)
     after = files.parents[1]/"live.conf"
@@ -167,7 +233,7 @@ def publish(stage, case, commit, module, scenario, port, release):
         run("systemctl", "start", SERVICE)
         wait_for_login(8108)
         assert installed(LIVE) == versions
-        if case == "T300":
+        if case in ("T300", "T301"):
             exercise(work, LIVE_CONFIG, LIVE, scenario, case, stage / "addons", live=True)
     except Exception:
         run("systemctl", "stop", SERVICE)
@@ -190,12 +256,23 @@ def main():
     parser.add_argument("case", choices=CASES)
     parser.add_argument("commit")
     parser.add_argument("--release", type=Path)
+    parser.add_argument("--companion", type=Path)
+    parser.add_argument("--company-rates", type=Path)
     args = parser.parse_args()
     assert os.geteuid() == 0 and os.uname().nodename == "odoo-new"
     assert re.fullmatch("[0-9a-f]{40}", args.commit)
     assert bool(args.release) == (args.case in PACKAGE_CASES)
-    if args.case == "T300":
-        qa = Path("/opt/steps-validation") / ("management_development_t300d" + args.commit[:8])
+    assert bool(args.companion) == bool(args.company_rates) == (args.case == "T301")
+    company = None
+    if args.company_rates:
+        company = json.loads(args.company_rates.read_text(encoding="utf-8"))
+        assert set(company) == {"company_id", "currency", "rate_base", "rate_additional", "messages"}
+        assert type(company["company_id"]) is int and company["company_id"] > 0
+        assert re.fullmatch("[A-Z]{3}", company["currency"])
+        assert 0 < company["rate_base"] <= 100 and 0 <= company["rate_additional"] <= 100 - company["rate_base"]
+        assert company["messages"] == [11267, 11268]
+    if args.case in ("T300", "T301"):
+        qa = Path("/opt/steps-validation") / (f"management_development_{args.case.lower()}d" + args.commit[:8])
         proof = json.loads((qa / "qa_passed.json").read_text())
         assert proof["commit"] == args.commit and proof["business_preserved"]
         assert proof["release_sha256"] == hashlib.sha256(args.release.read_bytes()).hexdigest()
@@ -209,7 +286,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         stage = ROOT/f"{args.case.lower()}-{args.commit[:12]}"
         operation = certify if args.mode == "certify" else publish
-        operation(stage, args.case, args.commit, *CASES[args.case], args.release)
+        operation(stage, args.case, args.commit, *CASES[args.case], args.release, args.companion, company)
 
 
 if __name__ == "__main__":
