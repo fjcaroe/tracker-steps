@@ -1,7 +1,7 @@
 {
     "name": "Steps - Costo hora por categoría de maquinaria",
     "summary": "Costo estándar por hora en el maestro nativo de categorías",
-    "version": "18.0.1.0.0",
+    "version": "18.0.1.0.1",
     "category": "Operations/Agriculture",
     "depends": ["step_machinery"],
     "data": [

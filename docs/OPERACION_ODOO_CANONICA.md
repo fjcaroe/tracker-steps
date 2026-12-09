@@ -24,7 +24,7 @@ Previred. Ante un período ausente o ambiguo se solicita completar los datos.
 ### T300 — Costo hora por categoría de maquinaria
 
 Maquinaria → Maestros → Categorías de maquinaria abre el catálogo nativo.
-La pestaña Costo Hora configura combustible, consumos, provisiones y horas
+Seleccionar una fila abre el formulario de esa categoría. La pestaña Costo Hora configura combustible, consumos, provisiones y horas
 estándar por empresa. El resumen suma los tres costos por hora. Las líneas
 usan el maestro de conceptos de Maquinaria. La categoría y cada máquina
 conservan su propio costo estándar.
