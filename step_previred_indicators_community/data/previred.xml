@@ -1,0 +1,15 @@
+<odoo noupdate="1">
+    <record id="indicator_2026_11" model="previred.indicator">
+        <field name="name">Indicadores Previred noviembre 2026</field>
+        <field name="date">2026-11-01</field>
+        <field name="source_url">https://www.previred.com/wp-content/uploads/2026/11/Indicadores-Previsionales-Previred-Noviembre-2026.pdf</field>
+        <field name="tasa_sis">1.79</field>
+        <field name="renta_protegida">0.90</field>
+        <field name="expectativa_vida">0.71</field>
+        <field name="plazo_fijo_empleador">3.00</field>
+        <field name="plazo_indefinido_empleador">2.40</field>
+        <field name="plazo_indefinido_empleador_more_11">0.80</field>
+        <field name="tope_afiliados_afp">3729590</field>
+        <field name="tope_seguro_cesantia">5602673</field>
+    </record>
+</odoo>

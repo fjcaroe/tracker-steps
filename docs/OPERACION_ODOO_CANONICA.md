@@ -5,17 +5,21 @@
 
 Empleado → Configuración → Empleado → Puestos de Trabajos habilita Costo
 Empresa a responsables de RR. HH. El cálculo estima el presupuesto mensual
-del cargo en CLP con haberes imponibles y no imponibles, indicadores Previred
+del cargo en CLP, incluso para compañías con contabilidad en otra moneda.
+Incluye haberes imponibles y no imponibles, indicadores Previred
 del mes, tasas patronales de la compañía y su calendario hábil. Feriado usa
 5,83 % del sueldo más otros imponibles y la provisión IAS de 8,33 % del
 imponible se activa para obra o faena. Las referencias de horas extras se
 presupuestan en Otros imponibles. Los valores del maestro sirven para estimar
 costos sin generar liquidaciones ni finiquitos.
 
-`job-company-cost` certifica el formulario y el cálculo en la copia de
-Desarrollo antes de instalarlo. El piloto Community requiere su maestro
-mensual y sus tasas de compañía para calcular. La ausencia o ambigüedad
-impide generar el total; no se toma otro mes como sustituto.
+`job-company-cost` certifica el formulario y el cálculo en Desarrollo. En el
+piloto se instala el mismo paquete más `job-cost-community-parameters`, que
+habilita el maestro mensual Previred sin motor de Nómina. El T301 autoriza las
+tasas de 0,93 % base y 0,00 % adicional en la compañía del piloto. El primer
+período proviene de la publicación oficial de noviembre de 2026. Registrar
+los meses siguientes en Empleado → Configuración → Indicadores previsionales
+Previred. Ante un período ausente o ambiguo se solicita completar los datos.
 
 ### T300 — Costo hora por categoría de maquinaria
 

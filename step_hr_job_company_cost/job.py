@@ -19,7 +19,7 @@ FUND_FIELDS = {
 class HrJob(models.Model):
     _inherit = "hr.job"
 
-    step_cost_currency_id = fields.Many2one(related="company_id.currency_id", groups=HR_MANAGER)
+    step_cost_currency_id = fields.Many2one("res.currency", compute="_compute_cost_currency", groups=HR_MANAGER)
     step_cost_period = fields.Date(string="Mes de estimación", groups=HR_MANAGER)
     step_cost_calendar_id = fields.Many2one("resource.calendar", string="Horario de trabajo",
                                             check_company=True, groups=HR_MANAGER)
@@ -64,6 +64,11 @@ class HrJob(models.Model):
                    job.step_cost_other_nontaxable, job.step_cost_overtime_rate, job.step_cost_overtime_limit) < 0:
                 raise ValidationError(_("Los importes y las horas estimadas del cargo deben ser no negativos."))
 
+    def _compute_cost_currency(self):
+        currency = self.env.ref("base.CLP")
+        for job in self:
+            job.step_cost_currency_id = currency
+
     @api.depends("step_cost_wage", "step_cost_gratuity", "step_cost_other_taxable")
     def _compute_taxable(self):
         for job in self:
@@ -105,8 +110,6 @@ class HrJob(models.Model):
             return {"step_cost_status": _("Indica empresa, mes, tipo de contrato y sueldo base.")}
         if self.company_id not in self.env.companies:
             return {"step_cost_status": _("Activa la empresa del cargo para revisar su costo.")}
-        if self.step_cost_currency_id.name != "CLP":
-            return {"step_cost_status": _("El cálculo usa pesos chilenos y requiere una empresa con moneda CLP.")}
         month = self.step_cost_period.replace(day=1)
         end = month + relativedelta(months=1)
         parameters, error = self._cost_parameters(month, end)
@@ -147,7 +150,7 @@ class HrJob(models.Model):
             "step_cost_hourly": monthly / hours,
         }
 
-    @api.depends("company_id", "company_id.currency_id", "company_id.resource_calendar_id",
+    @api.depends("company_id", "company_id.resource_calendar_id",
                  "step_cost_calendar_id", "step_cost_period", "step_cost_scheme", "step_cost_wage",
                  "step_cost_other_taxable", "step_cost_taxable", "step_cost_other_nontaxable")
     def _compute_company_cost(self):

@@ -10,7 +10,7 @@ class TestJobCompanyCost(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.company = cls.env["res.company"].create({"name": "T301 Budget Company", "currency_id": cls.env.ref("base.CLP").id})
+        cls.company = cls.env["res.company"].create({"name": "T301 Budget Company", "currency_id": cls.env.ref("base.USD").id})
         cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=cls.company.ids))
         cls.job = cls.env["hr.job"].create({"name": "T301 Test Job", "company_id": cls.company.id})
         cls.calendar = cls.env["resource.calendar"].create({
@@ -24,10 +24,14 @@ class TestJobCompanyCost(TransactionCase):
         if "previred.indicator" not in self.env or "rate_base" not in self.company._fields:
             self.skipTest("Monthly statutory data provider unavailable")
         self.company.write({"rate_base": 0.93, "rate_additional": 0.25})
-        self.env["previred.indicator"].create({"name": "T301 Rates", "date": self.period,
-            "tasa_sis": 1.79, "renta_protegida": 0.9, "expectativa_vida": 0.71,
-            "plazo_fijo_empleador": 3, "plazo_indefinido_empleador": 2.4,
-            "tope_afiliados_afp": 3729590, "tope_seguro_cesantia": 5602673})
+        indicator = self.env["previred.indicator"]
+        values = {"name": "T301 Rates", "date": self.period, "tasa_sis": 1.79,
+                  "renta_protegida": 0.9, "expectativa_vida": 0.71, "plazo_fijo_empleador": 3,
+                  "plazo_indefinido_empleador": 2.4, "plazo_indefinido_empleador_more_11": 0.8,
+                  "tope_afiliados_afp": 3729590, "tope_seguro_cesantia": 5602673}
+        if "source_url" in indicator._fields:
+            values["source_url"] = "https://www.previred.com/indicadores-previsionales/"
+        indicator.create(values)
         self.env["resource.calendar.leaves"].create({"name": "T301 Holiday", "calendar_id": self.calendar.id,
             "date_from": "2030-11-01 00:00:00", "date_to": "2030-11-02 00:00:00"})
         with Form(self.job, view="hr.view_hr_job_form") as form:
@@ -39,6 +43,8 @@ class TestJobCompanyCost(TransactionCase):
             form.step_cost_other_taxable = 20000
             form.step_cost_other_nontaxable = 50000
         self.assertFalse(self.job.step_cost_status)
+        self.assertEqual(self.job.step_cost_currency_id, self.env.ref("base.CLP"))
+        self.assertEqual(self.company.currency_id, self.env.ref("base.USD"))
         self.assertEqual((self.job.step_cost_workdays, self.job.step_cost_workhours), (20, 160))
         self.assertAlmostEqual(self.job.step_cost_employer_rate, 1.18)
         self.assertEqual(self.job.step_cost_sis, 12776)

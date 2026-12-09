@@ -19,7 +19,7 @@
                         </group>
                     </group>
                     <group>
-                        <group string="Haberes mensuales">
+                        <group string="Haberes mensuales en CLP">
                             <field name="step_cost_wage"/>
                             <field name="step_cost_gratuity"/>
                             <field name="step_cost_other_taxable"/>

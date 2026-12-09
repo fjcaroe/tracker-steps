@@ -1,0 +1,67 @@
+<odoo>
+    <record id="view_previred_indicator_list" model="ir.ui.view">
+        <field name="name">previred.indicator.community.list</field>
+        <field name="model">previred.indicator</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="date"/>
+                <field name="name"/>
+                <field name="tasa_sis"/>
+                <field name="renta_protegida"/>
+                <field name="expectativa_vida"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_previred_indicator_form" model="ir.ui.view">
+        <field name="name">previred.indicator.community.form</field>
+        <field name="model">previred.indicator</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="date"/>
+                        <field name="source_url" widget="url"/>
+                    </group>
+                    <group>
+                        <group string="Seguro social y topes">
+                            <field name="tasa_sis"/>
+                            <field name="renta_protegida"/>
+                            <field name="expectativa_vida"/>
+                            <field name="tope_afiliados_afp"/>
+                            <field name="tope_seguro_cesantia"/>
+                        </group>
+                        <group string="Seguro de cesantía">
+                            <field name="plazo_fijo_empleador"/>
+                            <field name="plazo_indefinido_empleador"/>
+                            <field name="plazo_indefinido_empleador_more_11"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_previred_indicator" model="ir.actions.act_window">
+        <field name="name">Indicadores previsionales Previred</field>
+        <field name="res_model">previred.indicator</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_previred_indicator" name="Indicadores previsionales Previred"
+              parent="step_hr.menu_step_empleado_config" action="action_previred_indicator"
+              groups="hr.group_hr_manager,base.group_system" sequence="30"/>
+    <record id="view_company_employer_rates" model="ir.ui.view">
+        <field name="name">res.company.employer.rates.community.form</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="step_employer_rates" string="Instituciones de seguridad" groups="base.group_system">
+                    <group string="Aporte patronal">
+                        <field name="rate_base"/>
+                        <field name="rate_additional"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_previred_indicator_hr_manager,Consultar indicadores Previred,model_previred_indicator,hr.group_hr_manager,1,0,0,0
+access_previred_indicator_settings,Administrar indicadores Previred,model_previred_indicator,base.group_system,1,1,1,0
