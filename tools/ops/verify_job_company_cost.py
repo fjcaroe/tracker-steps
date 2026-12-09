@@ -17,14 +17,17 @@ manager = env["res.users"].search([("id", ">", 1), ("groups_id", "in", role.ids)
 assert manager
 scoped = env(user=manager.id, context=dict(env.context, allowed_company_ids=manager.company_id.ids))
 assert menu.id in scoped["ir.ui.menu"]._visible_menu_ids()
-view = env.ref("hr.view_hr_job_form")
-arch = etree.fromstring(scoped["hr.job"].get_view(view.id, "form")["arch"].encode())
+action = menu.action.with_env(scoped)
+view_id, = [view_id for view_id, view_type in action.views if view_type == "form"]
+assert "list" in [view_type for _, view_type in action.views]
+view = scoped["hr.job"].get_view(view_id, "form")
+arch = etree.fromstring(view["arch"].encode())
 assert arch.xpath("//page[@name='step_job_company_cost']//field[@name='step_cost_hourly']")
 if env.cr.dbname.startswith("MANAGEMENT_QA_"):
     company = env.ref("base.main_company")
     jobs = env["hr.job"].with_company(company)
     job = jobs.create({"name": "T301 Cost Verification", "company_id": company.id})
-    with Form(job, view=view.id) as form:
+    with Form(job, view=view["id"]) as form:
         form.step_cost_period = date(2026, 11, 1)
         form.step_cost_scheme = "project"
         form.step_cost_wage = 551000

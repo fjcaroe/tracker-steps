@@ -59,9 +59,13 @@ class TestJobCompanyCost(TransactionCase):
         self.assertFalse(self.job.step_cost_monthly)
 
     def test_hr_user_cannot_read_budget_but_can_edit_job(self):
+        groups = self.env.ref("hr.group_hr_user")
+        recruiter = self.env.ref("hr_recruitment.group_hr_recruitment_user", raise_if_not_found=False)
+        if recruiter:
+            groups |= recruiter
         user = self.env["res.users"].create({"name": "T301 HR User", "login": "t301-hr-user",
             "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)],
-            "groups_id": [Command.set(self.env.ref("hr.group_hr_user").ids)]})
+            "groups_id": [Command.set(groups.ids)]})
         job = self.job.with_user(user).with_context(allowed_company_ids=self.company.ids)
         job.write({"name": "Renamed T301 job", "company_id": self.company.id})
         with self.assertRaises(AccessError):
