@@ -472,6 +472,15 @@ solicitud. Se conserva el historial, las solicitudes previas y las relaciones
 del maestro. Probar el selector y el registro nativo en copias frescas con
 un contrato vigente, uno vencido y uno futuro antes de publicar.
 
+T298 aplica `previred-fix` en Desarrollo y SyS. Al exportar licencias,
+SIS y Expectativa de Vida toman las tasas del indicador nativo del período
+y conservan la base imponible más RIMA. Noviembre de 2026 usa 1,79 % y
+0,71 %. Certificar los campos 29 y 94 del TXT descargado desde el asistente
+con la liquidación reportada, sin recalcular ni modificar asientos o nóminas
+cerradas. La entrega 18.0.3.9.0 conserva las dependencias de 18.0.3.8.7
+instaladas en estos destinos. La rama canónica conserva la separación del
+motor en 18.0.3.9.1. Usar el mismo paquete probado, con respaldo y bloqueo.
+
 T251 autoriza el paquete `previred-indicators` en Desarrollo, Cerro el Plomo,
 QA-Cerro y SyS. La extensión de Nómina Simple Digital conserva el maestro,
 menú, permisos y formulario existentes. Comprueba el período de la
