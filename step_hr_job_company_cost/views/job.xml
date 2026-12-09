@@ -1,0 +1,56 @@
+<odoo>
+    <record id="view_hr_job_company_cost" model="ir.ui.view">
+        <field name="name">hr.job.company.cost.form</field>
+        <field name="model">hr.job</field>
+        <field name="inherit_id" ref="hr.view_hr_job_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="step_job_company_cost" string="Costo Empresa" groups="hr.group_hr_manager">
+                    <field name="step_cost_currency_id" invisible="1"/>
+                    <group>
+                        <group string="Supuestos de la estimación">
+                            <field name="step_cost_period"/>
+                            <field name="step_cost_scheme"/>
+                            <field name="step_cost_calendar_id" domain="[('company_id', 'in', [False, company_id])]"
+                                   placeholder="Horario de la empresa" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="step_cost_status" nolabel="1" invisible="not step_cost_status"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Haberes mensuales">
+                            <field name="step_cost_wage"/>
+                            <field name="step_cost_gratuity"/>
+                            <field name="step_cost_other_taxable"/>
+                            <field name="step_cost_taxable"/>
+                            <field name="step_cost_other_nontaxable"/>
+                            <field name="step_cost_overtime_rate"/>
+                            <field name="step_cost_overtime_limit"/>
+                            <div colspan="2">Para presupuestar horas extra, incorpora su importe mensual en Otros imponibles.</div>
+                        </group>
+                        <group string="Seguros y provisiones" invisible="step_cost_status">
+                            <field name="step_cost_sis"/>
+                            <field name="step_cost_sis_rate"/>
+                            <field name="step_cost_insurance"/>
+                            <field name="step_cost_insurance_rate"/>
+                            <field name="step_cost_employer"/>
+                            <field name="step_cost_employer_rate"/>
+                            <field name="step_cost_vacation"/>
+                            <field name="step_cost_vacation_rate"/>
+                            <field name="step_cost_ias"/>
+                            <field name="step_cost_ias_rate"/>
+                        </group>
+                    </group>
+                    <group string="Costos estimados en CLP" invisible="step_cost_status">
+                        <field name="step_cost_workdays"/>
+                        <field name="step_cost_workhours"/>
+                        <field name="step_cost_monthly"/>
+                        <field name="step_cost_daily"/>
+                        <field name="step_cost_hourly"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
