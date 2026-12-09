@@ -481,6 +481,14 @@ cerradas. La entrega 18.0.3.9.0 conserva las dependencias de 18.0.3.8.7
 instaladas en estos destinos. La rama canónica conserva la separación del
 motor en 18.0.3.9.1. Usar el mismo paquete probado, con respaldo y bloqueo.
 
+T299 aplica `previred-fix` en Desarrollo y SyS. Para empresas sin CCAF,
+el importe vigente de la liquidación se conserva en el campo 22 y se copia
+al campo 73 como crédito IPS. No se acumula un crédito previo. Certificar
+el TXT del asistente con las dos liquidaciones reportadas de noviembre de
+2026 y conservar la nómina. La entrega 18.0.3.9.2 mantiene el proveedor de
+nómina de los destinos y la rama canónica conserva su separación en
+18.0.3.9.3. Usar el mismo paquete certificado con respaldo y bloqueo.
+
 T251 autoriza el paquete `previred-indicators` en Desarrollo, Cerro el Plomo,
 QA-Cerro y SyS. La extensión de Nómina Simple Digital conserva el maestro,
 menú, permisos y formulario existentes. Comprueba el período de la
