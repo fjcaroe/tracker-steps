@@ -1441,6 +1441,7 @@ def main():
                 if SHIPPING_ANALYTIC_BASELINE is not None:
                     assert shipping_analytic_baseline(database) == SHIPPING_ANALYTIC_BASELINE, (
                         'Concurrent change to eligible export notes, shipments or analytic accounts')
+                if SHIPPING_ANALYTIC_BASELINE is not None or args.kind == 'previred-fix':
                     with (backup / 'database.dump').open('rb') as stream:
                         run('pg_restore', '--file=/dev/null', stdin=stream)
                 if args.kind == 'reception-excel' and installed.get('step_packing_ticket_revision') == '18.0.1.2.13':
