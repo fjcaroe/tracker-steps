@@ -1,0 +1,59 @@
+<odoo>
+    <record id="view_machinery_category_cost_form" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.category.cost.form</field>
+        <field name="model">fleet.vehicle.model.category</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_category_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <notebook>
+                    <page name="step_category_hourly_cost" string="Costo Hora">
+                        <group>
+                            <field name="step_cost_company_id" options="{'no_open': True}"/>
+                        </group>
+                        <group>
+                            <group string="Combustible">
+                                <field name="step_fuel_product_id" domain="[('company_id', 'in', [False, step_cost_company_id])]"/>
+                                <field name="step_fuel_liters_per_hour"/>
+                                <field name="step_fuel_unit_cost"/>
+                                <field name="step_fuel_hour_cost"/>
+                            </group>
+                            <group string="Consumos mensuales">
+                                <field name="step_consumption_hour_cost"/>
+                                <field name="step_monthly_consumption_ids" nolabel="1" colspan="2"
+                                       context="{'default_kind': 'consumption', 'default_company_id': step_cost_company_id}">
+                                    <list editable="bottom">
+                                        <field name="name" optional="show"/>
+                                        <field name="service_id" domain="[('company_id', 'in', [False, parent.step_cost_company_id])]"/>
+                                        <field name="monthly_amount"/>
+                                        <field name="hourly_amount"/>
+                                    </list>
+                                </field>
+                            </group>
+                        </group>
+                        <group>
+                            <group string="Proporción mensual (provisión)">
+                                <field name="step_provision_hour_cost"/>
+                                <field name="step_monthly_provision_ids" nolabel="1" colspan="2"
+                                       context="{'default_kind': 'provision', 'default_company_id': step_cost_company_id}">
+                                    <list editable="bottom">
+                                        <field name="name" optional="show"/>
+                                        <field name="service_id" domain="[('company_id', 'in', [False, parent.step_cost_company_id])]"/>
+                                        <field name="monthly_amount"/>
+                                        <field name="hourly_amount"/>
+                                    </list>
+                                </field>
+                            </group>
+                            <group string="Resumen por hora máquina">
+                                <field name="step_standard_monthly_hours"/>
+                                <field name="step_standard_hour_cost"/>
+                            </group>
+                        </group>
+                    </page>
+                </notebook>
+            </xpath>
+        </field>
+    </record>
+    <menuitem id="menu_machinery_categories" name="Categorías de maquinaria"
+              parent="step_machinery.step_machinery_maestros" action="fleet.fleet_vehicle_model_category_action"
+              sequence="25" groups="fleet.fleet_group_user"/>
+</odoo>

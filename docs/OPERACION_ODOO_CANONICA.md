@@ -1,6 +1,20 @@
 # Operación y publicación de Odoo
 
 
+### T300 — Costo hora por categoría de maquinaria
+
+Maquinaria → Maestros → Categorías de maquinaria abre el catálogo nativo.
+La pestaña Costo Hora configura combustible, consumos, provisiones y horas
+estándar por empresa. El resumen suma los tres costos por hora. Las líneas
+usan el maestro de conceptos de Maquinaria. La categoría y cada máquina
+conservan su propio costo estándar.
+
+El paquete `machinery-category-cost` se certifica en Desarrollo general.
+Para el piloto Community, `release_mining_case.py certify T300 <commit>
+--release <paquete>` repite el formulario, la configuración y el cálculo
+en una copia independiente. Publicar con el mismo archivo y verificar la
+navegación y el formulario en ambos destinos. Alcance: Desarrollo y piloto.
+
 ### T293 — Auditoría de bodega minera
 
 El piloto Community muestra Auditoría de bodega. La auditoría guarda bodega,

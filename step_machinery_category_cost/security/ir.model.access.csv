@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_machinery_category_cost_line_user,Componentes de categoría - consulta,model_step_machinery_category_cost_line,fleet.fleet_group_user,1,0,0,0
+access_machinery_category_cost_line_manager,Componentes de categoría - edición,model_step_machinery_category_cost_line,fleet.fleet_group_manager,1,1,1,1
