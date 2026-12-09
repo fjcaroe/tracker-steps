@@ -534,6 +534,8 @@ class Dataset:
     eligible_payslip_count: int = 0
     #: Trabajadores que el motor entregó y el core descartó por no elegibles.
     dropped_count: int = 0
+    #: Indicadores nativos consultados una sola vez por lote.
+    monthly_indicators: Optional[Dict[str, Decimal]] = field(default=None, repr=False)
 
     # -- conteos ------------------------------------------------------------
 
