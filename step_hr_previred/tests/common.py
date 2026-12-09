@@ -183,9 +183,9 @@ class PreviredCase(TransactionCase):
                      contract_date_end=False, contract_state="open"):
         """Liquidación con contrato, que es de donde sale el departamento.
 
-        Nace en `done` porque el extractor sólo exporta liquidaciones
-        validadas; las pruebas que quieren ejercitar el filtro pasan otro
-        estado explícitamente.
+        Materializa los días mientras la liquidación está abierta y luego
+        fija su estado de exportación. El motor protege los días de una
+        liquidación cerrada contra un recálculo posterior.
 
         Para el caso de dos contratos en el mismo período se puede pasar un
         `contract` ya creado, o fechas y estado de contrato explícitos: el
@@ -230,6 +230,7 @@ class PreviredCase(TransactionCase):
             "date_to": date_to,
         })
         if state and payslip.state != state:
+            payslip.flush_recordset(["worked_days_line_ids"])
             payslip.state = state
         return payslip
 
