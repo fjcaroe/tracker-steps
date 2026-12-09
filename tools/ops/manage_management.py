@@ -579,7 +579,7 @@ def main():
         assert args.kind in ('previred-simpledigital', 'previred-revision') and args.environment in ('development', 'sys')
         PREVIRED_RULE_PLAN = json.loads(args.previred_retroactive_rules.read_text())
     if args.previred_cases:
-        assert args.kind in ('previred-simpledigital', 'previred-movement-dates', 'previred-revision')
+        assert args.kind in ('previred-simpledigital', 'previred-movement-dates', 'previred-revision', 'previred-fix')
         PREVIRED_CASES = json.loads(args.previred_cases.read_text())
     if args.kind in ('previred-simpledigital', 'previred-movement-dates', 'previred-revision') and args.environment == 'sys':
         assert PREVIRED_CASES, 'Verify the reported customer case before publication'
@@ -1074,7 +1074,7 @@ def main():
                 baseline['shared_modules'][name] = {'version': version, 'sha256': tree_hash(source)}
     if TICKET_REVISION == 'payroll-days':
         baseline['allowance_rules'] = query(database, "SELECT md5(string_agg(to_jsonb(r)::text, '' ORDER BY r.id)) FROM hr_salary_rule r JOIN ir_model_data d ON d.res_id=r.id WHERE d.model='hr.salary.rule' AND d.module='l10n_cl_simpledigital_payroll' AND d.name IN ('hr_rule_colocation','hr_rule_movility')")
-    if args.kind in ('previred-simpledigital', 'previred-movement-dates', 'previred-revision'):
+    if args.kind in ('previred-simpledigital', 'previred-movement-dates', 'previred-revision', 'previred-fix'):
         baseline['previred_cases'] = PREVIRED_CASES
         baseline['previred_retroactive_rules'] = PREVIRED_RULE_PLAN
     if args.kind == 'packing-proforma-policy':

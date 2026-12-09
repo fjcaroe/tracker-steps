@@ -632,6 +632,33 @@ class TestDataset(PreviredCase):
             principal[previred.F_UNEMPLOYMENT_EMPLOYER - 1], "13020")
         self.assertEqual(principal[previred.F_MUTUAL_CONTRIBUTION - 1], "0")
 
+    def test_medical_leave_uses_monthly_sis_and_life_expectancy(self):
+        if "previred.indicator" not in self.env:
+            self.skipTest("Simple Digital monthly indicators are not installed")
+        self.date_from, self.date_to = date(2026, 11, 1), date(2026, 11, 30)
+        indicators = self.env["previred.indicator"]
+        monthly = indicators.search([
+            ("date", ">=", self.date_from), ("date", "<=", self.date_to),
+        ], order="date desc, id desc", limit=1)
+        if not monthly:
+            monthly = indicators.create({"name": "Indicadores de prueba", "date": self.date_to})
+        employee = self.make_employee("Licencia parcial T298", "12345678-5", self.dep_admin)
+        self.make_payslip(employee, self.dep_admin, date_from=self.date_from, date_to=self.date_to)
+        for rates, expected in (((1.79, 0.71), ("11875", "4710")),
+                                ((1.80, 0.70), ("11942", "4644"))):
+            with self.subTest(rates=rates):
+                monthly.write({"tasa_sis": rates[0], "expectativa_vida": rates[1]})
+                row = make_row(dv="5", overrides={
+                    previred.F_AFP_CODE: "29", previred.F_AFP_TAXABLE: "461294",
+                    previred.F_RIMA: "202125", previred.F_SIS_CONTRIBUTION: "11809",
+                    previred.F_LIFE_EXPECTANCY: "4777",
+                })
+                principal = self.build([row], spec_version="98").records[0].principal
+                self.assertEqual((principal[previred.F_SIS_CONTRIBUTION - 1],
+                                  principal[previred.F_LIFE_EXPECTANCY - 1]), expected)
+                self.assertEqual(principal[previred.F_RIMA - 1], "202125")
+                self.assertEqual(principal[previred.F_PROTECTED_RETURN - 1], "4152")
+
     def test_protected_return_excludes_rima_and_stale_motor_amount(self):
         """T59: el campo 95 depende del mes trabajado, aunque cambie RIMA."""
         employee = self.make_employee("Renta protegida T59", "12345678-5",

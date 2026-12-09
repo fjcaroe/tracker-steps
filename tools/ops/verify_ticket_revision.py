@@ -17,6 +17,10 @@ if 'step_hr_previred' in EXPECTED:
             assert arch.xpath("//field[@name='step_employee_rut']"), (model, kind)
     menu = env.ref('l10n_cl_simpledigital_payroll.menu_hr_payroll_previred_txt')
     assert menu.action.res_model == 'step.previred.export.wizard'
+    wizard_form = etree.fromstring(env[menu.action.res_model].get_view(view_type='form')['arch'].encode())
+    assert wizard_form.xpath("//field[@name='date_from']")
+    if CASES:
+        exec((Path(PROBE_TOOLS) / 'check_payroll_ticket_flows.py').read_text())
 else:
     arch = etree.fromstring(env['stock.quant.package'].get_view(view_type='form')['arch'].encode())
     for name in ('step_export_shipment_ids', 'step_guide_ids', 'step_invoice_ids', 'step_dus_shipment_ids', 'step_bl_shipment_ids', 'step_packing_production_id', 'step_packing_line_id', 'step_process_type_id', 'step_process_order_id', 'step_packing_partner_id'):

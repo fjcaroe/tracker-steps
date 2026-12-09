@@ -157,6 +157,8 @@ def life_expectancy_rate(period):
     RIMA = 673.750, el campo 94 esperado es 4.851 = 673.750 × 0,72 %.
     """
     value = str(period or "").replace("-", "")[:6]
+    if value == "202611":
+        return "0.71"  # Indicadores publicados por Previred para noviembre.
     if value >= "202608":
         return "0.72"
     if value >= "202508":
@@ -185,6 +187,8 @@ def sis_rate(period):
     empleador. Confirmada por los archivos de revisión de PreviRed de los
     tickets S&S 2026-09: 1.205.761 × 1,78 % = 21.463 (Somed) y
     542.500 × 1,78 % = 9.657 (Serv. Bienestar)."""
+    if str(period or "").replace("-", "")[:6] == "202611":
+        return "1.79"  # Indicadores publicados por Previred para noviembre.
     return "1.78"
 
 

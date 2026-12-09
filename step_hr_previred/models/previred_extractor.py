@@ -775,10 +775,13 @@ class PreviredExtractor(models.AbstractModel):
                     previred.field_label(position), old or "0", value))
             row[position - 1] = value
 
-        _set(previred.F_SIS_CONTRIBUTION,
-             _contribution(previred.sis_rate(dataset.period)))
-        _set(previred.F_LIFE_EXPECTANCY,
-             _contribution(previred.life_expectancy_rate(dataset.period)))
+        indicator = self._monthly_previred_indicator(payslip, dataset)
+        for position, field, fallback in (
+                (previred.F_SIS_CONTRIBUTION, "tasa_sis", previred.sis_rate),
+                (previred.F_LIFE_EXPECTANCY, "expectativa_vida",
+                 previred.life_expectancy_rate)):
+            rate = getattr(indicator, field, 0) if indicator else 0
+            _set(position, _contribution(rate if rate > 0 else fallback(dataset.period)))
         _set(previred.F_UNEMPLOYMENT_TAXABLE, base)
         _set(previred.F_UNEMPLOYMENT_EMPLOYER,
              _contribution(previred.unemployment_employer_rate(
@@ -822,19 +825,25 @@ class PreviredExtractor(models.AbstractModel):
         return bool(getattr(entry_type, "is_leave", False)) and (
             "licencia" in name)
 
+    def _monthly_previred_indicator(self, payslip, dataset):
+        """Usa el indicador nativo del período que se declara."""
+        if "previred.indicator" not in self.env:
+            return False
+        model = self.env["previred.indicator"].sudo()
+        start = datetime.strptime(dataset.period, "%Y%m").date()
+        domain = [("date", ">=", start),
+                  ("date", "<", start + relativedelta(months=1))]
+        if "company_id" in model._fields:
+            domain.append(("company_id", "in", [False, payslip.company_id.id]))
+        return model.search(domain, order="date desc, id desc", limit=1)
+
     def _medical_leave_minimum_wage(self, payslip, dataset):
         """Lee el indicador mensual existente; conserva el respaldo histórico."""
-        if "previred.indicator" in self.env:
-            model = self.env["previred.indicator"].sudo()
-            start = datetime.strptime(dataset.period, "%Y%m").date()
-            domain = [("date", ">=", start),
-                      ("date", "<", start + relativedelta(months=1))]
-            if "company_id" in model._fields:
-                domain.append(("company_id", "in", [False, payslip.company_id.id]))
-            indicator = model.search(domain, order="date desc, id desc", limit=1)
+        indicator = self._monthly_previred_indicator(payslip, dataset)
+        if indicator:
             for name in ("ingreso_minimo_mensual", "sueldo_minimo",
                          "ingreso_minimo", "trab_dependiente_independiente"):
-                if indicator and name in model._fields and indicator[name] > 0:
+                if name in indicator._fields and indicator[name] > 0:
                     return Decimal(str(indicator[name]))
         return previred.minimum_wage(dataset.period)
 
