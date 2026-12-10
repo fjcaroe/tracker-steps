@@ -69,12 +69,13 @@ class MonthlyPackingPrices(models.TransientModel):
         if self.date_end < self.date_start or self.date_start.strftime('%Y-%m') != self.date_end.strftime('%Y-%m'):
             raise ValidationError(_('Seleccione un período válido dentro del mismo mes.'))
         prices = self.step_monthly_pricelist_id
-        reader = self.env['step.producer.advance.prepare'].new({
+        reader = self.env['step.producer.advance.prepare'].create({
             'company_id': self.company_id.id, 'basis': self.step_monthly_basis,
             'date_from': self.date_start, 'date_to': self.date_end,
             'producer_ids': [Command.set(self.producer_ids.ids)],
             'species_ids': [Command.set(prices.especie_id.ids)],
             'pricelist_id': prices.id, 'proforma_date': self.step_monthly_price_date,
+            'net_due': self.step_monthly_price_date, 'vat_due': self.step_monthly_price_date,
         })
         source_rows = reader._source_rows()
         tags = self.env['stock.quant.package'].browse(sorted({row['tag_id'] for row in source_rows}))
@@ -102,7 +103,9 @@ class MonthlyPackingPrices(models.TransientModel):
         rate = self.env.context['_monthly_pricing_rate']
         currency = self.company_id.currency_id
         groups = defaultdict(list)
-        for row in reader._price_rows(fresh) if fresh else []:
+        priced = reader._price_rows(fresh) if fresh else []
+        reader.unlink()
+        for row in priced:
             row.update(species_name=prices.especie_id.display_name,
                        pricelist_id=prices.id, source_currency_id=prices.currency_id.id,
                        exchange_rate=rate, price_unit=row['source_price'] * rate,
