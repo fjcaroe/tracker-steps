@@ -175,6 +175,11 @@ def shipping_analytic_baseline(database):
     """))
 
 
+def run_ppe_catalog_migration(source, database):
+    script = source / 'step_mining_ppe_catalog' / 'migration.py'
+    run('sudo', '-u', 'postgres', '/usr/bin/python3.10', '-', database, input=script.read_bytes())
+
+
 def snapshot(database):
     if TICKET_REVISION == 'mining-ppe-catalog':
         from ppe_catalog_snapshot import snapshot_catalog
@@ -1295,8 +1300,7 @@ def main():
             if args.kind == 'reception-revision':
                 packing_schema('prepare',qa_db,staged,stage)
             if args.kind == 'mining-ppe-catalog':
-                run('sudo','-u','postgres','/usr/bin/python3.10',
-                    str(staged/'step_mining_ppe_catalog'/'migration.py'), qa_db)
+                run_ppe_catalog_migration(staged, qa_db)
             if args.kind == 'product-bpa':
                 run('sudo','-u','postgres','/usr/bin/python3.10',str(BPA_SOURCE/'migrate_schema.py'),'prepare',qa_db)
             if args.kind == 'agriculture-records':
@@ -1534,8 +1538,7 @@ def main():
                 if args.kind == 'reception-revision':
                     packing_schema('prepare',database,release_root,stage)
                 if args.kind == 'mining-ppe-catalog':
-                    run('sudo','-u','postgres','/usr/bin/python3.10',
-                        str(release_root/'step_mining_ppe_catalog'/'migration.py'), database)
+                    run_ppe_catalog_migration(release_root, database)
                 if args.kind == 'product-bpa':
                     run('sudo','-u','postgres','/usr/bin/python3.10',str(BPA_SOURCE/'migrate_schema.py'),'prepare',database)
                 if args.kind == 'agriculture-records':
