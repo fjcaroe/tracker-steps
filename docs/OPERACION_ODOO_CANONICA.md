@@ -1,6 +1,32 @@
 # Operación y publicación de Odoo
 
 
+### T302 — Presupuesto por proyecto minero
+
+Minería → Proyectos usa proyectos y tareas nativos. Marcar Proyecto de
+minería para habilitar sus objetivos específicos y totales, con fechas
+planificadas, gerente de proyecto y contrato comercial vinculado al pedido
+de venta confirmado. En cada tarea, la pestaña Presupuesto registra
+maquinaria, camiones, trabajadores y gastos o servicios. Un rango aplica la
+cantidad diaria de la partida a todos sus días. Usar rangos consecutivos o
+partidas de un día para variar la cantidad. La maquinaria usa horas, días o
+kilómetros. Los camiones calculan viajes y distancia. La mano de obra usa
+personas por turno. Cada partida usa el costo vigente del producto en la
+compañía. El factor de consumo traduce la operación a unidades del producto.
+
+Minería → Configuración → Dólar presupuestario abre el maestro mensual de
+Gestión y Costos. Un administrador de Gestión y Costos registra la tasa de
+la compañía. Seleccionar esa tasa desde el proyecto para mostrar ambos
+totales. El piloto usa el maestro como complemento Community. Su moneda
+contable se conserva en USD. Las tasas contables reales siguen en la tabla
+nativa de monedas de Odoo.
+
+Certificar el paquete `mining-project-budget` en copia privada de Desarrollo.
+`release_mining_case.py certify T302 <commit> --release <paquete>
+--companion <mining-budget-rate-provider>` verifica el mismo paquete y su
+proveedor en una copia del piloto. Publicar ambos con los certificados y
+comprobar el formulario de proyecto y la pestaña Presupuesto desde el menú.
+
 ### T301 — Costo empresa por cargo
 
 Empleado → Configuración → Empleado → Puestos de Trabajos habilita Costo
