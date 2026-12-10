@@ -13,6 +13,33 @@ class Project(models.Model):
     _inherit = "project.project"
 
     mining_project = fields.Boolean(string="Proyecto de minería")
+    mining_budget_date = fields.Date(
+        string="Fecha de creación del presupuesto",
+        help="Fecha efectiva del presupuesto. Las partidas pueden comenzar desde esta fecha.",
+    )
+
+    @api.model
+    def default_get(self, field_names):
+        values = super().default_get(field_names)
+        if "mining_budget_date" in field_names and values.get("mining_project"):
+            values.setdefault("mining_budget_date", fields.Date.context_today(self))
+        return values
+
+    @api.model_create_multi
+    def create(self, values_list):
+        for values in values_list:
+            if values.get("mining_project", self.env.context.get("default_mining_project")):
+                values.setdefault("mining_budget_date", fields.Date.context_today(self))
+        return super().create(values_list)
+
+    def write(self, values):
+        if values.get("mining_project") and "mining_budget_date" not in values:
+            undated = self.filtered(lambda project: not project.mining_budget_date)
+            if undated:
+                super(Project, undated).write(dict(values, mining_budget_date=fields.Date.context_today(self)))
+                return super(Project, self - undated).write(values)
+        return super().write(values)
+
     mining_contract_id = fields.Many2one(
         "sale.order", string="Contrato comercial", check_company=True,
         domain="[('company_id', '=', company_id), ('state', '=', 'sale')]",
@@ -82,8 +109,11 @@ class Project(models.Model):
             project.mining_total_clp = total if company_currency == project.mining_clp_id else total * quote
             project.mining_total_usd = total if company_currency == project.mining_usd_id else total / quote if quote else 0
 
-    @api.constrains("mining_project", "date_start", "date", "company_id")
+    @api.constrains("mining_project", "date_start", "date", "company_id", "mining_budget_date")
     def _check_mining_plan(self):
+        for project in self.filtered("mining_project"):
+            if not project.mining_budget_date or project.mining_budget_date > fields.Date.context_today(project):
+                raise ValidationError(_("La fecha del presupuesto es obligatoria y debe ser hoy o anterior."))
         self.sudo().mining_budget_line_ids._check_plan()
 
 
@@ -185,11 +215,19 @@ class BudgetLine(models.Model):
 
     @api.constrains("task_id", "date_start", "date_end", "kind", "category_id", "job_id", "unit")
     def _check_plan(self):
+        projects = self.sudo().task_id.project_id
+        if projects:
+            # Serialize edits to the effective date with writes to budget lines.
+            self.env.cr.execute("SELECT id FROM project_project WHERE id=ANY(%s) ORDER BY id FOR NO KEY UPDATE",
+                                [projects.ids])
+            self.env.cr.execute("UPDATE project_project SET write_date=write_date WHERE id=ANY(%s)", [projects.ids])
         for line in self:
             project = line.task_id.project_id
             if not (project.mining_project and project.company_id
                     and project.company_id.currency_id in (self.env.ref("base.CLP") | self.env.ref("base.USD"))):
                 raise ValidationError(_("La tarea debe pertenecer a un proyecto minero con empresa en CLP o USD."))
+            if project.mining_budget_date and line.date_start < project.mining_budget_date:
+                raise ValidationError(_("La partida no puede comenzar antes de la fecha del presupuesto."))
             if (project.date_start and line.date_start < project.date_start
                     or project.date and line.date_end > project.date):
                 raise ValidationError(_("La partida debe quedar dentro de las fechas del proyecto."))

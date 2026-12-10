@@ -44,7 +44,7 @@
         <field name="arch" type="xml">
             <xpath expr="//field[@name='user_id']" position="after">
                 <field name="mining_project"/>
-                <field name="create_date" string="Fecha de creación" invisible="not mining_project" readonly="1"/>
+                <field name="mining_budget_date" invisible="not mining_project" required="mining_project"/>
                 <field name="mining_contract_id" invisible="not mining_project" options="{'no_create': True}"/>
                 <field name="mining_days" invisible="not mining_project"/>
             </xpath>

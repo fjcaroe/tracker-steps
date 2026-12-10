@@ -1,9 +1,12 @@
+from freezegun import freeze_time
+
 from odoo import Command
 from odoo.exceptions import ValidationError
 from odoo.tests import Form, TransactionCase, tagged
 
 
 @tagged("post_install", "-at_install")
+@freeze_time("2026-12-10 12:00:00")
 class TestMiningBudget(TransactionCase):
 
     def setUp(self):
@@ -13,7 +16,7 @@ class TestMiningBudget(TransactionCase):
         self.company = self.env["res.company"].create({"name": "T302 CLP", "currency_id": self.clp.id})
         self.project = self.env["project.project"].create({
             "name": "T302 Relave", "mining_project": True, "company_id": self.company.id,
-            "date_start": "2026-12-01", "date": "2026-12-31",
+            "date_start": "2026-12-01", "date": "2026-12-31", "mining_budget_date": "2026-12-01",
         })
         self.task = self.env["project.task"].create({"name": "Transporte", "project_id": self.project.id})
         self.product = self.env["product.product"].with_company(self.company).create({
@@ -71,3 +74,23 @@ class TestMiningBudget(TransactionCase):
                 "kind": "expense", "product_id": self.product.id,
                 "date_start": "2027-01-01", "date_end": "2027-01-01", "count": 1,
             })]
+
+    def test_budget_date_allows_retroactive_lines_and_protects_existing_dates(self):
+        with Form(self.project) as form:
+            form.mining_budget_date = "2026-12-03"
+        entered = self.project.create_date
+        with self.assertRaisesRegex(ValidationError, "antes de la fecha del presupuesto"), self.cr.savepoint():
+            self.task.mining_budget_line_ids = [Command.create({
+                "kind": "expense", "product_id": self.product.id,
+                "date_start": "2026-12-02", "date_end": "2026-12-03",
+            })]
+        self.task.mining_budget_line_ids = [Command.create({
+            "kind": "expense", "product_id": self.product.id,
+            "date_start": "2026-12-03", "date_end": "2026-12-04",
+        })]
+        with self.assertRaisesRegex(ValidationError, "antes de la fecha del presupuesto"), self.cr.savepoint():
+            self.project.mining_budget_date = "2026-12-04"
+        with self.assertRaisesRegex(ValidationError, "hoy o anterior"), self.cr.savepoint():
+            self.project.mining_budget_date = "2026-12-11"
+        self.assertEqual(str(self.project.mining_budget_date), "2026-12-03")
+        self.assertEqual(self.project.create_date, entered)

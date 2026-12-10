@@ -196,7 +196,7 @@ def snapshot(database):
                 elif table in ('stock_move', 'stock_quant'):
                     row = "(to_jsonb(t)-'step_count_plan_id')"
             if TICKET_REVISION == 'mining-project-budget' and table == 'project_project':
-                row = "(to_jsonb(t)-ARRAY['mining_project','mining_contract_id','mining_rate_id'])"
+                row = "(to_jsonb(t)-ARRAY['mining_project','mining_contract_id','mining_rate_id','mining_budget_date'])"
             if TICKET_REVISION == 'job-company-cost' and table == 'hr_job':
                 row = ("(to_jsonb(t)-ARRAY['step_cost_period','step_cost_calendar_id','step_cost_scheme',"
                        "'step_cost_wage','step_cost_gratuity','step_cost_other_taxable','step_cost_other_nontaxable',"
@@ -828,7 +828,8 @@ def main():
         TICKET_REVISION = args.kind
         MODULES = ('step_mining_project_budget',)
         BUSINESS = ('project_project', 'project_task', 'sale_order', 'sale_order_line',
-                    'product_product', 'product_template', 'res_currency_rate', 'step_management_exchange_rate')
+                    'product_product', 'product_template', 'res_currency_rate', 'step_management_exchange_rate',
+                    'step_mining_project_budget_line')
     if args.kind == 'job-company-cost':
         assert args.environment == 'development', 'T301 standard rollout is Development only'
         TICKET_REVISION = args.kind
