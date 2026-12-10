@@ -1384,6 +1384,7 @@ def main():
     release_root = Path('/opt/steps-managed/releases') / args.environment / proof['commit']
     if args.action == 'deploy':
         assert args.backup_root.is_absolute() and args.backup_root.is_dir(), 'Select an existing backup directory'
+        args.backup_root = args.backup_root.resolve()
         if args.kind == 'producer-advances':
             assert args.pdf_review and args.pdf_review.is_file(), 'Review the T175 summary and large annex PDF pages before publication'
             review = json.loads(args.pdf_review.read_text(encoding='utf-8-sig'))
@@ -1534,7 +1535,7 @@ def main():
                 assert result.returncode == 0 and 'Modules loaded.' in text and not errors(text, allowed_missing), str(log)
                 if args.environment == 'qa-cerro':
                     from provision_cerro_qa import restore_cron_neutralization
-                    restore_cron_neutralization(database, backup)
+                    restore_cron_neutralization(database, backup, backup_root=args.backup_root)
                 if args.kind == 'reception-revision':
                     packing_schema('finalize',database,release_root,stage)
                 if args.kind == 'product-bpa':

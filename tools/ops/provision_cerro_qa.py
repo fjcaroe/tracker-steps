@@ -88,10 +88,11 @@ def verify_neutralization(database):
     assert query(database,'SELECT count(*) FROM fetchmail_server WHERE active')=='0'
 
 
-def restore_cron_neutralization(database, backup):
+def restore_cron_neutralization(database, backup, *, backup_root=Path('/opt/steps_backups')):
     """Restore QA's cron flags after dependency XML reloads, under caller's lease."""
     assert os.geteuid() == 0 and database == DB
-    assert backup and backup.resolve() == backup and backup.parent == Path('/opt/steps_backups')
+    assert backup_root.is_absolute() and backup_root.resolve() == backup_root
+    assert backup and backup.resolve() == backup and backup.parent == backup_root
     assert backup.name.startswith('management_qa-cerro_') and not backup.is_symlink()
     snapshot = backup/'database.dump'
     with snapshot.open('rb') as stream:
