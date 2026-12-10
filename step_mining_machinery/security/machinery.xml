@@ -1,0 +1,12 @@
+<odoo>
+    <record id="rule_mining_logs_company" model="ir.rule">
+        <field name="name">Registros mineros por compañía</field>
+        <field name="model_id" ref="step_machinery.model_step_hrs_machinery"/>
+        <field name="domain_force">['|', ('step_mining_work', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_mining_log_lines_company" model="ir.rule">
+        <field name="name">Líneas mineras por compañía</field>
+        <field name="model_id" ref="step_machinery.model_step_hrs_machinery_line"/>
+        <field name="domain_force">['|', ('machinery_id.step_mining_work', '=', False), ('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

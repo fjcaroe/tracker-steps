@@ -15,6 +15,22 @@ Certificar el mismo paquete de proformas y anticipos en Desarrollo y en copias
 de Cerro El Plomo y QA-Cerro. En el asistente mensual verificar el selector, la
 aceptación, el cálculo por fuente y el DTE 46 con retención antes de publicar.
 
+### T310 — Horas de maquinaria y traslado en minería
+
+Maquinaria → Horas Máquina Minería usa el registro y los estados existentes.
+Elegir el proyecto minero de la compañía, una categoría y un equipo de esa
+categoría. El empleado debe ser operador en maquinaria o chofer en camiones
+y camionetas. Marcar la categoría en el maestro de flota según corresponda.
+Usar productos que sean labores y estén marcados como Tarea de minería.
+La actividad se trae de la labor. En camiones se captura producto y cantidad,
+con la unidad del producto. La lectura se convierte en kilómetros para
+transporte. Registrar horas efectivas para aplicar el costeo por hora vigente.
+La pestaña Costeo dólares usa la tasa contable de la fecha del registro.
+
+Certificar `mining-machinery` en Desarrollo y el mismo paquete en el piloto
+Community con `release_mining_case.py` T310, después de publicar T309.
+Las categorías nativas existentes se clasifican en el candidato del piloto.
+
 ### T309 — Personal habilitado para maquinaria minera
 
 En Ajustes → Compañías, marcar Compañía de minería para mostrar Minería en el
