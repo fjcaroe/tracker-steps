@@ -8,6 +8,7 @@ class TestMiningPersonnel(TransactionCase):
         company = self.env.company
         employee = self.env["hr.employee"].create({
             "name": "T309", "company_id": company.id, "country_id": self.env.ref("base.cl").id,
+            "identification_id": "11.111.111-1", "gender": "other", "birthday": "1990-01-01",
         })
         self.assertFalse(employee.step_mining_company)
 
