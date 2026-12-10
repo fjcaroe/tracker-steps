@@ -356,7 +356,7 @@ class TestProducerAdvances(FruitProformaCase):
     def test_received_price_warning_lists_zero_and_missing_products_before_exclusion(self):
         included, _receipt = self._raw()
         zero = self._commercial_product()
-        missing = zero.copy({'name': 'QA305 Sin regla', 'default_code': 'QA305-MISSING'})
+        missing = zero.copy({'name': 'QA305 Sin regla'})
         self._raw(300, product=zero)
         self._raw(300, product=zero)
         self._raw(300, product=missing)
@@ -369,7 +369,7 @@ class TestProducerAdvances(FruitProformaCase):
             self._advance(wizard)
         text = str(warning.exception)
         self.assertEqual(text.count(zero.default_code), 1)
-        self.assertIn(missing.default_code, text)
+        self.assertIn(missing.name, text)
         self.assertIn(wizard.pricelist_id.display_name, text)
         self.assertIn('Exclusiones', text)
         self.assertEqual(orders.search_count(domain), before)
