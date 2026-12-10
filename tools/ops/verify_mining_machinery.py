@@ -18,7 +18,9 @@ assert {
     "step_mining_product_id", "step_mining_activity_id", "step_mining_quantity",
     "step_mining_kilometers", "step_mining_cost_usd",
 } <= set(arch.xpath("//field/@name"))
-assert set(arch.xpath("//header/button/@name")) >= {"action_progress", "action_listo", "action_cost", "action_conta"}
+assert set(arch.xpath("//header/button/@name")) >= {"action_progress", "action_listo", "action_cost"}
+combined = env["ir.ui.view"].browse(view_id)._get_combined_arch()
+assert combined.xpath("//header/button[@name='action_conta'][@groups='account.group_account_user']")
 
 if env.cr.dbname.startswith("MINERIA_"):
     assert env.company.step_mining_company
