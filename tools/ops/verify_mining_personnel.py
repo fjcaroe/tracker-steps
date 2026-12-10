@@ -32,6 +32,7 @@ if database.startswith(("MANAGEMENT_QA_DEVELOPMENT_", "MINERIA_T309_QA_", "MINER
         company.step_mining_company = True
     employee = employees.create({
         "name": "T309 QA", "company_id": company.id, "country_id": env.ref("base.cl").id,
+        "identification_id": "11.111.111-1", "gender": "other", "birthday": "1990-01-01",
     })
     with Form(employee, view=form_id or None) as form:
         form.step_mining_license_class = "A4"
