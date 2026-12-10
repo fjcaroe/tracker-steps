@@ -104,6 +104,7 @@ class MonthlyPackingPrices(models.TransientModel):
         groups = defaultdict(list)
         for row in reader._price_rows(fresh) if fresh else []:
             row.update(species_name=prices.especie_id.display_name,
+                       pricelist_id=prices.id, source_currency_id=prices.currency_id.id,
                        exchange_rate=rate, price_unit=row['source_price'] * rate,
                        amount=row['source_amount'] * rate)
             groups[(row['producer_id'], row['species_id'], currency.id, row['dte'], row['retention_id'])].append(row)

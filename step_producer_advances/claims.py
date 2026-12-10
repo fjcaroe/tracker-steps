@@ -118,6 +118,8 @@ class PurchaseOrder(models.Model):
             if (order.step_advance_basis or 'processed') != basis:
                 tags.add(row['tag_id'])
                 cross_basis.update(origins.get(row.get('input_tag_id') or row['tag_id'], ()))
+        monthly_receipts = self._monthly_receipt_purchases(company, packages.browse(sorted(origin_ids)))
+        cross_basis.update(monthly_receipts.step_fruit_tag_ids.ids)
         if basis == 'received':
             received = set().union(*(origins.get(row['tag_id'], set()) for row in rows))
             cross_basis.update(self._advance_monthly_raw_roots(company, received))
