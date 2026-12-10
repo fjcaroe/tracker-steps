@@ -26,11 +26,12 @@ CASES = {
     "T300": ("step_machinery_category_cost", "machinery_category_cost", 8140),
     "T301": ("step_hr_job_company_cost", "job_company_cost", 8141),
     "T302": ("step_mining_project_budget", "mining_project_budget", 8142),
+    "T304": ("step_mining_project_budget", "mining_project_budget", 8144),
     "T303": ("step_stock_count_policy", "stock_count_policy", 8143),
 }
 
-PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303"}
-TESTED_CASES = {"T300", "T301", "T302", "T303"}
+PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304"}
+TESTED_CASES = {"T300", "T301", "T302", "T303", "T304"}
 TESTED_MODULES = {CASES[case][0] for case in TESTED_CASES}
 JOB_COMPANION = "step_previred_indicators_community"
 RATE_PROVIDER = "step_management_costs"
@@ -105,7 +106,7 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
         assert query(LIVE, "SELECT to_regclass('public.previred_indicator') IS NULL") == "t"
     provider_root = stage / "provider"
     if module == CASES["T302"][0]:
-        assert RATE_PROVIDER not in before, "Preserve the existing rate provider"
+        assert (RATE_PROVIDER in before) == upgrading, "Preserve the existing rate provider"
         assert {"project", "sale_project", "fleet", "hr", "purchase", "account"} <= before.keys()
     if module == CASES["T303"][0]:
         assert {"stock", "calendar"} <= before.keys()
@@ -161,6 +162,8 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
         assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
         verify_native_data(database, ("project_project", "project_task", "sale_order", "sale_order_line",
                                       "product_product", "product_template", "res_currency_rate"))
+        if upgrading:
+            verify_native_data(database, ("step_mining_project_budget_line", "step_management_exchange_rate"))
     if module == CASES["T303"][0]:
         assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
         verify_native_data(database, ("product_category", "product_template", "product_product", "stock_quant",

@@ -13,6 +13,15 @@ Certificarlo en Desarrollo y en las copias de Cerro y QA-Cerro antes de publicar
 Comprobar la versión, el menú, la vista del asistente y el flujo de preparación,
 incluido el reintento con una exclusión manual en las copias.
 
+### T304 — Fecha efectiva del presupuesto minero
+
+En el proyecto minero, Fecha de creación del presupuesto admite hoy o una
+fecha anterior. Cada partida conserva los límites del proyecto y debe empezar
+en la fecha del presupuesto o después. Para presupuestos previos, la fecha
+inicial preserva las partidas ya registradas y la fecha de creación nativa.
+Certificar `mining-project-budget` en Desarrollo. Usar `release_mining_case.py`
+con T304 y el mismo paquete para actualizar el piloto y su proveedor vigente.
+
 ### T303 — Política de toma de inventario
 
 En la categoría de producto se configura la frecuencia. El producto muestra
