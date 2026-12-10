@@ -487,7 +487,7 @@ class TestProducerAdvances(FruitProformaCase):
         self._processed(raw=raw, species=self.retained_species)
         with self.assertRaisesRegex(UserError, 'No hay kilos disponibles'):
             self._advance()
-        with self.assertRaisesRegex(ValidationError, 'kilos recibidos'):
+        with self.assertRaisesRegex(ValidationError, 'facturas vinculadas'):
             self._wizard().action_prepare_bills()
 
     def test_closed_ot_and_split_raw_tag_do_not_duplicate_received_fruit(self):
