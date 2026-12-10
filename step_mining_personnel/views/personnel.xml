@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_company_form_mining" model="ir.ui.view">
+        <field name="name">res.company.form.mining</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="step_mining" string="Minería" groups="base.group_system">
+                    <group>
+                        <field name="step_mining_company"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_employee_form_mining" model="ir.ui.view">
+        <field name="name">hr.employee.form.mining</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='personal_information']" position="after">
+                <field name="step_mining_company" invisible="1"/>
+                <page name="step_mining_personnel" string="Minería"
+                      groups="hr.group_hr_user" invisible="not step_mining_company">
+                    <group>
+                        <group string="Licencia de conducir">
+                            <field name="step_mining_license_class"/>
+                            <field name="step_mining_license_number"/>
+                            <field name="step_mining_license_expiry"/>
+                            <field name="driving_license" string="Imagen de la licencia"/>
+                        </group>
+                        <group string="Habilitación">
+                            <field name="step_mining_operator"/>
+                            <field name="step_mining_driver"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

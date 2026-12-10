@@ -1,6 +1,19 @@
 # Operación y publicación de Odoo
 
 
+### T309 — Personal habilitado para maquinaria minera
+
+En Ajustes → Compañías, marcar Compañía de minería para mostrar Minería en el
+formulario de sus empleados. Recursos Humanos registra tipo, número, vencimiento
+e imagen nativa de la licencia y marca Chofer, Operador de maquinaria o ambos
+según la habilitación. La ficha de empleados de otras compañías conserva sus
+pestañas generales y los datos de licencia se mantienen en Recursos Humanos.
+
+Certificar el paquete `mining-personnel` en una copia de Desarrollo y el mismo
+paquete en la copia del piloto Community mediante `release_mining_case.py` T309.
+En el piloto se activa el ajuste de la compañía existente RentaMaq Teck dentro
+del candidato certificado. Comprobar el menú y el formulario al publicar.
+
 ### T306 y T307 — Catálogo de EPP en cargos y labores mineras
 
 Protección Laboral → Grupo EPP administra el maestro y qué protege cada grupo.

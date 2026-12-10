@@ -26,13 +26,14 @@ CASES = {
     "T300": ("step_machinery_category_cost", "machinery_category_cost", 8140),
     "T301": ("step_hr_job_company_cost", "job_company_cost", 8141),
     "T302": ("step_mining_project_budget", "mining_project_budget", 8142),
+    "T309": ("step_mining_personnel", "mining_personnel", 8147),
     "T306": ("step_mining_ppe_catalog", "mining_ppe_catalog", 8146),
     "T304": ("step_mining_project_budget", "mining_project_budget", 8144),
     "T303": ("step_stock_count_policy", "stock_count_policy", 8143),
 }
 
-PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304", "T306"}
-TESTED_CASES = {"T300", "T301", "T302", "T303", "T304", "T306"}
+PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304", "T306", "T309"}
+TESTED_CASES = {"T300", "T301", "T302", "T303", "T304", "T306", "T309"}
 TESTED_MODULES = {CASES[case][0] for case in TESTED_CASES}
 JOB_COMPANION = "step_previred_indicators_community"
 RATE_PROVIDER = "step_management_costs"
@@ -102,6 +103,17 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
     upgrading = module in before
     if module == "step_machinery_category_cost":
         assert "step_machinery" in before
+    if module == CASES["T309"][0]:
+        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
+        verify_native_data(database, ("res_company", "hr_employee"))
+        payload = '''
+companies = env["res.company"].search([])
+assert len(companies) == 1 and companies.name == "RentaMaq Teck"
+companies.step_mining_company = True
+env.cr.commit()
+'''
+        isolated(COMMUNITY, cfg, unit + "-company", work / "company.log", "shell", "-d", database,
+                 "--no-http", "--log-level=error", payload=payload)
     if company:
         assert "step_hr" in before and JOB_COMPANION not in before and not upgrading
         assert query(LIVE, "SELECT to_regclass('public.previred_indicator') IS NULL") == "t"
