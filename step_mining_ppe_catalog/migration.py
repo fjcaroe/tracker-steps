@@ -52,7 +52,10 @@ def prepare(cr):
     ))
     for old, new in FIELDS.items():
         rename_column(cr, TABLE, old, new)
-        cr.execute("UPDATE ir_model_fields SET name=%s WHERE model_id=%s AND name=%s", (new, model_id, old))
+        cr.execute(
+            "UPDATE ir_model_fields SET name=%s, state='base' WHERE model_id=%s AND name=%s",
+            (new, model_id, old),
+        )
     rename_column(cr, "product_template", OLD_LINK, LINK)
     cr.execute(
         "UPDATE ir_model_fields SET name=%s, state='base', related=replace(related,%s,%s) "
