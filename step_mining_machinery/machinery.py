@@ -19,6 +19,10 @@ class MachineryLog(models.Model):
         "project.project", string="Proyecto", check_company=True, ondelete="restrict", index=True,
     )
 
+    step_mining_cost_line_ids = fields.One2many(
+        related="hrs_machinery_line", string="Líneas de costeo", readonly=True,
+    )
+
     def write(self, vals):
         if "step_mining_work" in vals and any(item.step_mining_work != vals["step_mining_work"] for item in self):
             raise ValidationError(_("El tipo de registro de maquinaria se define al crearlo."))

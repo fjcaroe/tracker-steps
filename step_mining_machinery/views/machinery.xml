@@ -53,9 +53,12 @@
             <xpath expr="//page[@name='hrs_machinery_line_cost']//field[@name='labor_id']" position="replace">
                 <field name="step_mining_task_id" optional="show"/>
             </xpath>
+            <xpath expr="//page[@name='hrs_machinery_line_cost']/field[@name='hrs_machinery_line']" position="attributes">
+                <attribute name="name">step_mining_cost_line_ids</attribute>
+            </xpath>
             <xpath expr="//page[@name='hrs_machinery_line_cost']" position="after">
                 <page name="step_mining_cost_usd" string="Costeo dólares" invisible="state not in ('costed', 'accounted')">
-                    <field name="hrs_machinery_line" readonly="1">
+                    <field name="step_mining_cost_line_ids" readonly="1">
                         <list>
                             <field name="machinery_ids"/>
                             <field name="step_mining_task_id"/>

@@ -25,12 +25,12 @@ class TestMiningMachinery(TransactionCase):
             "model_id": cls.env["fleet.vehicle.model"].create({
                 "name": "T310 Truck", "brand_id": brand.id, "category_id": cls.truck_category.id,
             }).id, "company_id": cls.company.id, "odometer_unit": "kilometers",
-            "step_product_id": fuel.id,
+            "step_product_id": fuel.id, "category_id": cls.truck_category.id,
         })
         cls.machine = cls.env["fleet.vehicle"].create({
             "model_id": cls.env["fleet.vehicle.model"].create({
                 "name": "T310 Machine", "brand_id": brand.id, "category_id": cls.machine_category.id,
-            }).id, "company_id": cls.company.id,
+            }).id, "company_id": cls.company.id, "category_id": cls.machine_category.id,
         })
         cls.driver = cls.env["hr.employee"].create({
             "name": "T310 Driver", "company_id": cls.company.id, "step_mining_driver": True,
