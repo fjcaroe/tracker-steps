@@ -79,6 +79,10 @@ class TestMiningMachinery(TransactionCase):
         self.assertEqual(line.total_machine_cost, 16000)
         self.assertEqual(line.step_mining_cost_usd, 16000 if self.company.currency_id == usd else 16)
         self.assertEqual(line.step_mining_fuel_usd, line.step_mining_cost_usd)
+        self.assertFalse(self.truck.driver_id)
+        self.assertTrue(self.env["fleet.vehicle.odometer"].search_count([
+            ("vehicle_id", "=", self.truck.id), ("value", "=", 180),
+        ]))
 
     def test_driver_cannot_be_assigned_to_a_machine(self):
         with self.assertRaisesRegex(ValidationError, "empleado habilitado"), self.cr.savepoint():

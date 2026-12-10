@@ -2,6 +2,21 @@ from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 
+_MINING_ODOMETER = object()
+
+
+class FleetOdometer(models.Model):
+    _inherit = "fleet.vehicle.odometer"
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if self.env.context.get("_step_mining_odometer") is _MINING_ODOMETER:
+            # Fleet's odometer driver is a writable related contact field.
+            # The mining operator is already stored on the equipment log line.
+            vals_list = [{key: value for key, value in vals.items() if key != "driver_id"} for vals in vals_list]
+        return super().create(vals_list)
+
+
 class FleetCategory(models.Model):
     _inherit = "fleet.vehicle.model.category"
 
@@ -100,6 +115,25 @@ class MachineryLogLine(models.Model):
     step_mining_hour_cost_usd = fields.Monetary(
         string="Costo por hora USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
     )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        registers = self.env["step.hrs.machinery"].browse(
+            list({vals["machinery_id"] for vals in vals_list if vals.get("machinery_id")})
+        )
+        mining_ids = set(registers.filtered("step_mining_work").ids)
+        if not mining_ids:
+            return super().create(vals_list)
+        mining, other = [], []
+        for index, vals in enumerate(vals_list):
+            bucket = mining if vals.get("machinery_id") in mining_ids else other
+            bucket.append((index, vals))
+        created = {}
+        for entries, model in ((mining, self.with_context(_step_mining_odometer=_MINING_ODOMETER)), (other, self)):
+            if entries:
+                records = super(MachineryLogLine, model).create([vals for _, vals in entries])
+                created.update((index, record.id) for (index, _), record in zip(entries, records))
+        return self.browse([created[index] for index in range(len(vals_list))])
 
     @api.depends("step_mining_vehicle_kind", "odometer_init", "odometer_end")
     def _compute_mining_kilometers(self):
