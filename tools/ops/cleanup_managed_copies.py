@@ -103,12 +103,17 @@ def inventory(targets, cutoff):
     published = {name: {manifest(path / 'deployment.json').get('commit') for path in backups}
                  for name, backups in groups.items()}
     backups = {}
+    recovery_candidates = {}
     copies = []
     retained_backups = {}
     for name, paths in groups.items():
         retained_backups[name] = [str(path) for path in paths[-2:]]
         old = [str(path) for path in paths[:-2] if path.stat().st_mtime < cutoff
                and not referenced(references, str(path))]
+        recovery_candidates[name] = [
+            str(path) for path in reversed(paths)
+            if (path / 'filestore').is_dir() and (path / 'database.dump').is_file()
+        ]
         if old:
             backups[name] = old
     protected = {target['database'] for target in targets.values()}
@@ -133,7 +138,8 @@ def inventory(targets, cutoff):
         dump = stage / 'source.dump'
         if dump.is_file() and local_path(dump, VALIDATION):
             copies.append({'target': target, 'database': database, 'stage': str(stage), 'dump': str(dump)})
-    return {'old_backups': backups, 'retained_backups': retained_backups, 'completed_copies': copies}
+    return {'old_backups': backups, 'retained_backups': retained_backups,
+            'recovery_candidates': recovery_candidates, 'completed_copies': copies}
 
 
 def fingerprint(path, algorithm):
@@ -218,6 +224,31 @@ def apply(plan, targets, cutoff, receipt):
         temporary.replace(receipt)
 
     references = runtime_references()
+    for target, paths in plan['old_backups'].items():
+        # Keep the two newest snapshots and two independently verified
+        # recovery sets. Recent database-only releases can coexist with them.
+        verified = {}
+        for name in current['recovery_candidates'][target]:
+            try:
+                verified[name] = verify_retained_backup(Path(name), targets[target]['database'])
+            except (AssertionError, OSError, ValueError, subprocess.CalledProcessError):
+                continue
+            if len(verified) == 2:
+                break
+        if len(verified) < 2:
+            result['skipped'].append({'target': target, 'reason': 'fewer than two complete recovery sets'})
+            continue
+        result['retained_backups'][target] = list(verified.values())
+        for name in paths:
+            if name in verified:
+                continue
+            if name not in current['old_backups'].get(target, ()) or referenced(references, name):
+                result['skipped'].append({'backup': name, 'reason': 'changed or in use'})
+                continue
+            remove_path(Path(name), BACKUPS)
+            result['removed_backups'].append(name)
+            save()
+    references = runtime_references()
     for copy in plan['completed_copies']:
         database = copy['database']
         if copy not in current['completed_copies'] or referenced(references, copy['stage'], database):
@@ -233,23 +264,6 @@ def apply(plan, targets, cutoff, receipt):
         save()
         if len(result['retired_databases']) % 20 == 0:
             print('PRIVATE_DATABASES_RETIRED', len(result['retired_databases']), flush=True)
-    references = runtime_references()
-    for target, paths in plan['old_backups'].items():
-        protected = current['retained_backups'][target]
-        try:
-            assert len(protected) == 2
-            result['retained_backups'][target] = [
-                verify_retained_backup(Path(name), targets[target]['database']) for name in protected]
-        except (AssertionError, OSError, ValueError, subprocess.CalledProcessError) as error:
-            result['skipped'].append({'target': target, 'reason': 'retained backup: ' + type(error).__name__})
-            continue
-        for name in paths:
-            if name not in current['old_backups'].get(target, ()) or referenced(references, name):
-                result['skipped'].append({'backup': name, 'reason': 'changed or in use'})
-                continue
-            remove_path(Path(name), BACKUPS)
-            result['removed_backups'].append(name)
-            save()
     save()
     print('CLEANUP_DONE', json.dumps({'retired_databases': len(result['retired_databases']),
         'removed_backups': len(result['removed_backups']), 'skipped': len(result['skipped']),
