@@ -353,6 +353,31 @@ class TestProducerAdvances(FruitProformaCase):
         self.assertEqual(bill.invoice_line_ids.quantity, 1000)
         self.assertEqual(self._stock_counts(), before)
 
+    def test_received_price_warning_lists_zero_and_missing_products_before_exclusion(self):
+        included, _receipt = self._raw()
+        zero = self._commercial_product()
+        missing = zero.copy({'name': 'QA305 Sin regla', 'default_code': 'QA305-MISSING'})
+        self._raw(300, product=zero)
+        self._raw(300, product=zero)
+        self._raw(300, product=missing)
+        self._rule(0, product_tmpl_id=zero.product_tmpl_id.id)
+        wizard = self._received_wizard()
+        orders = self.env['purchase.order']
+        domain = [('step_advance_proforma', '=', True)]
+        before = orders.search_count(domain)
+        with self.assertRaises(UserError) as warning:
+            self._advance(wizard)
+        text = str(warning.exception)
+        self.assertEqual(text.count(zero.default_code), 1)
+        self.assertIn(missing.default_code, text)
+        self.assertIn(wizard.pricelist_id.display_name, text)
+        self.assertIn('Exclusiones', text)
+        self.assertEqual(orders.search_count(domain), before)
+        wizard.excluded_product_ids = zero | missing
+        quote = self._advance(wizard)
+        self.assertEqual(quote.step_fruit_tag_ids, included)
+        self.assertEqual(quote.step_advance_excluded_product_ids, zero | missing)
+
     def test_received_exclusion_does_not_return_or_change_a_mixed_existing_draft(self):
         included, _receipt = self._raw()
         iqf = self._commercial_product()

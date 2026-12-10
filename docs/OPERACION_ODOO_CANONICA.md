@@ -1,6 +1,18 @@
 # Operación y publicación de Odoo
 
 
+### T305 — Productos sin tarifa en anticipos de fruta
+
+El flujo de Anticipos conserva los criterios de precio vigentes. Al preparar una
+proforma, el aviso reúne los productos cuya regla aplicable falta o devuelve un
+precio no positivo. Identifica la lista y dirige al campo Exclusiones del asistente.
+La validación bloquea el guardado hasta corregir las tarifas o escoger las exclusiones.
+
+El paquete `advance-price-validation` contiene solo `step_producer_advances`.
+Certificarlo en Desarrollo y en las copias de Cerro y QA-Cerro antes de publicar.
+Comprobar la versión, el menú, la vista del asistente y el flujo de preparación,
+incluido el reintento con una exclusión manual en las copias.
+
 ### T303 — Política de toma de inventario
 
 En la categoría de producto se configura la frecuencia. El producto muestra

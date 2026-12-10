@@ -4,6 +4,9 @@ from odoo.exceptions import UserError, ValidationError
 from .claims import RECEIPT_BASES
 
 
+class AdvancePriceError(UserError):
+    """A receipt or tag has no usable price for its product."""
+
 
 def producer_bill_product(product, company):
     kg = product.env.ref('uom.product_uom_kgm')
@@ -134,14 +137,14 @@ class Pricelist(models.Model):
             candidates.append((key, rule))
         if not candidates:
             if caliber:
-                raise UserError(_('Sin precio para %(product)s, calibre %(caliber)s, mercado %(market)s, embalaje %(packaging)s y fecha %(date)s.',
+                raise AdvancePriceError(_('Sin precio para %(product)s, calibre %(caliber)s, mercado %(market)s, embalaje %(packaging)s y fecha %(date)s.',
                                   product=product.display_name, caliber=caliber.display_name,
                                   market=market.display_name or '-', packaging=packaging.display_name or '-', date=day))
             if self.env.context.get('advance_basis') in RECEIPT_BASES:
-                raise UserError(_('La lista no tiene una tarifa aplicable a %(product)s recibido el %(date)s. '
+                raise AdvancePriceError(_('La lista no tiene una tarifa aplicable a %(product)s recibido el %(date)s. '
                                   'Configure un precio por kilo para el producto recibido y su embalaje si corresponde.',
                                   product=product.display_name, date=day))
-            raise UserError(_('No hay precio de anticipo para %(product)s, mercado %(market)s, embalaje %(packaging)s y fecha %(date)s. Revise la lista y el mercado de la tarja.',
+            raise AdvancePriceError(_('No hay precio de anticipo para %(product)s, mercado %(market)s, embalaje %(packaging)s y fecha %(date)s. Revise la lista y el mercado de la tarja.',
                 product=product.display_name, market=market.display_name or '-',
                 packaging=packaging.display_name or '-', date=day))
         candidates.sort(key=lambda value: value[0])
@@ -157,7 +160,9 @@ class Pricelist(models.Model):
                 raise UserError(_('Las reglas de descuento o fórmula requieren un producto con unidad de peso. Use precio fijo por kg para embalajes contados en cajas.'))
             price = rule._compute_price(product, kilos, kg, fields.Datetime.to_datetime(day), currency=self.currency_id)
         if price <= 0:
-            raise UserError(_('El precio por kilo debe ser mayor a cero.'))
+            raise AdvancePriceError(_('El precio por kilo debe ser mayor a cero para %(product)s, mercado %(market)s, embalaje %(packaging)s y fecha %(date)s.',
+                product=product.display_name, market=market.display_name or '-',
+                packaging=packaging.display_name or '-', date=day))
         return price, rule
 
 

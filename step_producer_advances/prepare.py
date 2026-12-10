@@ -10,7 +10,7 @@ from odoo.osv import expression
 from odoo.tools import float_compare
 from odoo.addons.step_packing_fruit_proforma.purchase import _controlled
 from odoo.addons.step_packing_fruit_proforma.species import purchase_taxes
-from .pricelist import producer_bill_product
+from .pricelist import AdvancePriceError, producer_bill_product
 from .claims import BASIS, RECEIPT_BASES, lock_companies, source_key
 
 
@@ -227,15 +227,20 @@ class PrepareAdvance(models.TransientModel):
     def _price_rows(self, rows):
         kg = self.env.ref('uom.product_uom_kgm')
         self.pricelist_id._advance_exchange_rate(self.company_id, self.proforma_date)
+        missing_prices = set()
         for row in rows:
             product = self.env['product.product'].browse(row['priced_product_id']).with_company(self.company_id)
             market = self.env['step.fruit.market'].browse(row['market_id'])
             packaging = self.env['product.packaging'].browse(row['packaging_id'])
             species = self.env['step.especie'].browse(row['species_id'])
             variety = self.env['step.variedad'].browse(row['variety_id'])
-            price, rule = self.pricelist_id.with_context(
-                advance_variety_group=variety.grupo_variedad_id.id, advance_basis=self.basis)._advance_price(
-                product, market, packaging, row['quantity'], fields.Date.to_date(row['receipt_day']), species)
+            try:
+                price, rule = self.pricelist_id.with_context(
+                    advance_variety_group=variety.grupo_variedad_id.id, advance_basis=self.basis)._advance_price(
+                    product, market, packaging, row['quantity'], fields.Date.to_date(row['receipt_day']), species)
+            except AdvancePriceError as error:
+                missing_prices.add(error.args[0])
+                continue
             billed, account = producer_bill_product(product, self.company_id)
             subject, retention = species._fruit_vat_policy_for(self.company_id, validate=True)
             taxes = purchase_taxes(billed, self.company_id, subject, retention)
@@ -245,6 +250,13 @@ class PrepareAdvance(models.TransientModel):
                 price_unit=converted, amount=converted * row['quantity'], source_price=price,
                 source_amount=price * row['quantity'], price_rule_id=rule.id,
                 expense_id=account.id, tax_ids=taxes.ids, dte='46' if subject else '33', retention_id=retention.id)
+        if missing_prices:
+            raise UserError(_(
+                'Hay productos sin tarifa válida en la lista %(pricelist)s.\n\n%(details)s\n\n'
+                'Corrija la tarifa o seleccione los productos en Exclusiones y vuelva a preparar las proformas.',
+                pricelist=self.pricelist_id.display_name,
+                details='\n'.join(f'• {message}' for message in sorted(missing_prices)),
+            ))
         return rows
 
     def action_prepare(self):
