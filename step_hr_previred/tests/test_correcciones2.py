@@ -38,7 +38,7 @@ class TestCampo13(PreviredCase):
             "number_of_hours": days * 8,
         })
 
-    def _one(self, worked, field13_override=None, annexes=0):
+    def _one(self, worked, field13_override=None, annexes=0, **contract_values):
         """Un trabajador con su liquidación y `worked` líneas de días.
 
         `worked` es una lista de tuplas `(code, days[, name, is_leave])`.
@@ -46,7 +46,7 @@ class TestCampo13(PreviredCase):
         """
         employee = self.make_employee("Maria Riquelme", "10339402-3",
                                       self.dep_agri)
-        payslip = self.make_payslip(employee, self.dep_agri)
+        payslip = self.make_payslip(employee, self.dep_agri, **contract_values)
         payslip.worked_days_line_ids.unlink()
         for spec in worked:
             self._worked(payslip, *spec)
@@ -121,6 +121,25 @@ class TestCampo13(PreviredCase):
             dataset.records[0].principal[previred.F_WORKED_DAYS - 1], "0")
         self.assertNotIn("worked_days_source_missing",
                          [i.code for i in dataset.errors])
+
+    def test_medical_leave_until_termination_reports_zero_days(self):
+        dataset = self._one([
+            ("LIC", 16, "Licencia Médica", True),
+            ("OUT", 15, "Fuera de contrato"),
+        ], field13_override="14", annexes=1, contract_date_end="2026-08-16",
+            contract_state="close")
+        self.assertEqual({row[previred.F_WORKED_DAYS - 1]
+                          for row in dataset.records[0].rows}, {"0"})
+        self.assertNotIn("worked_days_source_missing", [issue.code for issue in dataset.errors])
+
+    def test_terminated_contract_with_unrecognized_days_still_blocks(self):
+        dataset = self._one([
+            ("LIC", 16, "Licencia Médica", True),
+            ("OUT", 14, "Fuera de contrato"),
+            ("UNCONTROLLED", 1, "Otro tipo de entrada"),
+        ], field13_override="", contract_date_end="2026-08-16",
+            contract_state="close")
+        self.assertIn("worked_days_source_missing", [issue.code for issue in dataset.errors])
 
     def test_six_point_zero_serialises_as_six(self):
         dataset = self._one([("WORK100", 6.0, "Asistencia")])

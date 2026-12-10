@@ -1,6 +1,6 @@
 {
     "name": "Steps - Previred por departamento",
-    "version": "18.0.3.9.3",
+    "version": "18.0.3.9.5",
     "category": "Human Resources/Payroll",
     "summary": "TXT Previred consolidado o por departamento, más Excel de revisión",
     "description": """

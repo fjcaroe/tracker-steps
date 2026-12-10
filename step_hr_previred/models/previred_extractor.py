@@ -930,7 +930,9 @@ class PreviredExtractor(models.AbstractModel):
           pérdida de dato sino el modelo de 30 días del formato.
         * Si todas las líneas con días son ausencias (p. ej. licencia médica
           todo el mes), el campo 13 es `0`: la persona trabajó 0 días.
-        * Si hay días en líneas que no son ausencia ni asistencia (p. ej.
+        * Una licencia médica con fin de contrato dentro del período también
+          declara 0 cuando los únicos días restantes son «Fuera de contrato».
+        * Si hay otros días en líneas que no son ausencia ni asistencia (p. ej.
           «Fuera de contrato») y ninguna de asistencia, no se inventa un valor
           (ni días calendario, ni el rango de la liquidación, ni
           «30 − ausencias»): se informa un error preciso que identifica la
@@ -974,13 +976,20 @@ class PreviredExtractor(models.AbstractModel):
                 days = 30
             value = str(days)
         elif worked_days_lines:
-            non_leave = worked_days_lines.filtered(
-                lambda line: not line.work_entry_type_id.is_leave
-                and (line.number_of_days or 0) > 0)
-            if not non_leave:
-                # Todas las líneas con días son ausencias (p. ej. licencia
-                # médica todo el mes): 0 días trabajados es el valor correcto,
-                # no una fuente faltante.
+            positive_days = worked_days_lines.filtered(
+                lambda line: (line.number_of_days or 0) > 0)
+            non_leave = positive_days.filtered(
+                lambda line: not line.work_entry_type_id.is_leave)
+            contract = payslip.contract_id
+            ended_in_period = (
+                contract.state == "close" and contract.date_end
+                and payslip.date_from <= contract.date_end < payslip.date_to)
+            if not non_leave or (
+                ended_in_period
+                and all(line.work_entry_type_id.code == "OUT" for line in non_leave)
+                and any(self._is_medical_leave_entry(line.work_entry_type_id)
+                        for line in positive_days)
+            ):
                 value = "0"
             else:
                 # Hay líneas con días que no son ausencia ni asistencia (p. ej.

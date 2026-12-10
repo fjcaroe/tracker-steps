@@ -602,6 +602,13 @@ cerradas. La entrega 18.0.3.9.0 conserva las dependencias de 18.0.3.8.7
 instaladas en estos destinos. La rama canónica conserva la separación del
 motor en 18.0.3.9.1. Usar el mismo paquete probado, con respaldo y bloqueo.
 
+T308 aplica `previred-fix` en Desarrollo y SyS. Con licencia médica,
+contrato cerrado dentro del período y días restantes Fuera de contrato, el
+campo 13 declara cero cuando no hay asistencia. Validar el TXT de la empresa
+informada, sus movimientos de licencia y término y los campos de cotización
+antes de publicar. La entrega 18.0.3.9.4 conserva el proveedor instalado y la
+rama canónica mantiene la separación en 18.0.3.9.5.
+
 T299 aplica `previred-fix` en Desarrollo y SyS. Para empresas sin CCAF,
 el importe vigente de la liquidación se conserva en el campo 22 y se copia
 al campo 73 como crédito IPS. No se acumula un crédito previo. Certificar
