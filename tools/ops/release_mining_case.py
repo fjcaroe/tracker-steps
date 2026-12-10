@@ -104,22 +104,6 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
     upgrading = module in before
     if module == "step_machinery_category_cost":
         assert "step_machinery" in before
-    if module == CASES["T309"][0]:
-        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
-        verify_native_data(database, ("res_company", "hr_employee"))
-        payload = '''
-companies = env["res.company"].search([])
-assert len(companies) == 1 and companies.name == "RentaMaq Teck"
-companies.step_mining_company = True
-env.cr.commit()
-'''
-        isolated(COMMUNITY, cfg, unit + "-company", work / "company.log", "shell", "-d", database,
-                 "--no-http", "--log-level=error", payload=payload)
-    if module == CASES["T310"][0]:
-        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
-        verify_native_data(database, ("fleet_vehicle", "fleet_vehicle_model_category", "fleet_vehicle_odometer",
-                                      "step_hrs_machinery", "step_hrs_machinery_line", "project_project",
-                                      "account_move", "account_move_line"))
     if company:
         assert "step_hr" in before and JOB_COMPANION not in before and not upgrading
         assert query(LIVE, "SELECT to_regclass('public.previred_indicator') IS NULL") == "t"
@@ -191,6 +175,22 @@ env.cr.commit()
         assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
         verify_native_data(database, ("hr_job", "hr_employee", "product_template", "product_product",
                                       "product_category", "stock_move", "stock_quant"))
+    if module == CASES["T309"][0]:
+        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
+        verify_native_data(database, ("res_company", "hr_employee"))
+        payload = '''
+companies = env["res.company"].search([])
+assert len(companies) == 1 and companies.name == "RentaMaq Teck"
+companies.step_mining_company = True
+env.cr.commit()
+'''
+        isolated(COMMUNITY, cfg, unit + "-company", work / "company.log", "shell", "-d", database,
+                 "--no-http", "--log-level=error", payload=payload)
+    if module == CASES["T310"][0]:
+        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
+        verify_native_data(database, ("fleet_vehicle", "fleet_vehicle_model_category", "fleet_vehicle_odometer",
+                                      "step_hrs_machinery", "step_hrs_machinery_line", "project_project",
+                                      "account_move", "account_move_line"))
     if company:
         assert re.search(r"0 failed, 0 error\(s\) of 3 tests", (work / "install.log").read_text())
         configure_job_cost_company(work, cfg, database, unit, company)
