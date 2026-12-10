@@ -61,6 +61,14 @@
                             <field name="step_mining_task_id"/>
                             <field name="hrs_maquina" sum="Horas"/>
                             <field name="step_mining_usd_id" column_invisible="1"/>
+                            <field name="step_mining_fuel_usd" sum="Combustible USD" optional="show"/>
+                            <field name="step_mining_oil_usd" sum="Aceite y lubricantes USD" optional="show"/>
+                            <field name="step_mining_spare_usd" sum="Repuestos USD" optional="show"/>
+                            <field name="step_mining_corrective_usd" sum="Mantención correctiva USD" optional="show"/>
+                            <field name="step_mining_labor_usd" sum="Mano de obra USD" optional="show"/>
+                            <field name="step_mining_rental_usd" sum="Arriendo USD" optional="show"/>
+                            <field name="step_mining_preventive_usd" sum="Mantención preventiva USD" optional="show"/>
+                            <field name="step_mining_depreciation_usd" sum="Depreciación USD" optional="show"/>
                             <field name="step_mining_cost_usd" sum="Total USD"/>
                             <field name="step_mining_hour_cost_usd"/>
                         </list>

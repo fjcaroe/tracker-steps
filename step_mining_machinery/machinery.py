@@ -66,6 +66,30 @@ class MachineryLogLine(models.Model):
     step_mining_quantity = fields.Float(string="Cantidad", digits="Product Unit of Measure")
     step_mining_kilometers = fields.Float(string="Kilómetros", compute="_compute_mining_kilometers")
     step_mining_usd_id = fields.Many2one("res.currency", compute="_compute_mining_usd")
+    step_mining_fuel_usd = fields.Monetary(
+        string="Combustible USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
+    step_mining_oil_usd = fields.Monetary(
+        string="Aceite y lubricantes USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
+    step_mining_spare_usd = fields.Monetary(
+        string="Repuestos USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
+    step_mining_corrective_usd = fields.Monetary(
+        string="Mantención correctiva USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
+    step_mining_labor_usd = fields.Monetary(
+        string="Mano de obra USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
+    step_mining_rental_usd = fields.Monetary(
+        string="Arriendo USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
+    step_mining_preventive_usd = fields.Monetary(
+        string="Mantención preventiva USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
+    step_mining_depreciation_usd = fields.Monetary(
+        string="Depreciación USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
+    )
     step_mining_cost_usd = fields.Monetary(
         string="Costo total USD", currency_field="step_mining_usd_id", compute="_compute_mining_usd",
     )
@@ -81,16 +105,33 @@ class MachineryLogLine(models.Model):
                 if line.step_mining_vehicle_kind in ("truck", "pickup") and line.odometer_end else 0
             )
 
-    @api.depends("company_id", "currency_id", "date", "total_machine_cost", "total_hour_cost")
+    @api.depends(
+        "company_id", "currency_id", "date", "fuel_total_cost", "oil_total_cost", "spare_total_cost",
+        "corrective_total_cost", "labor_total_cost", "rental_total_cost", "preventive_total_cost",
+        "depreciation_total_cost", "total_machine_cost", "total_hour_cost",
+    )
     def _compute_mining_usd(self):
         usd = self.env.ref("base.USD")
+        amounts = {
+            "step_mining_fuel_usd": "fuel_total_cost",
+            "step_mining_oil_usd": "oil_total_cost",
+            "step_mining_spare_usd": "spare_total_cost",
+            "step_mining_corrective_usd": "corrective_total_cost",
+            "step_mining_labor_usd": "labor_total_cost",
+            "step_mining_rental_usd": "rental_total_cost",
+            "step_mining_preventive_usd": "preventive_total_cost",
+            "step_mining_depreciation_usd": "depreciation_total_cost",
+            "step_mining_cost_usd": "total_machine_cost",
+            "step_mining_hour_cost_usd": "total_hour_cost",
+        }
         for line in self:
             line.step_mining_usd_id = usd
-            amounts = (line.total_machine_cost, line.total_hour_cost)
-            if line.company_id and line.date:
-                amounts = tuple(line.currency_id._convert(amount, usd, line.company_id, line.date)
-                                for amount in amounts)
-            line.step_mining_cost_usd, line.step_mining_hour_cost_usd = amounts
+            rate = (
+                line.currency_id._convert(1.0, usd, line.company_id, line.date, round=False)
+                if line.currency_id and line.company_id and line.date else 0
+            )
+            for target, source in amounts.items():
+                line[target] = usd.round(line[source] * rate)
 
     @api.onchange("step_mining_category_id")
     def _onchange_step_mining_category(self):
