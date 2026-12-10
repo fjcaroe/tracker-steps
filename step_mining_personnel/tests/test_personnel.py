@@ -6,7 +6,9 @@ from odoo.tests import Form, TransactionCase, tagged
 class TestMiningPersonnel(TransactionCase):
     def test_employee_form_uses_company_and_stores_license(self):
         company = self.env.company
-        employee = self.env["hr.employee"].create({"name": "T309", "company_id": company.id})
+        employee = self.env["hr.employee"].create({
+            "name": "T309", "company_id": company.id, "country_id": self.env.ref("base.cl").id,
+        })
         self.assertFalse(employee.step_mining_company)
 
         with Form(company) as company_form:
