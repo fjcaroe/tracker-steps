@@ -1029,8 +1029,10 @@ class PreviredExtractor(models.AbstractModel):
 
         # Only a movement-only annex may be moved. If this row also carries
         # amounts or elections, require review instead of dropping them.
-        descriptive_fields = {
-            previred.F_FAMILY_BRACKET, previred.F_WORKDAY_TYPE, previred.F_COST_CENTER,
+        repeated_worker_fields = {
+            previred.F_FAMILY_BRACKET, 19, 20, 21, 25,
+            previred.F_HEALTH_CODE, 78, previred.F_CCAF_CODE,
+            previred.F_WORKDAY_TYPE, previred.F_COST_CENTER,
         }
         if principal_movement in previred.MOVEMENT_NONE:
             for annex in record.annexes:
@@ -1041,7 +1043,8 @@ class PreviredExtractor(models.AbstractModel):
                         or any(str(value or "").strip().strip("0")
                                for field, value in enumerate(
                                    annex[previred.F_MOVEMENT_TO:], previred.F_MOVEMENT_TO + 1)
-                               if field not in descriptive_fields)):
+                               if field not in repeated_worker_fields
+                               or value != record.principal[field - 1])):
                     continue
                 try:
                     start, end = (datetime.strptime(value.replace("/", "-"), "%d-%m-%Y").date()
