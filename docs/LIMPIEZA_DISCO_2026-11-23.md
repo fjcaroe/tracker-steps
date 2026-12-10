@@ -60,3 +60,9 @@ La verificación posterior confirmó las seis bases y servicios canónicos
 activos, la ausencia de las rutas retiradas y la presencia de los juegos
 de recuperación certificados. El plan y su recibo se conservan en
 `/opt/steps-validation/server-disk-cleanup-20261210`.
+
+Al terminar T304 y T305 se retiraron otras siete bases privadas y una copia
+temporal de Git verificada. Se conservaron sus volcados, los registros de
+prueba y los respaldos de los despliegues. Espacio libre final verificado:
+19,63 GiB en raíz y 34,03 GiB en el volumen PostgreSQL. Minería y los seis
+servicios canónicos estaban activos.
