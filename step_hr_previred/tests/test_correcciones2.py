@@ -38,7 +38,7 @@ class TestCampo13(PreviredCase):
             "number_of_hours": days * 8,
         })
 
-    def _one(self, worked, field13_override=None, annexes=0, **contract_values):
+    def _one(self, worked, field13_override=None, annexes=0, movements=(), **contract_values):
         """Un trabajador con su liquidación y `worked` líneas de días.
 
         `worked` es una lista de tuplas `(code, days[, name, is_leave])`.
@@ -59,6 +59,12 @@ class TestCampo13(PreviredCase):
                                  line_type=previred.LINE_ADDITIONAL,
                                  overrides={previred.F_WORKED_DAYS: "",
                                             previred.F_MOVEMENT_CODE: "2"}))
+        for code, start, end in movements:
+            rows.append(make_row(rut="10339402", dv="3",
+                                 line_type=previred.LINE_ADDITIONAL,
+                                 overrides={previred.F_MOVEMENT_CODE: code,
+                                            previred.F_MOVEMENT_FROM: start,
+                                            previred.F_MOVEMENT_TO: end}))
         return self.build(rows)
 
     # -- casos del documento ----------------------------------------------
@@ -126,11 +132,16 @@ class TestCampo13(PreviredCase):
         dataset = self._one([
             ("LIC", 16, "Licencia Médica", True),
             ("OUT", 15, "Fuera de contrato"),
-        ], field13_override="14", annexes=1, contract_date_end="2026-08-16",
-            contract_state="close")
-        self.assertEqual({row[previred.F_WORKED_DAYS - 1]
-                          for row in dataset.records[0].rows}, {"0"})
-        self.assertNotIn("worked_days_source_missing", [issue.code for issue in dataset.errors])
+        ], field13_override="14", contract_date_end="2026-08-16",
+            contract_state="close", movements=[
+                ("3", "18-07-2026", "16-08-2026"),
+                ("2", "", "16-08-2026"),
+            ])
+        record = dataset.records[0]
+        self.assertEqual({row[previred.F_WORKED_DAYS - 1] for row in record.rows}, {"0"})
+        self.assertEqual(record.principal[14:17], ["3", "01-08-2026", "16-08-2026"])
+        self.assertEqual([row[14:17] for row in record.annexes], [["2", "", "16-08-2026"]])
+        self.assertFalse(dataset.errors)
 
     def test_terminated_contract_with_unrecognized_days_still_blocks(self):
         dataset = self._one([

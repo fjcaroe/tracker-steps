@@ -984,13 +984,14 @@ class PreviredExtractor(models.AbstractModel):
             ended_in_period = (
                 contract.state == "close" and contract.date_end
                 and payslip.date_from <= contract.date_end < payslip.date_to)
-            if not non_leave or (
-                ended_in_period
-                and all(line.work_entry_type_id.code == "OUT" for line in non_leave)
-                and any(self._is_medical_leave_entry(line.work_entry_type_id)
-                        for line in positive_days)
-            ):
+            if not non_leave:
                 value = "0"
+            elif (ended_in_period
+                  and all(line.work_entry_type_id.code == "OUT" for line in non_leave)
+                  and any(self._is_medical_leave_entry(line.work_entry_type_id)
+                          for line in positive_days)):
+                value = "0"
+                self._set_terminated_medical_movement(record, payslip, dataset)
             else:
                 # Hay líneas con días que no son ausencia ni asistencia (p. ej.
                 # «Fuera de contrato»): no se deduce el campo 13 de ellas ni de
@@ -1017,6 +1018,50 @@ class PreviredExtractor(models.AbstractModel):
         for row in record.rows:
             if len(row) == previred.FIELD_COUNT:
                 row[previred.F_WORKED_DAYS - 1] = value
+
+    def _set_terminated_medical_movement(self, record, payslip, dataset):
+        """Declare the first movement on the contribution row when days are zero."""
+        movement_offset = previred.F_MOVEMENT_CODE - 1
+        movement_fields = slice(movement_offset, previred.F_MOVEMENT_TO)
+        principal_movement = record.principal[movement_offset].strip()
+        if principal_movement in ("3", "03"):
+            return
+
+        # Only a movement-only annex may be moved. If this row also carries
+        # amounts or elections, require review instead of dropping them.
+        descriptive_fields = {
+            previred.F_FAMILY_BRACKET, previred.F_WORKDAY_TYPE, previred.F_COST_CENTER,
+        }
+        if principal_movement in previred.MOVEMENT_NONE:
+            for annex in record.annexes:
+                if (len(annex) != previred.FIELD_COUNT
+                        or previred.normalize_line_type(annex[previred.F_LINE_TYPE - 1])
+                        != previred.LINE_ADDITIONAL
+                        or annex[movement_offset].strip() not in ("3", "03")
+                        or any(str(value or "").strip().strip("0")
+                               for field, value in enumerate(
+                                   annex[previred.F_MOVEMENT_TO:], previred.F_MOVEMENT_TO + 1)
+                               if field not in descriptive_fields)):
+                    continue
+                try:
+                    start, end = (datetime.strptime(value.replace("/", "-"), "%d-%m-%Y").date()
+                                  for value in annex[movement_offset + 1:previred.F_MOVEMENT_TO])
+                except ValueError:
+                    continue
+                start = max(start, payslip.date_from)
+                end = min(end, payslip.contract_id.date_end)
+                if start <= end:
+                    record.principal[movement_fields] = [
+                        annex[movement_offset], start.strftime("%d-%m-%Y"), end.strftime("%d-%m-%Y"),
+                    ]
+                    record.annexes.remove(annex)
+                    return
+
+        dataset.issues.append(previred.Issue(
+            previred.SEVERITY_ERROR, "terminated_medical_movement_missing",
+            _("La liquidación %(slip)s con licencia y término de contrato requiere "
+              "el movimiento de licencia médica en la línea principal.",
+              slip=self._payslip_ref(payslip))))
 
     # -- alcance -------------------------------------------------------------
 
