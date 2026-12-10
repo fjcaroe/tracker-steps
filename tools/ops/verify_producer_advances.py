@@ -94,6 +94,12 @@ try:
         assert arch.xpath("//field[@name='step_monthly_pricing']")
         assert arch.xpath("//field[@name='step_monthly_pricelist_id']")
         assert arch.xpath("//button[@name='action_prepare_bills']")
+        if version >= (18, 0, 1, 2, 5):
+            assert arch.xpath("//field[@name='step_monthly_accept_unbilled_advances']")
+            assert arch.xpath("//field[@name='step_monthly_basis']")
+            model = business[monthly.model]
+            selection = dict(model.fields_get(['step_monthly_basis'])['step_monthly_basis']['selection'])
+            assert set(selection) == {'processed', 'received', 'packed_received'}
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
             'ticket':270, 'price_menu':True,'USD_default':True,'caliber_rule':True,'monthly_form':True,
         }))

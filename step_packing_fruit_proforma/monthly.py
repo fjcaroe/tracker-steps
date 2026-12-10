@@ -189,6 +189,18 @@ class MonthlyFruitProforma(models.TransientModel):
                 production_groups[row['production_id']].add(key)
         if any(len(keys) != 1 for keys in production_groups.values()):
             raise ValidationError(_('Una OT contiene especies, productores o regímenes de facturación distintos. Revise sus tarjas antes de preparar la proforma; la OT debe conservar un único documento de compra.'))
+        result = self._fruit_prepare_groups(groups, existing, reuse_draft)
+        if not result:
+            if legacy:
+                if ignore_legacy:
+                    return {'type': 'ir.actions.act_window', 'res_model': 'account.move',
+                            'view_mode': 'list,form', 'domain': [('id', 'in', legacy.ids)],
+                            'name': _('Borradores mensuales conservados')}
+                raise UserError(_('Las OT del período ya tienen facturas. Se conservan sus documentos y no se duplicará la compra.'))
+            raise UserError(_('No hay fruta de exportación cerrada pendiente de proforma para el período.'))
+        return result._fruit_action()
+
+    def _fruit_prepare_groups(self, groups, existing, reuse_draft):
         result = existing
         warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.company_id.id)], limit=1)
         if groups and not warehouse:
@@ -240,7 +252,7 @@ class MonthlyFruitProforma(models.TransientModel):
                 'order_line': commands,
                 'step_fruit_contract_ids': [Command.set(sorted({row['contract_id'] for row in all_rows if row.get('contract_id')}))],
                 'step_fruit_tag_ids': [Command.set(list({row['tag_id'] for row in all_rows}))],
-                'step_fruit_production_ids': [Command.set(list({row['production_id'] for row in all_rows}))],
+                'step_fruit_production_ids': [Command.set(list({row['production_id'] for row in all_rows if row.get('production_id')}))],
                 'step_fruit_receipt_ids': [Command.set(list({ident for row in all_rows for ident in row['receipt_ids']}))],
                 'step_fruit_guide_refs': ', '.join(guide_refs)})
             expected = quote.currency_id.round(sum(row['amount'] for row in all_rows))
@@ -249,12 +261,4 @@ class MonthlyFruitProforma(models.TransientModel):
             new_tags = self.env['stock.quant.package'].browse(list({row['tag_id'] for row in incoming}))
             new_tags.with_context(_fruit_proforma=_FRUIT).write({'step_fruit_proforma_id': quote.id})
             result |= quote
-        if not result:
-            if legacy:
-                if ignore_legacy:
-                    return {'type': 'ir.actions.act_window', 'res_model': 'account.move',
-                            'view_mode': 'list,form', 'domain': [('id', 'in', legacy.ids)],
-                            'name': _('Borradores mensuales conservados')}
-                raise UserError(_('Las OT del período ya tienen facturas. Se conservan sus documentos y no se duplicará la compra.'))
-            raise UserError(_('No hay fruta de exportación cerrada pendiente de proforma para el período.'))
-        return result._fruit_action()
+        return result

@@ -1,6 +1,20 @@
 # Operación y publicación de Odoo
 
 
+### T311 — Cálculo mensual de compra de fruta
+
+En el asistente mensual, Calcular por ofrece Kilos procesados, Kilos recibidos
+y Fruta embalada recibida. Las bases de recepción usan la fecha local más
+antigua entre prevista y efectiva y una lista de productores en USD. La
+proforma conserva tarjas, guías, especie, precios y regla de IVA vigentes.
+La marca Incluir fruta de anticipos sin factura permite considerar esos kilos
+por su importe completo. La aprobación y facturación comprueban nuevamente los
+vínculos y conservan el bloqueo sobre fruta ya facturada.
+
+Certificar el mismo paquete de proformas y anticipos en Desarrollo y en copias
+de Cerro El Plomo y QA-Cerro. En el asistente mensual verificar el selector, la
+aceptación, el cálculo por fuente y el DTE 46 con retención antes de publicar.
+
 ### T309 — Personal habilitado para maquinaria minera
 
 En Ajustes → Compañías, marcar Compañía de minería para mostrar Minería en el

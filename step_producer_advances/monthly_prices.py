@@ -1,9 +1,11 @@
 """Price native monthly Packing proformas from producer lists by caliber."""
-from odoo import api, fields, models, _
+from collections import defaultdict
+
+from odoo import Command, api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_round
 
-from .claims import lock_companies
+from .claims import RECEIPT_BASES, lock_companies, source_key
 from .pricelist import producer_bill_product
 
 
@@ -16,6 +18,12 @@ class MonthlyPackingPrices(models.TransientModel):
     step_monthly_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios USD')
     step_monthly_price_date = fields.Date(string='Fecha de proforma', default=fields.Date.context_today)
 
+    @api.onchange('step_monthly_basis')
+    def _onchange_monthly_basis(self):
+        if self.step_monthly_basis in RECEIPT_BASES:
+            self.step_monthly_pricing = 'pricelist'
+            self.contract_id = False
+
     @api.onchange('step_monthly_pricing')
     def _onchange_monthly_pricing(self):
         if self.step_monthly_pricing == 'pricelist':
@@ -26,6 +34,8 @@ class MonthlyPackingPrices(models.TransientModel):
     def _fruit_prepare_documents(self, ignore_legacy=False, only_orders=None, reuse_draft=True):
         self.ensure_one()
         if self.step_monthly_pricing != 'pricelist':
+            if self.step_monthly_basis in RECEIPT_BASES:
+                raise ValidationError(_('Seleccione una lista de precios para calcular sobre recepciones.'))
             return super()._fruit_prepare_documents(ignore_legacy, only_orders, reuse_draft)
         if not self.env.user.has_group('account.group_account_user') or self.company_id not in self.env.companies:
             raise UserError(_('La preparación mensual requiere acceso a Contabilidad y a la empresa seleccionada.'))
@@ -48,7 +58,59 @@ class MonthlyPackingPrices(models.TransientModel):
         if rate <= 0:
             raise ValidationError(_('El tipo de cambio de la moneda de la lista debe ser positivo.'))
         scoped = self.with_company(self.company_id).with_context(_monthly_pricing_rate=rate)
+        if self.step_monthly_basis in RECEIPT_BASES:
+            if ignore_legacy or only_orders is not None:
+                raise ValidationError(_('La preparación desde recepciones se inicia desde el asistente mensual.'))
+            return scoped._prepare_monthly_receipts(reuse_draft)
         return super(MonthlyPackingPrices, scoped)._fruit_prepare_documents(ignore_legacy, only_orders, reuse_draft)
+
+    def _prepare_monthly_receipts(self, reuse_draft):
+        self.ensure_one()
+        if self.date_end < self.date_start or self.date_start.strftime('%Y-%m') != self.date_end.strftime('%Y-%m'):
+            raise ValidationError(_('Seleccione un período válido dentro del mismo mes.'))
+        prices = self.step_monthly_pricelist_id
+        reader = self.env['step.producer.advance.prepare'].new({
+            'company_id': self.company_id.id, 'basis': self.step_monthly_basis,
+            'date_from': self.date_start, 'date_to': self.date_end,
+            'producer_ids': [Command.set(self.producer_ids.ids)],
+            'species_ids': [Command.set(prices.especie_id.ids)],
+            'pricelist_id': prices.id, 'proforma_date': self.step_monthly_price_date,
+        })
+        source_rows = reader._source_rows()
+        tags = self.env['stock.quant.package'].browse(sorted({row['tag_id'] for row in source_rows}))
+        if tags:
+            tags.check_access('write')
+            self.env.cr.execute('SELECT id FROM stock_quant_package WHERE id=ANY(%s) ORDER BY id FOR UPDATE', [tags.ids])
+            tags.invalidate_recordset(['step_fruit_proforma_id'])
+        purchases = self.env['purchase.order']
+        inputs = tags.filtered(lambda tag: tag.step_tag_kind == 'C')
+        purchases._monthly_check_processed_claims(self.company_id, inputs)
+        purchases._monthly_check_advance_claims(
+            self.company_id, tags | purchases._monthly_processed_tags(self.company_id, inputs).with_env(tags.env),
+            inputs, self.step_monthly_accept_unbilled_advances,
+        )
+        existing = tags.step_fruit_proforma_id.filtered(lambda quote: quote.step_fruit_state != 'cancel')
+        matching = self._fruit_monthly_existing(existing)
+        if existing - matching:
+            raise UserError(_('La fruta ya pertenece a una compra mensual con otra base o lista de precios.'))
+        matching.filtered(lambda quote: quote.step_fruit_state == 'draft').action_fruit_refresh_taxes()
+        fresh_tags = tags - existing.step_fruit_tag_ids
+        fresh_ids = set(fresh_tags.ids)
+        fresh = [row for row in source_rows if row['tag_id'] in fresh_ids]
+        if len({source_key(row) for row in fresh}) != len(fresh):
+            raise ValidationError(_('La fuente de una tarja aparece en más de una recepción.'))
+        rate = self.env.context['_monthly_pricing_rate']
+        currency = self.company_id.currency_id
+        groups = defaultdict(list)
+        for row in reader._price_rows(fresh) if fresh else []:
+            row.update(species_name=prices.especie_id.display_name,
+                       exchange_rate=rate, price_unit=row['source_price'] * rate,
+                       amount=row['source_amount'] * rate)
+            groups[(row['producer_id'], row['species_id'], currency.id, row['dte'], row['retention_id'])].append(row)
+        result = self._fruit_prepare_groups(groups, matching, reuse_draft)
+        if not result:
+            raise UserError(_('No hay fruta recibida pendiente de proforma para el período.'))
+        return result._fruit_action()
 
     def _fruit_monthly_source_domain(self):
         domain = super()._fruit_monthly_source_domain()
@@ -57,7 +119,8 @@ class MonthlyPackingPrices(models.TransientModel):
         return domain
 
     def _fruit_monthly_existing(self, quotes):
-        quotes = super()._fruit_monthly_existing(quotes)
+        quotes = super()._fruit_monthly_existing(quotes).filtered(
+            lambda order: (order.step_monthly_basis or 'processed') == self.step_monthly_basis)
         if self.step_monthly_pricing == 'pricelist':
             return quotes.filtered(lambda quote: quote.step_monthly_pricelist_id == self.step_monthly_pricelist_id)
         return quotes.filtered(lambda quote: not quote.step_monthly_pricelist_id)
@@ -73,9 +136,10 @@ class MonthlyPackingPrices(models.TransientModel):
     def _fruit_monthly_draft_values(self):
         if self.step_monthly_pricing != 'pricelist':
             return super()._fruit_monthly_draft_values()
-        return {'step_monthly_pricelist_id': self.step_monthly_pricelist_id.id,
-                'step_monthly_exchange_rate': self.env.context['_monthly_pricing_rate'],
-                'date_order': fields.Datetime.to_datetime(self.step_monthly_price_date)}
+        return dict(super()._fruit_monthly_draft_values(),
+                    step_monthly_pricelist_id=self.step_monthly_pricelist_id.id,
+                    step_monthly_exchange_rate=self.env.context['_monthly_pricing_rate'],
+                    date_order=fields.Datetime.to_datetime(self.step_monthly_price_date))
 
     def _fruit_monthly_prices(self, production, tags):
         if self.step_monthly_pricing != 'pricelist':

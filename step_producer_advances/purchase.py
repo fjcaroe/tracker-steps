@@ -14,6 +14,10 @@ class PurchaseOrder(models.Model):
     step_advance_proforma = fields.Boolean('Proforma anticipo productor', readonly=True, copy=False, index=True)
     step_advance_basis = fields.Selection(BASIS, string='Calcular por', readonly=True, copy=False)
     step_advance_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios', readonly=True)
+    step_monthly_basis = fields.Selection(BASIS, string='Calcular por', readonly=True, copy=False)
+    step_monthly_accept_unbilled_advances = fields.Boolean(
+        string='Incluye fruta con anticipos sin factura', readonly=True, copy=False,
+    )
     step_monthly_pricelist_id = fields.Many2one('product.pricelist', string='Lista mensual de precios',
                                               readonly=True, copy=False, ondelete='restrict', index=True)
     step_monthly_exchange_rate = fields.Float(string='Tipo de cambio de la lista mensual',
@@ -35,6 +39,7 @@ class PurchaseOrder(models.Model):
         'step_advance_net_due', 'step_advance_vat_due', 'step_advance_source_currency_id',
         'step_advance_exchange_rate', 'step_advance_excluded_product_ids',
         'step_fruit_receipt_ids', 'step_monthly_pricelist_id', 'step_monthly_exchange_rate',
+        'step_monthly_accept_unbilled_advances', 'step_monthly_basis',
     }
 
     @api.model_create_multi
@@ -74,7 +79,17 @@ class PurchaseOrder(models.Model):
     def _fruit_check_tag_links(self):
         if not self.step_advance_proforma:
             super()._fruit_check_tag_links()
-            self._advance_check_monthly_inputs(self.company_id, self.step_fruit_production_ids)
+            inputs = self.step_fruit_production_ids.step_packing_input_tag_ids
+            tags = self.step_fruit_tag_ids
+            if self.step_monthly_basis in RECEIPT_BASES:
+                inputs = tags.filtered(lambda tag: tag.step_tag_kind == 'C')
+                self._monthly_check_processed_claims(self.company_id, inputs)
+                tags |= self._monthly_processed_tags(self.company_id, inputs)
+            else:
+                self._monthly_check_receipt_claims(self.company_id, inputs)
+            self._monthly_check_advance_claims(
+                self.company_id, tags, inputs, self.step_monthly_accept_unbilled_advances,
+            )
             return
         own = source_rows(self)
         keys = [source_key(row) for row in own]
@@ -87,6 +102,10 @@ class PurchaseOrder(models.Model):
             self.company_id, self.step_advance_basis or 'processed', own, exclude=self)
         if set(keys).intersection(exact):
             raise UserError(_('Estos kilos de recepción ya están incluidos en otro anticipo activo.'))
+        if self._advance_monthly_receipt_overlap(self.company_id, own) or (
+                self.step_advance_basis == 'received'
+                and self._advance_monthly_raw_roots(self.company_id, set(self.step_fruit_tag_ids.ids))):
+            raise UserError(_('La fruta de este anticipo ya pertenece a una compra mensual.'))
         if self.step_fruit_state == 'draft' and any(
                 row['tag_id'] in blocked_tags
                 or blocked_roots.intersection(origins.get(row.get('input_tag_id') or row['tag_id'], ()))
@@ -176,22 +195,37 @@ class Package(models.Model):
 class MonthlyWizard(models.TransientModel):
     _inherit = 'step.packing.monthly.fruit.bill'
 
+    step_monthly_basis = fields.Selection(BASIS, string='Calcular por', default='processed', required=True)
+    step_monthly_accept_unbilled_advances = fields.Boolean(
+        string='Incluir fruta de anticipos sin factura',
+        help='Incluye la fruta de proformas de anticipo sin factura vinculada, por su importe completo.',
+    )
+
     def _fruit_orders(self):
         self.ensure_one()
         if self.company_id in self.env.companies and self.env.user.has_group('account.group_account_user'):
             lock_companies(self.company_id)
         orders = super()._fruit_orders()
         purchases = self.env['purchase.order']
-        purchases._advance_check_monthly_inputs(self.company_id, orders)
-        if purchases.sudo().search_count([
-                ('company_id', '=', self.company_id.id),
-                ('step_advance_proforma', '=', True), ('step_fruit_state', '!=', 'cancel'),
-                ('step_fruit_tag_ids', 'in', orders.step_packing_output_tag_ids.ids)], limit=1):
-            raise UserError(_('Hay anticipos activos sobre estas tarjas. Revise sus documentos; no se prepara otra compra mensual sobre los mismos kilos.'))
+        inputs = orders.step_packing_input_tag_ids
+        purchases._monthly_check_receipt_claims(self.company_id, inputs)
+        purchases._monthly_check_advance_claims(
+            self.company_id, orders.step_packing_output_tag_ids, inputs,
+            self.step_monthly_accept_unbilled_advances,
+        )
         return orders
 
+    def _fruit_monthly_draft_values(self):
+        return dict(super()._fruit_monthly_draft_values(), step_monthly_basis=self.step_monthly_basis,
+                    step_monthly_accept_unbilled_advances=self.step_monthly_accept_unbilled_advances)
+
     def _fruit_monthly_draft_domain(self):
-        return super()._fruit_monthly_draft_domain() + [('step_advance_proforma', '=', False)]
+        return super()._fruit_monthly_draft_domain() + [
+            ('step_advance_proforma', '=', False),
+            ('step_monthly_basis', 'in', [False, 'processed']) if self.step_monthly_basis == 'processed'
+            else ('step_monthly_basis', '=', self.step_monthly_basis),
+            ('step_monthly_accept_unbilled_advances', '=', self.step_monthly_accept_unbilled_advances),
+        ]
 
 
 class AccountMove(models.Model):

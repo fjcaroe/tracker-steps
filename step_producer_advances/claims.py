@@ -1,6 +1,6 @@
 """Check the physical sources of fruit advances, including split input tags."""
 from odoo import _, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
 
@@ -123,12 +123,59 @@ class PurchaseOrder(models.Model):
             cross_basis.update(self._advance_monthly_raw_roots(company, received))
         return exact, tags, cross_basis, origins
 
-    def _advance_check_monthly_inputs(self, company, productions):
-        inputs = productions.sudo().step_packing_input_tag_ids
-        roots = set().union(*inputs._advance_root_map(company).values())
-        if roots and self.sudo().search_count([
-                ('company_id', '=', company.id), ('step_advance_proforma', '=', True),
-                ('step_advance_basis', '=', 'received'), ('step_fruit_state', '!=', 'cancel'),
-                ('step_fruit_tag_ids', 'in', sorted(roots)),
-        ], limit=1):
-            raise ValidationError(_('La compra mensual incluye fruta reservada en un anticipo por kilos recibidos.'))
+    def _monthly_receipt_tags(self, company, inputs):
+        roots = set().union(*inputs.sudo()._advance_root_map(company).values())
+        return self.env['stock.quant.package'].sudo().browse(sorted(roots))
+
+    def _monthly_processed_tags(self, company, inputs):
+        descendants = self._monthly_receipt_tags(company, inputs)._advance_raw_descendants(company)
+        if not descendants:
+            return descendants
+        return self.env['step.packing.production'].sudo().search([
+            ('company_id', '=', company.id), ('state', 'in', ('closed', 'costed', 'accounted')),
+            ('step_packing_input_tag_ids', 'in', descendants.ids),
+        ]).step_packing_output_tag_ids
+
+    def _monthly_receipt_purchases(self, company, inputs):
+        tags = self._monthly_receipt_tags(company, inputs)
+        if not tags:
+            return self.browse()
+        return self.sudo().search([
+            ('company_id', '=', company.id), ('step_fruit_state', '!=', 'cancel'),
+            ('step_fruit_proforma', '=', True), ('step_advance_proforma', '=', False),
+            ('step_monthly_basis', 'in', RECEIPT_BASES), ('step_fruit_tag_ids', 'in', tags.ids),
+        ])
+
+    def _monthly_check_receipt_claims(self, company, inputs):
+        if self._monthly_receipt_purchases(company, inputs):
+            raise UserError(_('Estos kilos de origen ya pertenecen a una compra mensual por recepción.'))
+
+    def _monthly_check_processed_claims(self, company, inputs):
+        if self._advance_monthly_raw_roots(
+                company, set(self._monthly_receipt_tags(company, inputs).ids)):
+            raise UserError(_('Estos kilos de origen ya pertenecen a una compra mensual por proceso.'))
+
+    def _advance_monthly_receipt_overlap(self, company, rows):
+        packages = self.env['stock.quant.package'].browse(sorted({
+            row.get('input_tag_id') or row['tag_id'] for row in rows
+        }))
+        return self._monthly_receipt_purchases(company, packages)
+
+    def _monthly_check_advance_claims(self, company, tags, inputs, accepted=False):
+        """Permit explicit overlap only for advances without a vendor bill."""
+        roots = set().union(*inputs.sudo()._advance_root_map(company).values())
+        if not tags and not roots:
+            return
+        overlaps = self.sudo().search(expression.AND([
+            [('company_id', '=', company.id), ('step_advance_proforma', '=', True),
+             ('step_fruit_state', '!=', 'cancel')],
+            expression.OR([
+                [('step_fruit_tag_ids', 'in', tags.ids)],
+                [('step_advance_basis', '=', 'received'), ('step_fruit_tag_ids', 'in', sorted(roots))],
+            ]),
+        ]))
+        if overlaps.filtered(lambda order: order.invoice_ids.filtered(
+                lambda bill: bill.state != 'cancel' or bill.posted_before)):
+            raise ValidationError(_('Hay facturas vinculadas a anticipos sobre esta fruta. Revise los documentos antes de preparar la compra mensual.'))
+        if overlaps and not accepted:
+            raise UserError(_('Hay anticipos sobre esta fruta. Marque la aceptación para incluir las proformas sin factura.'))

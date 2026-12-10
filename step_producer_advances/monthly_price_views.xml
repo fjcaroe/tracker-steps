@@ -17,7 +17,9 @@
         <field name="arch" type="xml">
             <field name="contract_id" position="before">
                 <field name="company_id" invisible="1"/>
-                <field name="step_monthly_pricing"/>
+                <field name="step_monthly_basis"/>
+                <field name="step_monthly_accept_unbilled_advances"/>
+                <field name="step_monthly_pricing" force_save="1" readonly="step_monthly_basis != 'processed'"/>
                 <field name="step_monthly_pricelist_id" invisible="step_monthly_pricing != 'pricelist'"
                        required="step_monthly_pricing == 'pricelist'" options="{'no_create':True}"
                        domain="[('step_advance_price','=',True),('currency_id','=',%(base.USD)d),('especie_id','!=',False),('step_advance_company_ids','in',[company_id])]"/>
@@ -37,6 +39,8 @@
             <field name="step_fruit_contract_ids" position="after">
                 <field name="step_monthly_pricelist_id" invisible="not step_monthly_pricelist_id"/>
                 <field name="step_monthly_exchange_rate" invisible="not step_monthly_pricelist_id"/>
+                <field name="step_monthly_basis"/>
+                <field name="step_monthly_accept_unbilled_advances" invisible="not step_monthly_accept_unbilled_advances"/>
             </field>
         </field>
     </record>

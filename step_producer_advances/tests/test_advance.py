@@ -181,8 +181,7 @@ class TestProducerAdvances(FruitProformaCase):
         order.with_context(_packing_control=_INTERNAL).write({'state':'validated'})
         with self.assertRaises(UserError): self._advance()
 
-    def test_packed_reception_without_ot(self):
-        order,tag = self._processed()
+    def _packed_receipt(self):
         # Create a distinct received E pallet, with no OT or manufactured stock.
         packed = self.env['stock.quant.package'].with_company(self.branch).create({
             'name':'QA175 Packed','company_id':self.branch.id,'is_fruit_tag':True,'step_tag_kind':'E',
@@ -194,7 +193,12 @@ class TestProducerAdvances(FruitProformaCase):
             self.finished,self.warehouse.lot_stock_id,100,package_id=packed)
         packed.write({'fundo_id':self.fundo.id})
         packed.action_step_validate_tag()
-        self._receipt(packed,when='2026-11-02 12:00:00',kind='packed',actual='2026-10-29 12:00:00')
+        receipt = self._receipt(packed, when='2026-11-02 12:00:00', kind='packed', actual='2026-10-29 12:00:00')
+        return packed, receipt
+
+    def test_packed_reception_without_ot(self):
+        self._processed()
+        packed, _receipt = self._packed_receipt()
         quote = self._advance(self._advance_wizard(process_cutoff='2026-10-31'))
         self.assertEqual(quote.step_fruit_tag_ids,packed)
         self.assertFalse(quote.step_fruit_production_ids)
@@ -304,6 +308,69 @@ class TestProducerAdvances(FruitProformaCase):
     def test_monthly_preparation_blocks_active_advances(self):
         order,tag = self._processed(); self._advance()
         with self.assertRaises(UserError): self._wizard().action_prepare_bills()
+
+    def test_monthly_allows_approved_advance_without_deduction(self):
+        production, tag = self._processed()
+        advance = self._advance()
+        self._approve(advance)
+        wizard = self._wizard()
+        wizard.step_monthly_accept_unbilled_advances = True
+        action = wizard.action_prepare_bills()
+        monthly = self._as_accountant(self.env['purchase.order'].browse(action['res_id']))
+        self.assertEqual(monthly.step_fruit_tag_ids, tag)
+        self.assertEqual(monthly.step_fruit_production_ids, production)
+        self.assertTrue(monthly.step_monthly_accept_unbilled_advances)
+        self.assertEqual(monthly.order_line.product_qty, 750)
+        self.assertGreater(monthly.amount_untaxed, 0)
+        self.assertFalse(monthly.invoice_ids)
+        self.assertEqual(advance.step_fruit_state, 'approved')
+        self._approve(monthly)
+        with self.assertRaises(UserError), self.env.cr.savepoint():
+            self._convert(advance)
+
+    def test_monthly_checkbox_cannot_override_existing_vendor_bill(self):
+        self._processed()
+        advance = self._advance()
+        self._approve(advance)
+        self._convert(advance)
+        wizard = self._wizard()
+        wizard.step_monthly_accept_unbilled_advances = True
+        with self.assertRaisesRegex(ValidationError, 'facturas vinculadas'):
+            wizard.action_prepare_bills()
+
+    def test_monthly_received_proforma_uses_receipt_quantity_and_retention(self):
+        tag, receipt = self._raw(species=self.retained_species, when='2026-11-02 12:00:00')
+        self._rule(2.5, product_tmpl_id=self.base.product_tmpl_id.id)
+        self.pricelist.write({'especie_id': self.retained_species.id, 'currency_id': self.env.ref('base.USD').id})
+        wizard = self._wizard().with_context(tz='America/Santiago')
+        wizard.write({'step_monthly_basis': 'received', 'step_monthly_pricing': 'pricelist',
+                      'step_monthly_pricelist_id': self.pricelist.id, 'step_monthly_price_date': '2026-11-30'})
+        action = wizard.action_prepare_bills()
+        monthly = self._as_accountant(self.env['purchase.order'].browse(action['res_id']))
+        self.assertEqual(monthly.step_fruit_tag_ids, tag)
+        self.assertEqual(monthly.step_fruit_receipt_ids, receipt)
+        self.assertFalse(monthly.step_fruit_production_ids)
+        self.assertFalse(monthly.step_advance_proforma)
+        self.assertEqual(monthly.step_fruit_dte_code, '46')
+        self.assertEqual(monthly.order_line.product_qty, 1000)
+        self.assertEqual(monthly.amount_untaxed, 2500)
+        self.assertEqual(wizard.action_prepare_bills()['res_id'], monthly.id)
+        self._approve(monthly)
+        self.assertEqual(self._convert(monthly).amount_untaxed, 2500)
+
+    def test_monthly_packed_receipts_skip_raw_fruit(self):
+        raw, _receipt = self._raw(500)
+        packed, receipt = self._packed_receipt()
+        self.pricelist.write({'especie_id': self.species.id, 'currency_id': self.env.ref('base.USD').id})
+        wizard = self._wizard(start='2026-10-01', end='2026-10-31').with_context(tz='America/Santiago')
+        wizard.write({'step_monthly_basis': 'packed_received', 'step_monthly_pricing': 'pricelist',
+                      'step_monthly_pricelist_id': self.pricelist.id, 'step_monthly_price_date': '2026-10-31'})
+        action = wizard.action_prepare_bills()
+        monthly = self._as_accountant(self.env['purchase.order'].browse(action['res_id']))
+        self.assertEqual(monthly.step_fruit_tag_ids, packed)
+        self.assertEqual(monthly.step_fruit_receipt_ids, receipt)
+        self.assertFalse(raw.step_fruit_proforma_id)
+        self.assertEqual(monthly.order_line.product_qty, 1000)
 
     def test_monthly_claim_is_not_purchased_again_as_advance(self):
         order,tag = self._processed()
