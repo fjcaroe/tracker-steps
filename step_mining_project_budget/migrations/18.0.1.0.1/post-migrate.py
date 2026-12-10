@@ -1,3 +1,7 @@
+from odoo import SUPERUSER_ID, api
+from odoo.addons.step_mining_project_budget import post_init_hook
+
+
 def migrate(cr, version):
     # Initial effective date preserves every dated line and the native audit timestamp.
     cr.execute("""
@@ -11,3 +15,6 @@ def migrate(cr, version):
                  WHERE line.project_id = project.id))
          WHERE project.mining_project AND project.mining_budget_date IS NULL
     """)
+
+    # XML data reloads the standalone parents. Restore the pilot's native menu.
+    post_init_hook(api.Environment(cr, SUPERUSER_ID, {}))
