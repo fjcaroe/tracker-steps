@@ -1,0 +1,48 @@
+<odoo>
+    <record id="count_category_form" model="ir.ui.view">
+        <field name="name">product.category.form.stock.count</field>
+        <field name="model">product.category</field>
+        <field name="inherit_id" ref="stock.product_category_form_view_inherit"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='logistics']" position="after">
+                <group string="Política de toma de inventario" groups="stock.group_stock_user">
+                    <field name="step_count_frequency"/>
+                    <field name="step_count_weekday" invisible="step_count_frequency in (False, 'daily')"
+                           required="step_count_frequency not in (False, 'daily')"/>
+                    <field name="step_count_week" invisible="step_count_frequency in (False, 'daily', 'weekly')"
+                           required="step_count_frequency not in (False, 'daily', 'weekly')"/>
+                    <field name="step_count_month"
+                           invisible="step_count_frequency not in ('quarterly', 'semiannual', 'annual')"
+                           required="step_count_frequency in ('quarterly', 'semiannual', 'annual')"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="count_product_form" model="ir.ui.view">
+        <field name="name">product.template.form.stock.count</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='inventory']" position="inside">
+                <group string="Política de toma de inventario" groups="stock.group_stock_user">
+                    <field name="step_count_override"/>
+                    <field name="step_count_category_frequency" invisible="step_count_override"/>
+                    <field name="step_count_category_weekday"
+                           invisible="step_count_override or step_count_category_frequency in (False, 'daily')"/>
+                    <field name="step_count_category_week"
+                           invisible="step_count_override or step_count_category_frequency in (False, 'daily', 'weekly')"/>
+                    <field name="step_count_category_month"
+                           invisible="step_count_override or step_count_category_frequency not in ('quarterly', 'semiannual', 'annual')"/>
+                    <field name="step_count_frequency" invisible="not step_count_override" required="step_count_override"/>
+                    <field name="step_count_weekday" invisible="not step_count_override or step_count_frequency in (False, 'daily')"
+                           required="step_count_override and step_count_frequency not in (False, 'daily')"/>
+                    <field name="step_count_week" invisible="not step_count_override or step_count_frequency in (False, 'daily', 'weekly')"
+                           required="step_count_override and step_count_frequency not in (False, 'daily', 'weekly')"/>
+                    <field name="step_count_month"
+                           invisible="not step_count_override or step_count_frequency not in ('quarterly', 'semiannual', 'annual')"
+                           required="step_count_override and step_count_frequency in ('quarterly', 'semiannual', 'annual')"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

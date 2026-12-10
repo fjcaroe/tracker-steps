@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+stock_count_plan_user,Consulta de planes de conteo,model_step_stock_count_plan,stock.group_stock_user,1,0,0,0
+stock_count_plan_manager,Programación de conteo,model_step_stock_count_plan,stock.group_stock_manager,1,1,1,0
+stock_count_assignment_user,Cumplimiento de conteo,model_step_stock_count_assignment,stock.group_stock_user,1,0,0,0
+stock_count_planner_manager,Programador de conteos,model_step_stock_count_planner,stock.group_stock_manager,1,1,1,1

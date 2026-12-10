@@ -1,0 +1,36 @@
+<odoo>
+    <record id="count_plan_company" model="ir.rule">
+        <field name="name">Conteos por compañía</field>
+        <field name="model_id" ref="model_step_stock_count_plan"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="count_plan_team" model="ir.rule">
+        <field name="name">Conteos asignados al usuario</field>
+        <field name="model_id" ref="model_step_stock_count_plan"/>
+        <field name="groups" eval="[(4, ref('stock.group_stock_user'))]"/>
+        <field name="domain_force">[('user_ids', 'in', [user.id])]</field>
+    </record>
+    <record id="count_plan_manager" model="ir.rule">
+        <field name="name">Responsables de Inventario consultan sus planes por compañía</field>
+        <field name="model_id" ref="model_step_stock_count_plan"/>
+        <field name="groups" eval="[(4, ref('stock.group_stock_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+    <record id="count_assignment_company" model="ir.rule">
+        <field name="name">Cumplimiento por compañía</field>
+        <field name="model_id" ref="model_step_stock_count_assignment"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="count_assignment_user" model="ir.rule">
+        <field name="name">Cumplimiento de la persona asignada</field>
+        <field name="model_id" ref="model_step_stock_count_assignment"/>
+        <field name="groups" eval="[(4, ref('stock.group_stock_user'))]"/>
+        <field name="domain_force">[('user_id', '=', user.id)]</field>
+    </record>
+    <record id="count_assignment_manager" model="ir.rule">
+        <field name="name">Responsables de Inventario consultan cumplimiento por compañía</field>
+        <field name="model_id" ref="model_step_stock_count_assignment"/>
+        <field name="groups" eval="[(4, ref('stock.group_stock_manager'))]"/>
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+</odoo>

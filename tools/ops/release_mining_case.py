@@ -26,10 +26,11 @@ CASES = {
     "T300": ("step_machinery_category_cost", "machinery_category_cost", 8140),
     "T301": ("step_hr_job_company_cost", "job_company_cost", 8141),
     "T302": ("step_mining_project_budget", "mining_project_budget", 8142),
+    "T303": ("step_stock_count_policy", "stock_count_policy", 8143),
 }
 
-PACKAGE_CASES = {"T296", "T300", "T301", "T302"}
-TESTED_CASES = {"T300", "T301", "T302"}
+PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303"}
+TESTED_CASES = {"T300", "T301", "T302", "T303"}
 TESTED_MODULES = {CASES[case][0] for case in TESTED_CASES}
 JOB_COMPANION = "step_previred_indicators_community"
 RATE_PROVIDER = "step_management_costs"
@@ -39,9 +40,7 @@ def provider_module(case):
     return RATE_PROVIDER if case == "T302" else JOB_COMPANION
 
 
-def verify_project_data(database):
-    tables = ("project_project", "project_task", "sale_order", "sale_order_line",
-              "product_product", "product_template", "res_currency_rate")
+def verify_native_data(database, tables):
     for table in tables:
         columns = query(LIVE, "SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) "
                               "FROM information_schema.columns WHERE table_schema='public' "
@@ -49,7 +48,7 @@ def verify_project_data(database):
         assert columns
         sql = ("SELECT md5(coalesce(jsonb_agg(to_jsonb(r) ORDER BY id)::text, '[]')) "
                f"FROM (SELECT {columns} FROM {table}) r")
-        assert query(database, sql) == query(LIVE, sql), f"Mining budget installation changed {table}"
+        assert query(database, sql) == query(LIVE, sql), f"Mining installation changed {table}"
 
 
 def verify_category_data(database):
@@ -108,6 +107,8 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
     if module == CASES["T302"][0]:
         assert RATE_PROVIDER not in before, "Preserve the existing rate provider"
         assert {"project", "sale_project", "fleet", "hr", "purchase", "account"} <= before.keys()
+    if module == CASES["T303"][0]:
+        assert {"stock", "calendar"} <= before.keys()
     if module in TESTED_MODULES:
         pending = query(LIVE, "SELECT name || '|' || license || '|' || state FROM ir_module_module "
                              "WHERE state IN ('to upgrade','to install','to remove') ORDER BY name")
@@ -158,7 +159,12 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
         verify_category_data(database)
     if module == CASES["T302"][0]:
         assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
-        verify_project_data(database)
+        verify_native_data(database, ("project_project", "project_task", "sale_order", "sale_order_line",
+                                      "product_product", "product_template", "res_currency_rate"))
+    if module == CASES["T303"][0]:
+        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
+        verify_native_data(database, ("product_category", "product_template", "product_product", "stock_quant",
+                                      "stock_move", "stock_move_line", "stock_location", "calendar_event", "mail_activity"))
     if company:
         assert re.search(r"0 failed, 0 error\(s\) of 3 tests", (work / "install.log").read_text())
         configure_job_cost_company(work, cfg, database, unit, company)
