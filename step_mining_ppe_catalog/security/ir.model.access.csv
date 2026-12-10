@@ -1,0 +1,8 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_ppe_group_internal,Grupo EPP consulta,model_step_ppe_group,base.group_user,1,0,0,0
+access_ppe_group_manager,Grupo EPP prevención,model_step_ppe_group,step_labor_protection.group_labor_manager,1,1,1,0
+access_ppe_group_system,Grupo EPP administración,model_step_ppe_group,base.group_system,1,1,1,1
+access_job_ppe_user,EPP de cargo consulta,model_step_job_ppe_line,hr.group_hr_user,1,0,0,0
+access_job_ppe_manager,EPP de cargo edición,model_step_job_ppe_line,hr.group_hr_manager,1,1,1,1
+access_task_ppe_user,EPP de labor consulta,model_step_task_ppe_line,base.group_user,1,0,0,0
+access_task_ppe_manager,EPP de labor edición,model_step_task_ppe_line,stock.group_stock_manager,1,1,1,1

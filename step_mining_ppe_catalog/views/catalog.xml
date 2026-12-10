@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_ppe_group_list" model="ir.ui.view">
+        <field name="name">step.ppe.group.list</field>
+        <field name="model">step.ppe.group</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="protection"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_ppe_group_form" model="ir.ui.view">
+        <field name="name">step.ppe.group.form</field>
+        <field name="model">step.ppe.group</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
+                    <group>
+                        <field name="name"/>
+                        <field name="protection"/>
+                    </group>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_ppe_group" model="ir.actions.act_window">
+        <field name="name">Grupo EPP</field>
+        <field name="res_model">step.ppe.group</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_ppe_group" name="Grupo EPP" parent="step_labor_protection.menu_labor_root"
+              action="action_ppe_group" sequence="60"/>
+    <record id="view_job_ppe" model="ir.ui.view">
+        <field name="name">hr.job.ppe.form</field>
+        <field name="model">hr.job</field>
+        <field name="inherit_id" ref="hr.view_hr_job_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="step_job_ppe" string="EPP" groups="hr.group_hr_user">
+                    <field name="step_job_ppe_line_ids">
+                        <list editable="bottom">
+                            <field name="product_id" domain="[('step_epp', '=', True), ('company_id', 'in', [False, parent.company_id])]"
+                                   options="{'no_create': True}"/>
+                            <field name="uom_id" readonly="1"/>
+                            <field name="quantity"/>
+                            <field name="protection" readonly="1"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_product_ppe_mining" model="ir.ui.view">
+        <field name="name">product.template.ppe.mining.form</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="step_hr.step_view_product_template_form"/>
+        <field name="priority">40</field>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='general_information']//field[@name='categ_id']" position="after">
+                <field name="step_mining_task"/>
+            </xpath>
+            <xpath expr="//page[@name='agricola']" position="attributes">
+                <attribute name="invisible" add="step_mining_task" separator=" or "/>
+            </xpath>
+            <xpath expr="//page[@name='bpa']" position="attributes">
+                <attribute name="invisible" add="step_mining_task" separator=" or "/>
+            </xpath>
+            <xpath expr="//page[@name='bpa']//field[@name='step_epp']" position="replace"/>
+            <xpath expr="//page[@name='bpa']//field[@name='step_proteje']" position="replace"/>
+            <xpath expr="//page[@name='agricola']" position="after">
+                <page name="step_mining" string="Minería" invisible="not step_mining_task">
+                    <group>
+                        <field name="is_labor"/>
+                        <field name="actividad_id" domain="[('plan_id.name', '=', 'Actividad')]" invisible="not is_labor"/>
+                        <field name="service_machinery_id"/>
+                    </group>
+                    <field name="step_task_ppe_line_ids">
+                        <list editable="bottom">
+                            <field name="product_id" domain="[('step_epp', '=', True), ('company_id', 'in', [False, parent.company_id])]"
+                                   options="{'no_create': True}"/>
+                            <field name="uom_id" readonly="1"/>
+                            <field name="quantity"/>
+                            <field name="protection" readonly="1"/>
+                        </list>
+                    </field>
+                </page>
+                <page name="step_ppe" string="EPP">
+                    <group>
+                        <field name="step_epp"/>
+                        <field name="step_ppe_group_id" invisible="not step_epp" options="{'no_quick_create': True}"/>
+                        <field name="step_ppe_protection" invisible="not step_epp"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

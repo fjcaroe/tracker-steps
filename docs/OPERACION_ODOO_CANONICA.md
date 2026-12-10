@@ -1,6 +1,23 @@
 # Operación y publicación de Odoo
 
 
+### T306 y T307 — Catálogo de EPP en cargos y labores mineras
+
+Protección Laboral → Grupo EPP administra el maestro y qué protege cada grupo.
+La pestaña EPP del producto conserva la marca existente y vincula el grupo.
+Empleados → Puestos de trabajo → EPP y el formulario de producto → Minería
+usan variantes nativas del mismo catálogo, con su unidad de medida y una
+cantidad positiva. Marcar Tarea de minería en el producto abre la pestaña
+Minería. Las labores agrícolas conservan sus pestañas y la Actividad usa el
+maestro analítico existente. La configuración de una labor o cargo no genera
+entregas ni movimientos de inventario.
+
+El paquete `mining-ppe-catalog` instala `step_mining_ppe_catalog`, únicamente
+en Desarrollo y el piloto aislado de Minería. Desarrollo migra en la misma
+tabla los grupos Studio, conservando sus IDs, relaciones y conversaciones.
+Validar los dos formularios y el maestro en copia fresca, luego certificar y
+publicar el mismo paquete en el piloto mediante `release_mining_case.py` T306.
+
 ### T305 — Productos sin tarifa en anticipos de fruta
 
 El flujo de Anticipos conserva los criterios de precio vigentes. Al preparar una

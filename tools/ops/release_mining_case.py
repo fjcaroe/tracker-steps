@@ -26,12 +26,13 @@ CASES = {
     "T300": ("step_machinery_category_cost", "machinery_category_cost", 8140),
     "T301": ("step_hr_job_company_cost", "job_company_cost", 8141),
     "T302": ("step_mining_project_budget", "mining_project_budget", 8142),
+    "T306": ("step_mining_ppe_catalog", "mining_ppe_catalog", 8146),
     "T304": ("step_mining_project_budget", "mining_project_budget", 8144),
     "T303": ("step_stock_count_policy", "stock_count_policy", 8143),
 }
 
-PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304"}
-TESTED_CASES = {"T300", "T301", "T302", "T303", "T304"}
+PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304", "T306"}
+TESTED_CASES = {"T300", "T301", "T302", "T303", "T304", "T306"}
 TESTED_MODULES = {CASES[case][0] for case in TESTED_CASES}
 JOB_COMPANION = "step_previred_indicators_community"
 RATE_PROVIDER = "step_management_costs"
@@ -168,6 +169,10 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
         assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
         verify_native_data(database, ("product_category", "product_template", "product_product", "stock_quant",
                                       "stock_move", "stock_move_line", "stock_location", "calendar_event", "mail_activity"))
+    if module == CASES["T306"][0]:
+        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
+        verify_native_data(database, ("hr_job", "hr_employee", "product_template", "product_product",
+                                      "product_category", "stock_move", "stock_quant"))
     if company:
         assert re.search(r"0 failed, 0 error\(s\) of 3 tests", (work / "install.log").read_text())
         configure_job_cost_company(work, cfg, database, unit, company)
