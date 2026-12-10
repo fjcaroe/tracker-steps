@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_mining_fleet_category" model="ir.ui.view">
+        <field name="name">fleet.vehicle.model.category.form.mining</field>
+        <field name="model">fleet.vehicle.model.category</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_model_category_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="step_mining_vehicle_kind"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_mining_machinery_form" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.form.mining</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form"/>
+        <field name="mode">primary</field>
+        <field name="priority">40</field>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet//field[@name='fundo_id']" position="replace">
+                <field name="company_id" groups="!base.group_multi_company" invisible="1"/>
+                <field name="step_mining_work" invisible="1"/>
+                <field name="step_mining_project_id" required="1" readonly="state in ('costed', 'accounted')"
+                       domain="[('company_id', '=', company_id), ('mining_project', '=', True)]"
+                       options="{'no_create': True}"/>
+            </xpath>
+            <xpath expr="//page[@name='hrs_machinery_line']//list" position="replace">
+                <list editable="bottom">
+                    <field name="step_mining_category_id" required="1"
+                           domain="[('step_mining_vehicle_kind', '!=', False)]" options="{'no_create': True}"/>
+                    <field name="step_mining_vehicle_kind" column_invisible="1"/>
+                    <field name="machinery_ids" domain="[('category_id', '=', step_mining_category_id), ('company_id', 'in', [False, parent.company_id])]"
+                           options="{'no_create': True}"/>
+                    <field name="employee_id" required="1" options="{'no_create': True}"
+                           domain="[('company_id', '=', parent.company_id), ('step_mining_operator' if step_mining_vehicle_kind == 'machine' else 'step_mining_driver', '=', True)]"/>
+                    <field name="cost_id" optional="hide"/>
+                    <field name="step_mining_task_id" required="1" options="{'no_create': True}"
+                           domain="[('is_labor', '=', True), ('step_mining_task', '=', True), ('company_id', 'in', [False, parent.company_id])]"/>
+                    <field name="step_mining_activity_id"/>
+                    <field name="odometer_init" string="Lectura inicial"/>
+                    <field name="odometer_end" string="Lectura final"/>
+                    <field name="hrs_maquina" string="Horas efectivas" sum="Horas"/>
+                    <field name="step_mining_kilometers" sum="Kilómetros"/>
+                    <field name="lrts_combustible" sum="Litros"/>
+                    <field name="step_mining_product_id" invisible="step_mining_vehicle_kind != 'truck'" options="{'no_create': True}"
+                           required="step_mining_vehicle_kind == 'truck'"
+                           domain="[('company_id', 'in', [False, parent.company_id])]"/>
+                    <field name="step_mining_uom_id" invisible="step_mining_vehicle_kind != 'truck'"/>
+                    <field name="step_mining_quantity" invisible="step_mining_vehicle_kind != 'truck'"
+                           required="step_mining_vehicle_kind == 'truck'"/>
+                </list>
+            </xpath>
+            <xpath expr="//page[@name='hrs_machinery_line_cost']//field[@name='labor_id']" position="replace">
+                <field name="step_mining_task_id" optional="show"/>
+            </xpath>
+            <xpath expr="//page[@name='hrs_machinery_line_cost']" position="after">
+                <page name="step_mining_cost_usd" string="Costeo dólares" invisible="state not in ('costed', 'accounted')">
+                    <field name="hrs_machinery_line" readonly="1">
+                        <list>
+                            <field name="machinery_ids"/>
+                            <field name="step_mining_task_id"/>
+                            <field name="hrs_maquina" sum="Horas"/>
+                            <field name="step_mining_usd_id" column_invisible="1"/>
+                            <field name="step_mining_cost_usd" sum="Total USD"/>
+                            <field name="step_mining_hour_cost_usd"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_mining_machinery_list" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.list.mining</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_list"/>
+        <field name="mode">primary</field>
+        <field name="priority">40</field>
+        <field name="arch" type="xml">
+            <field name="fundo_id" position="replace">
+                <field name="step_mining_project_id"/>
+            </field>
+        </field>
+    </record>
+    <record id="action_mining_machinery" model="ir.actions.act_window">
+        <field name="name">Horas Máquina Minería</field>
+        <field name="res_model">step.hrs.machinery</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('step_mining_work', '=', True)]</field>
+        <field name="context">{'default_step_mining_work': True}</field>
+    </record>
+    <record id="action_mining_machinery_list" model="ir.actions.act_window.view">
+        <field name="act_window_id" ref="action_mining_machinery"/>
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_mining_machinery_list"/>
+    </record>
+    <record id="action_mining_machinery_form" model="ir.actions.act_window.view">
+        <field name="act_window_id" ref="action_mining_machinery"/>
+        <field name="sequence">2</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_mining_machinery_form"/>
+    </record>
+    <menuitem id="menu_mining_machinery" name="Horas Máquina Minería"
+              parent="step_machinery.menu_step_machinery_main"
+              action="action_mining_machinery" sequence="15" groups="hr.group_hr_user"/>
+</odoo>
