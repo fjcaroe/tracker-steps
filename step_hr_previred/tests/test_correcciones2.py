@@ -38,7 +38,8 @@ class TestCampo13(PreviredCase):
             "number_of_hours": days * 8,
         })
 
-    def _one(self, worked, field13_override=None, annexes=0, movements=(), **contract_values):
+    def _one(self, worked, field13_override=None, annexes=0, movements=(),
+             worker_fields=None, **contract_values):
         """Un trabajador con su liquidación y `worked` líneas de días.
 
         `worked` es una lista de tuplas `(code, days[, name, is_leave])`.
@@ -50,7 +51,7 @@ class TestCampo13(PreviredCase):
         payslip.worked_days_line_ids.unlink()
         for spec in worked:
             self._worked(payslip, *spec)
-        overrides = {}
+        overrides = dict(worker_fields or {})
         if field13_override is not None:
             overrides[previred.F_WORKED_DAYS] = field13_override
         rows = [make_row(rut="10339402", dv="3", overrides=overrides)]
@@ -62,7 +63,7 @@ class TestCampo13(PreviredCase):
         for code, start, end in movements:
             rows.append(make_row(rut="10339402", dv="3",
                                  line_type=previred.LINE_ADDITIONAL,
-                                 overrides={previred.F_MOVEMENT_CODE: code,
+                                 overrides={**(worker_fields or {}), previred.F_MOVEMENT_CODE: code,
                                             previred.F_MOVEMENT_FROM: start,
                                             previred.F_MOVEMENT_TO: end}))
         return self.build(rows)
@@ -133,7 +134,9 @@ class TestCampo13(PreviredCase):
             ("LIC", 16, "Licencia Médica", True),
             ("OUT", 15, "Fuera de contrato"),
         ], field13_override="14", contract_date_end="2026-08-16",
-            contract_state="close", movements=[
+            contract_state="close", worker_fields={
+                19: "1", 25: "N", 75: "07", 78: "1", 83: "07",
+            }, movements=[
                 ("3", "18-07-2026", "16-08-2026"),
                 ("2", "", "16-08-2026"),
             ])
