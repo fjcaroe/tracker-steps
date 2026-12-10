@@ -25,10 +25,31 @@ CASES = {
     "T296": ("step_machinery_dashboard", "mining_machinery_dashboard", 8139),
     "T300": ("step_machinery_category_cost", "machinery_category_cost", 8140),
     "T301": ("step_hr_job_company_cost", "job_company_cost", 8141),
+    "T302": ("step_mining_project_budget", "mining_project_budget", 8142),
 }
 
-PACKAGE_CASES = {"T296", "T300", "T301"}
+PACKAGE_CASES = {"T296", "T300", "T301", "T302"}
+TESTED_CASES = {"T300", "T301", "T302"}
+TESTED_MODULES = {CASES[case][0] for case in TESTED_CASES}
 JOB_COMPANION = "step_previred_indicators_community"
+RATE_PROVIDER = "step_management_costs"
+
+
+def provider_module(case):
+    return RATE_PROVIDER if case == "T302" else JOB_COMPANION
+
+
+def verify_project_data(database):
+    tables = ("project_project", "project_task", "sale_order", "sale_order_line",
+              "product_product", "product_template", "res_currency_rate")
+    for table in tables:
+        columns = query(LIVE, "SELECT string_agg(quote_ident(column_name), ',' ORDER BY ordinal_position) "
+                              "FROM information_schema.columns WHERE table_schema='public' "
+                              f"AND table_name='{table}'")
+        assert columns
+        sql = ("SELECT md5(coalesce(jsonb_agg(to_jsonb(r) ORDER BY id)::text, '[]')) "
+               f"FROM (SELECT {columns} FROM {table}) r")
+        assert query(database, sql) == query(LIVE, sql), f"Mining budget installation changed {table}"
 
 
 def verify_category_data(database):
@@ -83,12 +104,16 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
     if company:
         assert "step_hr" in before and JOB_COMPANION not in before and not upgrading
         assert query(LIVE, "SELECT to_regclass('public.previred_indicator') IS NULL") == "t"
-    if module == "step_machinery_category_cost" or company:
+    provider_root = stage / "provider"
+    if module == CASES["T302"][0]:
+        assert RATE_PROVIDER not in before, "Preserve the existing rate provider"
+        assert {"project", "sale_project", "fleet", "hr", "purchase", "account"} <= before.keys()
+    if module in TESTED_MODULES:
         pending = query(LIVE, "SELECT name || '|' || license || '|' || state FROM ir_module_module "
                              "WHERE state IN ('to upgrade','to install','to remove') ORDER BY name")
         roots = [COMMUNITY / "addons", COMMUNITY / "odoo" / "addons", stage / "addons"]
-        if company:
-            roots.append(stage / "provider")
+        if provider_root.is_dir():
+            roots.append(provider_root)
         roots += [Path(path.strip()) for path in live_options()["addons_path"].split(",")]
         for item in pending.splitlines():
             name, license_name, state = item.split("|")
@@ -110,15 +135,15 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
     cfg = data / "case.conf"
     overlays = [stage / "addons"]
     targets = {module: [candidate, "LGPL-3"]}
-    if company:
-        provider_root = stage / "provider"
+    if provider_root.is_dir():
         overlays.append(provider_root)
-        provider = ast.literal_eval((provider_root / JOB_COMPANION / "__manifest__.py").read_text(encoding="utf-8"))
-        targets[JOB_COMPANION] = [provider["version"], "LGPL-3"]
+        name = JOB_COMPANION if company else RATE_PROVIDER
+        provider = ast.literal_eval((provider_root / name / "__manifest__.py").read_text(encoding="utf-8"))
+        targets[name] = [provider["version"], "LGPL-3"]
     paths = ",".join([*(str(path) for path in overlays), live_options()["addons_path"]])
     config(cfg, data, database, port, paths)
     unit = database.lower()
-    test_options = (f"--test-tags=/{module}",) if module == "step_machinery_category_cost" or company else ()
+    test_options = (f"--test-tags=/{module}",) if module in TESTED_MODULES else ()
     isolated(COMMUNITY, cfg, unit + "-install", work / "install.log",
              "-d", database, "--no-http", "--stop-after-init", "--without-demo=all",
              "-u" if upgrading else "-i", ",".join(targets), *test_options)
@@ -131,6 +156,9 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
     if module == "step_machinery_category_cost":
         assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
         verify_category_data(database)
+    if module == CASES["T302"][0]:
+        assert re.search(r"0 failed, 0 error\(s\) of [1-9][0-9]* tests", (work / "install.log").read_text())
+        verify_project_data(database)
     if company:
         assert re.search(r"0 failed, 0 error\(s\) of 3 tests", (work / "install.log").read_text())
         configure_job_cost_company(work, cfg, database, unit, company)
@@ -144,10 +172,10 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
 
 def exercise(work, cfg, database, scenario, case, overlay=None, *, live=False):
     log = work / ("live-flow.log" if live else "flow.log")
-    source = HERE / (f"verify_{scenario}.py" if case in ("T300", "T301") else
+    source = HERE / (f"verify_{scenario}.py" if case in TESTED_CASES else
                      "verify_machinery_dashboard.py" if case == "T296" else scenario + "_flow.py")
     payload = source.read_text(encoding="utf-8")
-    if case in ("T300", "T301"):
+    if case in TESTED_CASES:
         payload = f"ROOT={str(overlay)!r}\n" + payload
     isolated(COMMUNITY, cfg, database.lower()+"-flow", log, "shell", "-d", database,
              "--no-http", "--log-level=error", payload=payload)
@@ -174,10 +202,11 @@ def certify(stage, case, commit, module, scenario, port, release, companion=None
         provider = stage / "provider"
         provider.mkdir(mode=0o755)
         provider.chmod(0o755)
-        manage_management.MODULES = (JOB_COMPANION,)
+        name = provider_module(case)
+        manage_management.MODULES = (name,)
         manifest = manage_management.extract(companion, provider)
         assert manifest["commit"] == commit
-        overlays.append(provider / JOB_COMPANION)
+        overlays.append(provider / name)
     for overlay in overlays:
         for path in (overlay, *overlay.rglob("*")):
             path.chmod(0o755 if path.is_dir() else 0o644)
@@ -192,7 +221,7 @@ def certify(stage, case, commit, module, scenario, port, release, companion=None
     proof = dict(commit=commit, sha256=source_hash(addon), versions=versions, source_config=config_hash, package=package)
     if companion:
         proof.update(companion=hashlib.sha256(companion.read_bytes()).hexdigest(),
-                     companion_tree=source_hash(stage / "provider" / JOB_COMPANION), company=company)
+                     companion_tree=source_hash(stage / "provider" / provider_module(case)), company=company)
     (stage/"certificate.json").write_text(json.dumps(proof), encoding="utf-8")
     print("CASE_CERTIFIED", case, stage, json.dumps(proof), flush=True)
 
@@ -204,7 +233,7 @@ def publish(stage, case, commit, module, scenario, port, release, companion=None
         assert proof["package"] == hashlib.sha256(release.read_bytes()).hexdigest()
     if companion:
         assert proof["companion"] == hashlib.sha256(companion.read_bytes()).hexdigest()
-        assert proof["companion_tree"] == source_hash(stage / "provider" / JOB_COMPANION)
+        assert proof["companion_tree"] == source_hash(stage / "provider" / provider_module(case))
         assert proof["company"] == company
     assert cfg_digest() == proof["source_config"], "Mining changed since this case was certified"
     suffix = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -233,7 +262,7 @@ def publish(stage, case, commit, module, scenario, port, release, companion=None
         run("systemctl", "start", SERVICE)
         wait_for_login(8108)
         assert installed(LIVE) == versions
-        if case in ("T300", "T301"):
+        if case in TESTED_CASES:
             exercise(work, LIVE_CONFIG, LIVE, scenario, case, stage / "addons", live=True)
     except Exception:
         run("systemctl", "stop", SERVICE)
@@ -262,7 +291,8 @@ def main():
     assert os.geteuid() == 0 and os.uname().nodename == "odoo-new"
     assert re.fullmatch("[0-9a-f]{40}", args.commit)
     assert bool(args.release) == (args.case in PACKAGE_CASES)
-    assert bool(args.companion) == bool(args.company_rates) == (args.case == "T301")
+    assert bool(args.companion) == (args.case in ("T301", "T302"))
+    assert bool(args.company_rates) == (args.case == "T301")
     company = None
     if args.company_rates:
         company = json.loads(args.company_rates.read_text(encoding="utf-8"))
@@ -271,7 +301,7 @@ def main():
         assert re.fullmatch("[A-Z]{3}", company["currency"])
         assert 0 < company["rate_base"] <= 100 and 0 <= company["rate_additional"] <= 100 - company["rate_base"]
         assert company["messages"] == [11267, 11268]
-    if args.case in ("T300", "T301"):
+    if args.case in TESTED_CASES:
         qa = Path("/opt/steps-validation") / (f"management_development_{args.case.lower()}d" + args.commit[:8])
         proof = json.loads((qa / "qa_passed.json").read_text())
         assert proof["commit"] == args.commit and proof["business_preserved"]

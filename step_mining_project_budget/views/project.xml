@@ -1,0 +1,141 @@
+<odoo>
+    <record id="mining_budget_line_form" model="ir.ui.view">
+        <field name="name">step.mining.project.budget.line.form</field>
+        <field name="model">step.mining.project.budget.line</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="kind"/>
+                            <field name="category_id" invisible="kind not in ('equipment', 'truck')"
+                                   required="kind in ('equipment', 'truck')" options="{'no_create': True}"/>
+                            <field name="job_id" invisible="kind != 'labor'" required="kind == 'labor'"
+                                   options="{'no_create': True}"/>
+                            <field name="product_id" options="{'no_create': True}"/>
+                            <field name="uom_id"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="unit_cost"/>
+                        </group>
+                        <group>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="days"/>
+                            <field name="count"/>
+                            <field name="unit" invisible="kind not in ('equipment', 'truck')"/>
+                            <field name="shifts" invisible="kind == 'expense' or (kind != 'labor' and unit == 'day')"/>
+                            <field name="hours" invisible="kind not in ('equipment', 'truck') or unit != 'hour'"/>
+                            <field name="trips" invisible="kind not in ('equipment', 'truck') or unit != 'km'"/>
+                            <field name="distance" invisible="kind not in ('equipment', 'truck') or unit != 'km'"/>
+                            <field name="usage" invisible="kind == 'expense'"/>
+                            <field name="operation_quantity" invisible="kind == 'expense'"/>
+                            <field name="quantity"/>
+                            <field name="amount"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="project_mining_form" model="ir.ui.view">
+        <field name="name">project.project.form.mining</field>
+        <field name="model">project.project</field>
+        <field name="inherit_id" ref="project.edit_project"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='user_id']" position="after">
+                <field name="mining_project"/>
+                <field name="create_date" string="Fecha de creación" invisible="not mining_project" readonly="1"/>
+                <field name="mining_contract_id" invisible="not mining_project" options="{'no_create': True}"/>
+                <field name="mining_days" invisible="not mining_project"/>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="mining_objectives" string="Objetivos específicos" invisible="not mining_project"
+                      groups="project.group_project_manager">
+                    <field name="mining_objective_ids" nolabel="1">
+                        <list editable="bottom">
+                            <field name="name"/>
+                            <field name="uom_id" options="{'no_create': True}"/>
+                            <field name="quantity"/>
+                            <field name="notes"/>
+                        </list>
+                    </field>
+                </page>
+                <page name="mining_budget" string="Presupuesto" invisible="not mining_project"
+                      groups="project.group_project_manager">
+                    <group>
+                        <group>
+                            <field name="mining_clp_id" invisible="1"/>
+                            <field name="mining_usd_id" invisible="1"/>
+                            <field name="mining_company_currency_id" invisible="1"/>
+                            <field name="mining_rate_id"
+                                   domain="[('company_id', '=', company_id), ('currency_id', 'in', [mining_clp_id, mining_usd_id]), ('currency_id', '!=', mining_company_currency_id)]"
+                                   options="{'no_create': True}"/>
+                            <field name="mining_quote" invisible="not mining_quote"/>
+                        </group>
+                        <group>
+                            <field name="mining_total_clp" invisible="not mining_quote and mining_company_currency_id != mining_clp_id"/>
+                            <field name="mining_total_usd" invisible="not mining_quote and mining_company_currency_id != mining_usd_id"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="alert" invisible="mining_quote">
+                        Seleccione el dólar presupuestario de la empresa para ver el total en ambas monedas.
+                    </div>
+                    <field name="mining_budget_line_ids" nolabel="1" readonly="1">
+                        <list>
+                            <field name="task_id"/>
+                            <field name="kind"/>
+                            <field name="product_id"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="quantity"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="amount" sum="Total"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="task_mining_form" model="ir.ui.view">
+        <field name="name">project.task.form.mining</field>
+        <field name="model">project.task</field>
+        <field name="inherit_id" ref="project.view_task_form2"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="before">
+                <field name="mining_project" invisible="1"/>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="mining_budget" string="Presupuesto" invisible="not mining_project"
+                      groups="project.group_project_manager">
+                    <field name="mining_budget_line_ids" nolabel="1" mode="list,form">
+                        <list>
+                            <field name="kind"/>
+                            <field name="product_id"/>
+                            <field name="date_start"/>
+                            <field name="date_end"/>
+                            <field name="quantity"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="unit_cost"/>
+                            <field name="amount" sum="Total"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_mining_projects" model="ir.actions.act_window">
+        <field name="name">Proyectos mineros</field>
+        <field name="res_model">project.project</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[('mining_project', '=', True)]</field>
+        <field name="context">{'default_mining_project': True}</field>
+    </record>
+    <menuitem id="menu_mining" name="Minería" action="action_mining_projects"
+              groups="project.group_project_user" sequence="14"/>
+    <menuitem id="menu_projects" name="Proyectos" parent="menu_mining"
+              action="action_mining_projects" groups="project.group_project_user" sequence="30"/>
+    <menuitem id="menu_configuration" name="Configuración" parent="menu_mining"
+              groups="project.group_project_manager" sequence="95"/>
+    <menuitem id="menu_mining_rates" name="Dólar presupuestario" parent="menu_configuration"
+              action="step_management_costs.action_exchange_rate" sequence="20"/>
+</odoo>

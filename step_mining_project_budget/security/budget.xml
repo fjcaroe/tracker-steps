@@ -1,0 +1,12 @@
+<odoo>
+    <record id="mining_objective_company" model="ir.rule">
+        <field name="name">Objetivos mineros por compañía</field>
+        <field name="model_id" ref="model_step_mining_project_objective"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="mining_budget_company" model="ir.rule">
+        <field name="name">Presupuesto minero por compañía</field>
+        <field name="model_id" ref="model_step_mining_project_budget_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

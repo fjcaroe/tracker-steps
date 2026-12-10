@@ -1,0 +1,4 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+mining_project_objective_manager,Objetivos del proyecto,model_step_mining_project_objective,project.group_project_manager,1,1,1,1
+mining_budget_line_manager,Partidas del presupuesto,model_step_mining_project_budget_line,project.group_project_manager,1,1,1,1
+mining_budget_rate_manager,Consulta de dólar presupuestario,step_management_costs.model_step_management_exchange_rate,project.group_project_manager,1,0,0,0
