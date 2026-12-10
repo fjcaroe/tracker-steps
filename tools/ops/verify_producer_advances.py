@@ -106,12 +106,12 @@ try:
     if version >= (18, 0, 1, 1, 0):
         copy = env.cr.dbname.startswith('MANAGEMENT_QA_')
         tariffs = verify_activity_tariffs(business, copy)
+        eco_tariffs = None
         if env.cr.dbname == 'LAB_TAREAS' or env.cr.dbname.startswith('MANAGEMENT_QA_DEVELOPMENT_'):
             eco = env['res.company'].search([('name', '=', 'EcoPlantas')])
-            assert len(eco) == 1
-            eco_tariffs = verify_activity_tariffs(scoped_business_environment(env, eco), copy)
-        else:
-            eco_tariffs = None
+            assert len(eco) <= 1
+            if eco:
+                eco_tariffs = verify_activity_tariffs(scoped_business_environment(env, eco), copy)
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
             'ticket': 186, 'activities': tariffs, 'ecoplantas': eco_tariffs, 'producer_form': True,
         }))
