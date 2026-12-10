@@ -42,3 +42,21 @@ Plan, recibo y verificación privados en
 en `/opt/steps-validation/server-disk-cleanup-20261123`. SHA256 del recibo
 `3a2fd28df781e4c7fcd3e89266f209fb1a30cdd86727055fd0302570ccf6d2ca`.
 Herramienta versionada en `tools/ops/cleanup_managed_copies.py`.
+
+
+## Intervención posterior del 10-12-2026
+
+La limpieza bajo el bloqueo compartido retiró 123 respaldos obsoletos y 77
+bases privadas completadas. La raíz pasó de 0,56 GiB a 19,50 GiB libres.
+El volumen de PostgreSQL pasó de 20,04 GiB a 34,61 GiB libres.
+
+Se mantuvieron las dos instantáneas más recientes por ambiente y dos juegos
+de recuperación completos y verificados para Desarrollo, Cerro y QA-Cerro.
+Se conservaron los candidatos de SyS y Demo-SYS porque sus juegos completos
+no alcanzaron el mínimo de recuperación. Se preservaron los volcados de
+origen y la evidencia de las copias retiradas.
+
+La verificación posterior confirmó las seis bases y servicios canónicos
+activos, la ausencia de las rutas retiradas y la presencia de los juegos
+de recuperación certificados. El plan y su recibo se conservan en
+`/opt/steps-validation/server-disk-cleanup-20261210`.
