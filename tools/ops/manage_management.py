@@ -534,6 +534,8 @@ def main():
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
     parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
+    parser.add_argument('--backup-root', type=Path, default=Path('/opt/steps_backups'),
+                        help='Existing private volume directory for deployment backups')
     parser.add_argument('--wait-for-lease', action='store_true', help='Queue this authorized ticket operation before reading its source baseline')
     parser.add_argument('--normalize-user-id', type=int)
     parser.add_argument('--expected-user-login')
@@ -1380,6 +1382,7 @@ def main():
     assert passed['commit'] == proof['commit'] and passed['release_sha256'] == release_sha
     release_root = Path('/opt/steps-managed/releases') / args.environment / proof['commit']
     if args.action == 'deploy':
+        assert args.backup_root.is_absolute() and args.backup_root.is_dir(), 'Select an existing backup directory'
         if args.kind == 'producer-advances':
             assert args.pdf_review and args.pdf_review.is_file(), 'Review the T175 summary and large annex PDF pages before publication'
             review = json.loads(args.pdf_review.read_text(encoding='utf-8-sig'))
@@ -1486,7 +1489,7 @@ def main():
                 extract(args.release, release_root)
                 for path in [release_root, *release_root.rglob('*')]:
                     os.chown(path, identity.pw_uid, identity.pw_gid)
-            backup = Path('/opt/steps_backups') / ('management_' + args.environment + '_' + stamp)
+            backup = args.backup_root / ('management_' + args.environment + '_' + stamp)
             backup.mkdir(mode=0o700)
             shutil.copy2(conf, backup / 'odoo.conf')
             run('systemctl', 'stop', service)

@@ -13,7 +13,7 @@ try:
     version = EXPECTED[name]
     installed = env['ir.module.module'].search([('name', '=', name), ('state', '=', 'installed')])
     assert installed.latest_version == version
-    assert Path(get_module_path(name)).resolve() == Path(ROOT) / name
+    assert Path(get_module_path(name)).resolve() == (Path(ROOT) / name).resolve()
     business = scoped_business_environment(env)
     ui = verify_ui(business)
     wizard = business['step.producer.advance.prepare']
