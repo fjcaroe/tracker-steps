@@ -1,6 +1,29 @@
 # Operación y publicación de Odoo
 
 
+### T303 — Política de toma de inventario
+
+En la categoría de producto se configura la frecuencia. El producto muestra
+la política heredada en Inventario y permite configurarle una propia. Los
+ciclos mensuales usan la primera, segunda, tercera o cuarta ocurrencia del
+día elegido. El mes ancla fija el ciclo de tres, seis o doce meses.
+
+Inventario → Operaciones → Tomas programadas → Programar tomas crea las
+fechas según política para un producto y una ubicación interna exacta. El
+equipo recibe actividades internas y el evento en su calendario de Odoo.
+El calendario de tomas abre cada ficha. Registrar las cantidades por lote,
+paquete y propietario desde Inventario físico. El responsable de Inventario
+valida todas las existencias del conteo. La validación genera los movimientos
+nativos de ajuste y acredita a todo el equipo. Cumplimiento de tomas muestra
+las asignaciones, las validadas y las que se completaron hasta la fecha
+programada. El filtro inicial mide las programadas hasta hoy.
+
+Certificar `stock-count-policy` en Desarrollo y ensayar el mismo paquete en
+copias privadas del piloto Community y de Cerro El Plomo. La prueba debe
+programar un equipo, abrir el inventario físico, ajustar stock y comprobar
+que ambos integrantes reciben el cumplimiento. Publicar con respaldo,
+bloqueo y comprobación del menú, formulario, versión y datos previos.
+
 ### T302 — Presupuesto por proyecto minero
 
 Minería → Proyectos usa proyectos y tareas nativos. Marcar Proyecto de
