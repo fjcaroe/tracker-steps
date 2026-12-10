@@ -315,13 +315,14 @@ class TestProducerAdvances(FruitProformaCase):
         self._rule(0.8, product_tmpl_id=self.base.product_tmpl_id.id)
         return self._advance_wizard(basis='received', process_cutoff=False)
 
-    def _commercial_product(self):
+    def _commercial_product(self, **values):
         return self.env['product.product'].with_company(self.branch).create({
             'name': 'QA198 Comercial IQF', 'default_code': 'QA198-IQF',
             'is_storable': True, 'categ_id': self.category.id,
             'uom_id': self.base.uom_id.id, 'uom_po_id': self.base.uom_id.id,
             'property_account_expense_id': self.expense.id,
             'supplier_taxes_id': [Command.set(self.vat.ids)],
+            **values,
         })
 
     def test_received_exclusion_preserves_unpriced_sources_and_the_selected_draft(self):
@@ -356,7 +357,7 @@ class TestProducerAdvances(FruitProformaCase):
     def test_received_price_warning_lists_zero_and_missing_products_before_exclusion(self):
         included, _receipt = self._raw()
         zero = self._commercial_product()
-        missing = zero.copy({'name': 'QA305 Sin regla'})
+        missing = self._commercial_product(name='QA305 Sin regla', default_code='QA305-MISSING')
         self._raw(300, product=zero)
         self._raw(300, product=zero)
         self._raw(300, product=missing)
@@ -369,7 +370,7 @@ class TestProducerAdvances(FruitProformaCase):
             self._advance(wizard)
         text = str(warning.exception)
         self.assertEqual(text.count(zero.default_code), 1)
-        self.assertIn(missing.name, text)
+        self.assertIn('QA305-MISSING', text)
         self.assertIn(wizard.pricelist_id.display_name, text)
         self.assertIn('Exclusiones', text)
         self.assertEqual(orders.search_count(domain), before)
