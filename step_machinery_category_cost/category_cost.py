@@ -11,6 +11,13 @@ class MachineryCategory(models.Model):
     step_fuel_liters_per_hour = fields.Float(string="Litros por hora máquina", company_dependent=True)
     step_fuel_unit_cost = fields.Float(string="Costo por litro", company_dependent=True)
     step_standard_monthly_hours = fields.Float(string="Horas estándar del mes", company_dependent=True)
+    step_fuel_kilometers_per_liter = fields.Float(string="Kilómetros por litro", company_dependent=True)
+    step_standard_monthly_kilometers = fields.Float(string="Kilómetros estándar por mes", company_dependent=True)
+    step_cost_by_kilometer = fields.Boolean(compute="_compute_cost_by_kilometer")
+    step_fuel_kilometer_cost = fields.Float(string="Costo combustible por kilómetro", compute="_compute_kilometer_cost")
+    step_consumption_kilometer_cost = fields.Float(string="Costo mantención por kilómetro", compute="_compute_kilometer_cost")
+    step_provision_kilometer_cost = fields.Float(string="Costo provisión por kilómetro", compute="_compute_kilometer_cost")
+    step_standard_kilometer_cost = fields.Float(string="Costo estándar por kilómetro", compute="_compute_kilometer_cost")
     step_monthly_consumption_ids = fields.One2many(
         "step.machinery.category.cost.line", "category_id", string="Consumos mensuales",
         domain=lambda self: [("kind", "=", "consumption"), ("company_id", "=", self.env.company.id)],
@@ -25,6 +32,28 @@ class MachineryCategory(models.Model):
     step_consumption_hour_cost = fields.Float(string="Costo mantención por hora", compute="_compute_hourly_cost")
     step_provision_hour_cost = fields.Float(string="Costo provisión por hora", compute="_compute_hourly_cost")
     step_standard_hour_cost = fields.Float(string="Costo estándar por hora máquina", compute="_compute_hourly_cost")
+
+    @api.depends(lambda self: ("step_mining_vehicle_kind",) if "step_mining_vehicle_kind" in self._fields else ())
+    def _compute_cost_by_kilometer(self):
+        has_mining_classification = "step_mining_vehicle_kind" in self._fields
+        for category in self:
+            category.step_cost_by_kilometer = has_mining_classification and category.step_mining_vehicle_kind in (
+                "truck", "pickup",
+            )
+
+    @api.depends_context("company")
+    @api.depends("step_fuel_unit_cost", "step_fuel_kilometers_per_liter",
+                 "step_monthly_consumption_ids.kilometer_amount", "step_monthly_provision_ids.kilometer_amount")
+    def _compute_kilometer_cost(self):
+        for category in self:
+            efficiency = category.step_fuel_kilometers_per_liter
+            fuel = category.step_fuel_unit_cost / efficiency if efficiency > 0 else 0
+            consumption = sum(category.step_monthly_consumption_ids.mapped("kilometer_amount"))
+            provision = sum(category.step_monthly_provision_ids.mapped("kilometer_amount"))
+            category.step_fuel_kilometer_cost = fuel
+            category.step_consumption_kilometer_cost = consumption
+            category.step_provision_kilometer_cost = provision
+            category.step_standard_kilometer_cost = fuel + consumption + provision
 
     @api.constrains("step_fuel_product_id")
     def _check_fuel_company(self):
@@ -64,6 +93,15 @@ class MachineryCategoryCostLine(models.Model):
                                 required=True, check_company=True, ondelete="restrict")
     monthly_amount = fields.Float(string="Monto mensual")
     hourly_amount = fields.Float(string="Costo por hora")
+
+    kilometer_amount = fields.Float(string="Costo por kilómetro", compute="_compute_kilometer_amount")
+
+    @api.depends("monthly_amount", "company_id", "category_id.step_standard_monthly_kilometers")
+    @api.depends_context("company")
+    def _compute_kilometer_amount(self):
+        for line in self:
+            distance = line.category_id.with_company(line.company_id).step_standard_monthly_kilometers
+            line.kilometer_amount = line.monthly_amount / distance if distance > 0 else 0
 
     def _cost_per_hour(self, hours):
         explicit = sum(self.mapped("hourly_amount"))

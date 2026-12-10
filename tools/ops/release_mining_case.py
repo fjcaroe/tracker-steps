@@ -61,7 +61,8 @@ def verify_category_data(database):
     for table in tables:
         row = "to_jsonb(r)"
         if table == "fleet_vehicle_model_category":
-            row += "-ARRAY['step_fuel_product_id','step_fuel_liters_per_hour','step_fuel_unit_cost','step_standard_monthly_hours']"
+            row += ("-ARRAY['step_fuel_product_id','step_fuel_liters_per_hour','step_fuel_unit_cost',"
+                    "'step_standard_monthly_hours','step_fuel_kilometers_per_liter','step_standard_monthly_kilometers']")
         sql = f"SELECT md5(coalesce(jsonb_agg({row} ORDER BY id)::text, '[]')) FROM {table} r"
         assert query(database, sql) == query(LIVE, sql), f"The category cost installation changed {table}"
 

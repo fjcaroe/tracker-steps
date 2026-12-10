@@ -214,7 +214,8 @@ def snapshot(database):
                        "'step_cost_wage','step_cost_gratuity','step_cost_other_taxable','step_cost_other_nontaxable',"
                        "'step_cost_overtime_rate','step_cost_overtime_limit'])")
             if TICKET_REVISION == 'machinery-category-cost' and table == 'fleet_vehicle_model_category':
-                row = "(to_jsonb(t)-ARRAY['step_fuel_product_id','step_fuel_liters_per_hour','step_fuel_unit_cost','step_standard_monthly_hours'])"
+                row = ("(to_jsonb(t)-ARRAY['step_fuel_product_id','step_fuel_liters_per_hour','step_fuel_unit_cost',"
+                       "'step_standard_monthly_hours','step_fuel_kilometers_per_liter','step_standard_monthly_kilometers'])")
             if TICKET_REVISION in ('previred-simpledigital', 'previred-revision') and table == 'hr_salary_rule':
                 row = "(to_jsonb(t)-'step_previred_family_retroactive')"
             if TICKET_REVISION == 'payroll-contract-cause' and table == 'hr_contract':

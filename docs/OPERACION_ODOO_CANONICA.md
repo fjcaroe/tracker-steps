@@ -1,6 +1,19 @@
 # Operación y publicación de Odoo
 
 
+### T312 — Costo por kilómetro de vehículos
+
+La ficha de Categorías de maquinaria usa costo por kilómetro para las categorías
+marcadas Camín o Camioneta en Uso en minería. Registrar kilómetros por litro
+y kilómetros estándar del mes por compañía. Los consumos y provisiones
+mensuales se dividen por la distancia estándar. Las otras categorías conservan
+el costo por hora. Se mantienen los montos mensuales y los registros de
+operación de maquinaria.
+
+Certificar `machinery-category-cost` en Desarrollo y el mismo paquete en la
+copia del piloto Community con el procedimiento T300. Verificar por el menú
+Maquinaria, Maestros, Categorías de maquinaria.
+
 ### T311 — Cálculo mensual de compra de fruta
 
 En el asistente mensual, Calcular por ofrece Kilos procesados, Kilos recibidos

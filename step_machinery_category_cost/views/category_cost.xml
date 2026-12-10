@@ -6,46 +6,57 @@
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
                 <notebook>
-                    <page name="step_category_hourly_cost" string="Costo Hora">
+                    <page name="step_category_hourly_cost" string="Costo estándar">
                         <group>
+                            <field name="step_cost_by_kilometer" invisible="1"/>
                             <field name="step_cost_company_id" options="{'no_open': True}"/>
                         </group>
                         <group>
                             <group string="Combustible">
                                 <field name="step_fuel_product_id" domain="[('company_id', 'in', [False, step_cost_company_id])]"/>
-                                <field name="step_fuel_liters_per_hour"/>
+                                <field name="step_fuel_liters_per_hour" invisible="step_cost_by_kilometer"/>
+                                <field name="step_fuel_kilometers_per_liter" invisible="not step_cost_by_kilometer"/>
                                 <field name="step_fuel_unit_cost"/>
-                                <field name="step_fuel_hour_cost"/>
+                                <field name="step_fuel_hour_cost" invisible="step_cost_by_kilometer"/>
+                                <field name="step_fuel_kilometer_cost" invisible="not step_cost_by_kilometer"/>
                             </group>
                             <group string="Consumos mensuales">
-                                <field name="step_consumption_hour_cost"/>
+                                <field name="step_consumption_hour_cost" invisible="step_cost_by_kilometer"/>
+                                <field name="step_consumption_kilometer_cost" invisible="not step_cost_by_kilometer"/>
                                 <field name="step_monthly_consumption_ids" nolabel="1" colspan="2"
                                        context="{'default_kind': 'consumption', 'default_company_id': step_cost_company_id}">
                                     <list editable="bottom">
                                         <field name="name" optional="show"/>
                                         <field name="service_id" domain="[('company_id', 'in', [False, parent.step_cost_company_id])]"/>
                                         <field name="monthly_amount"/>
-                                        <field name="hourly_amount"/>
+                                        <field name="hourly_amount" column_invisible="parent.step_cost_by_kilometer"/>
+                                        <field name="kilometer_amount" column_invisible="not parent.step_cost_by_kilometer"/>
                                     </list>
                                 </field>
                             </group>
                         </group>
                         <group>
                             <group string="Proporción mensual (provisión)">
-                                <field name="step_provision_hour_cost"/>
+                                <field name="step_provision_hour_cost" invisible="step_cost_by_kilometer"/>
+                                <field name="step_provision_kilometer_cost" invisible="not step_cost_by_kilometer"/>
                                 <field name="step_monthly_provision_ids" nolabel="1" colspan="2"
                                        context="{'default_kind': 'provision', 'default_company_id': step_cost_company_id}">
                                     <list editable="bottom">
                                         <field name="name" optional="show"/>
                                         <field name="service_id" domain="[('company_id', 'in', [False, parent.step_cost_company_id])]"/>
                                         <field name="monthly_amount"/>
-                                        <field name="hourly_amount"/>
+                                        <field name="hourly_amount" column_invisible="parent.step_cost_by_kilometer"/>
+                                        <field name="kilometer_amount" column_invisible="not parent.step_cost_by_kilometer"/>
                                     </list>
                                 </field>
                             </group>
-                            <group string="Resumen por hora máquina">
+                            <group string="Resumen por hora máquina" invisible="step_cost_by_kilometer">
                                 <field name="step_standard_monthly_hours"/>
                                 <field name="step_standard_hour_cost"/>
+                            </group>
+                            <group string="Resumen por kilómetro" invisible="not step_cost_by_kilometer">
+                                <field name="step_standard_monthly_kilometers"/>
+                                <field name="step_standard_kilometer_cost"/>
                             </group>
                         </group>
                     </page>

@@ -34,6 +34,37 @@ class TestMachineryCategoryCost(TransactionCase):
         self.category.step_monthly_consumption_ids.hourly_amount = 0
         self.assertEqual(self.category.step_standard_hour_cost, 35)
 
+    def test_vehicle_cost_uses_kilometers_and_preserves_hourly_cost(self):
+        if "step_mining_vehicle_kind" not in self.category._fields:
+            self.skipTest("Mining vehicle classification is not installed.")
+        self.category.step_mining_vehicle_kind = "truck"
+        self.assertTrue(self.category.step_cost_by_kilometer)
+        with Form(self.category, view="fleet.fleet_vehicle_model_category_view_form") as form:
+            form.step_fuel_kilometers_per_liter = 5
+            form.step_fuel_unit_cost = 1000
+            form.step_standard_monthly_kilometers = 2000
+            with form.step_monthly_consumption_ids.new() as line:
+                line.service_id = self.service
+                line.monthly_amount = 60000
+            with form.step_monthly_provision_ids.new() as line:
+                line.service_id = self.service
+                line.monthly_amount = 20000
+        self.assertEqual(self.category.step_fuel_kilometer_cost, 200)
+        self.assertEqual(self.category.step_monthly_consumption_ids.kilometer_amount, 30)
+        self.assertEqual(self.category.step_monthly_provision_ids.kilometer_amount, 10)
+        self.assertEqual(self.category.step_standard_kilometer_cost, 240)
+        self.category.step_mining_vehicle_kind = "pickup"
+        self.assertTrue(self.category.step_cost_by_kilometer)
+        self.category.step_standard_monthly_kilometers = 4000
+        self.assertEqual(self.category.step_standard_kilometer_cost, 220)
+        self.assertEqual(self.category.with_company(self.other_company).step_standard_kilometer_cost, 0)
+        self.category.step_standard_monthly_kilometers = 0
+        self.assertEqual(self.category.step_standard_kilometer_cost, 200)
+        self.category.step_mining_vehicle_kind = "machine"
+        self.assertFalse(self.category.step_cost_by_kilometer)
+        self.category.step_standard_monthly_hours = 100
+        self.assertEqual(self.category.step_standard_hour_cost, 800)
+
     def test_each_company_reads_its_own_costs(self):
         line = self.env["step.machinery.category.cost.line"]
         for company, hours, monthly in ((self.company, 100, 1000), (self.other_company, 80, 1600)):
