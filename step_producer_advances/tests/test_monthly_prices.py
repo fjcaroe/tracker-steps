@@ -15,18 +15,15 @@ class TestMonthlyPackingPrices(FruitProformaCase):
             for code in ('QA270-A', 'QA270-B')
         ])
         fruit_category = self.env['product.category'].create({'name': '1 Fruta'})
-        self.excluded = self.finished.copy({
+        self.excluded = self.env['product.product'].with_company(self.branch).create({
             'name': 'QA270 fruta excluida', 'categ_id': fruit_category.id,
+            'weight': 10, 'is_storable': True, 'step_export_enabled': True,
             'step_export_base_product_id': self.base.product_tmpl_id.id,
         })
         self.first, self.first_tag, _ = self._case(kilos=20, tag_values={'fruit_caliber_id': self.calibers[0].id})
-        self.second, self.second_tag, _ = self._case(kilos=30, tag_values={
-            'fruit_caliber_id': self.calibers[1].id,
-            'step_tag_line_ids': [Command.clear(), Command.create({
-                'producer_id': self.producer.id, 'product_id': self.excluded.id,
-                'quantity': 3, 'boxes': 3, 'kilos': 30,
-            })],
-        })
+        self.second, self.second_tag, _ = self._case(
+            kilos=30, output_product=self.excluded,
+            tag_values={'fruit_caliber_id': self.calibers[1].id})
         (self.first_tag | self.second_tag).action_step_validate_tag()
         self.price_list = self._as_accountant(self.env['product.pricelist']).create({
             'name': 'QA270 precios USD por calibre', 'currency_id': self.env.ref('base.USD').id,

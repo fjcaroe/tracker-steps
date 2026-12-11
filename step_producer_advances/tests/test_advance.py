@@ -377,7 +377,9 @@ class TestProducerAdvances(FruitProformaCase):
         category = self.env['product.category'].create({'name': '1 Fruta'})
         product = self._commercial_product(categ_id=category.id)
         excluded, _ = self._raw(300, when='2026-11-03 12:00:00', species=self.retained_species, product=product)
-        wizard = self._wizard()
+        self._rule(2.5, product_tmpl_id=self.base.product_tmpl_id.id)
+        self.pricelist.write({'especie_id': self.retained_species.id, 'currency_id': self.env.ref('base.USD').id})
+        wizard = self._wizard().with_context(tz='America/Santiago')
         wizard.write({
             'step_monthly_basis': 'received', 'step_monthly_pricing': 'pricelist',
             'step_monthly_pricelist_id': self.pricelist.id, 'step_monthly_price_date': '2026-11-30',

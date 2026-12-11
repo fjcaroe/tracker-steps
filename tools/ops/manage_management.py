@@ -1291,6 +1291,11 @@ def main():
                 # The complete dispatch and interplant regression suite runs in Development.
                 test_modules = ['step_harvest_container_control']
             tags = ','.join('/' + name for name in test_modules)
+            if args.kind == 'producer-advances' and args.with_monthly_product_exclusions:
+                # These tests assert direct invoice creation in a stack without
+                # proformas. Here that entry point prepares proformas instead.
+                tags += ',-/step_packing_operations:TestMonthlyFruitAccounting'
+                tags += ',-/step_packing_operations:TestPackingOperations.test_contract_value_monthly_bill_and_national_return'
             if args.kind == 'packing-output-lots' and args.action == 'compatibility':
                 cases = (
                     'test_ot_lot_defaults_and_changes_validated_export_and_national_tags',

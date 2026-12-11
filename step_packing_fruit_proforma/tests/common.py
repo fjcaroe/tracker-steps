@@ -121,9 +121,11 @@ class FruitProformaCase(TransactionCase):
         return records.with_user(self.operator).with_context(allowed_company_ids=self.branch.ids)
 
     def _case(self, *, kilos=20, price=5, species=None, variety=None,
-              expense=None, date='2026-11-09', input_tags=None, snapshot=False, tag_values=None):
+              expense=None, date='2026-11-09', input_tags=None, snapshot=False, tag_values=None,
+              output_product=None):
         species = species or self.species
         variety = variety or (self.retained_variety if species == self.retained_species else self.variety)
+        output_product = output_product or self.finished
         contract = self.env['step.producer.purchase.contract'].with_company(self.root).create({
             'company_id': self.root.id, 'partner_id': self.producer.id,
             'currency_id': self.branch.currency_id.id})
@@ -142,7 +144,7 @@ class FruitProformaCase(TransactionCase):
             'fruit_type': 'conventional', 'step_producer_id': self.producer.id,
             'especie_id': species.id, 'variedad_id': variety.id,
             'step_tag_line_ids': [Command.create({
-                'producer_id': self.producer.id, 'product_id': self.finished.id,
+                'producer_id': self.producer.id, 'product_id': output_product.id,
                 'quantity': kilos / 10, 'boxes': kilos / 10, 'kilos': kilos})]})
         if tag_values:
             tag.write(tag_values)
@@ -150,7 +152,7 @@ class FruitProformaCase(TransactionCase):
             'company_id': self.branch.id, 'date': date,
             'fruit_grower_id': self.producer.id, 'fruit_species_id': species.id,
             'fruit_variety_id': variety.id, 'contract_id': contract.id,
-            'product_id': self.finished.id, 'product_uom_id': self.finished.uom_id.id,
+            'product_id': output_product.id, 'product_uom_id': output_product.uom_id.id,
             'step_packing_input_tag_ids': [Command.set((input_tags or self.env['stock.quant.package']).ids)],
             'step_packing_output_tag_ids': [Command.set(tag.ids)]})
         if snapshot:
