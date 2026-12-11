@@ -172,10 +172,27 @@ class ExternalPackingProduction(models.Model):
         if not (target.fruit_caliber_id or target._step_mixed_caliber_parts()):
             raise UserError(_('El pallet %s necesita un calibre por aporte antes de completarlo.', target.name))
         capacity = pallet_type.step_export_boxes_per_pallet
-        if (target.step_tag_kind != 'E' or target.step_packing_result != 'export'
-                or target.especie_id != species or target.variedad_id != variety
-                or target.fruit_type != fruit_type or target.step_tag_line_ids.product_id != packaging.product_id):
-            raise UserError(_('El pallet %s debe coincidir en especie, variedad, tipo de fruta y producto.', target.name))
+        if target.step_tag_kind != 'E' or target.step_packing_result != 'export':
+            raise UserError(_('El folio %s corresponde a una tarja que no es un pallet de exportación.', target.name))
+        differences = []
+        fields_to_compare = (
+            (_('especie'), target.especie_id, species),
+            (_('variedad'), target.variedad_id, variety),
+            (_('producto'), target.step_tag_line_ids.product_id, packaging.product_id),
+        )
+        for label, existing, requested in fields_to_compare:
+            if existing != requested:
+                differences.append(_('%(label)s en el pallet %(existing)s y en el aporte %(requested)s',
+                    label=label, existing=', '.join(existing.mapped('display_name')) or _('sin informar'),
+                    requested=', '.join(requested.mapped('display_name')) or _('sin informar')))
+        if target.fruit_type != fruit_type:
+            fruit_types = dict(target._fields['fruit_type']._description_selection(self.env))
+            differences.append(_('tipo de fruta en el pallet %(existing)s y en el aporte %(requested)s',
+                existing=fruit_types.get(target.fruit_type, _('sin informar')),
+                requested=fruit_types.get(fruit_type, _('sin informar'))))
+        if differences:
+            raise UserError(_('El pallet %(pallet)s tiene diferencias de %(differences)s.',
+                              pallet=target.name, differences=' / '.join(differences)))
         if (not capacity or (pallet_type.company_id and pallet_type.company_id not in self.company_id.parent_ids | self.company_id)
                 or (target.package_type_id.step_export_boxes_per_pallet and target.package_type_id != pallet_type)):
             raise UserError(_('Seleccione el tipo de pallet con la capacidad aplicable a %s.', target.name))

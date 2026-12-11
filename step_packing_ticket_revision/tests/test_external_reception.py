@@ -583,8 +583,13 @@ class ExternalReceiptCase(TransactionCase):
             self._check_mixed_caliber_settlement(pallet, season, result, producer, other_grower)
             raise UserError('Fin de ensayo T268')
 
-        with self.assertRaisesRegex(UserError, 'variedad'), self.cr.savepoint():
+        with self.assertRaises(UserError) as conflict, self.cr.savepoint():
             next_process('QA268-OTRA-VARIEDAD', 12, 25, output.name, 2, source_line=lines[1])
+        message = str(conflict.exception)
+        self.assertIn('QA268-OTRA-VARIEDAD, línea 1', message)
+        self.assertIn(f'Fila 6, folio {output.name}', message)
+        self.assertIn(f'variedad en el pallet {varieties[0].name} y en el aporte {varieties[1].name}', message)
+        self.assertFalse(order.search_count([('step_external_process_folio', '=', 'QA268-OTRA-VARIEDAD')]))
 
         source = same_variety_line.package_id
         with self.assertRaisesRegex(UserError, 'capacidad'), self.cr.savepoint():

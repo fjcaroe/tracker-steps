@@ -551,6 +551,7 @@ class ExternalPackingProcessImport(models.TransientModel):
             'step_producer_id': first.step_producer_id.id, 'fundo_id': first.fundo_id.id,
             'especie_id': first.especie_id.id, 'variedad_id': first.variedad_id.id, 'fruit_type': first.fruit_type,
         }
+        pallet_issues = []
         for row in outputs:
             packaging = mappings['packaging', normalized(row['packaging'])].packaging_id
             caliber = mappings['caliber', normalized(row['caliber'])].caliber_id
@@ -559,11 +560,16 @@ class ExternalPackingProcessImport(models.TransientModel):
                 raise UserError(_('Seleccione un embalaje con producto almacenable y sin seguimiento por serie.'))
             quantity = (kg._compute_quantity(row['kilos'], product.uom_id, round=False)
                         if product.uom_id.category_id == kg.category_id else row['boxes'])
-            target = packages if row['output_name'] != row['tag'] else self._find_pallet(row['tag'])
-            pallet_type = target.package_type_id if target.package_type_id.step_export_boxes_per_pallet else self.pallet_type_id
-            if target:
-                ot._check_external_completion(target, pallet_type, row['boxes'],
-                    first.especie_id, first.variedad_id, first.fruit_type, packaging)
+            try:
+                target = packages if row['output_name'] != row['tag'] else self._find_pallet(row['tag'])
+                pallet_type = target.package_type_id if target.package_type_id.step_export_boxes_per_pallet else self.pallet_type_id
+                if target:
+                    ot._check_external_completion(target, pallet_type, row['boxes'],
+                        first.especie_id, first.variedad_id, first.fruit_type, packaging)
+            except UserError as error:
+                pallet_issues.append(_('Fila %(row)s, folio %(folio)s. %(issue)s',
+                    row=row['number'], folio=row['tag'], issue=str(error)))
+                continue
             name = f'{row["tag"]}-OT{ot.id}' if target and row['tag'] == target.name else row['output_name']
             packages.with_context(_external_multitag=IMPORT).create({
                 **tag_values, 'name': name, 'step_tag_kind': 'E', 'step_packing_result': 'export',
@@ -575,6 +581,9 @@ class ExternalPackingProcessImport(models.TransientModel):
                 'step_tag_line_ids': [Command.create({'producer_id': first.step_producer_id.id,
                     'product_id': product.id, 'quantity': quantity, 'boxes': row['boxes'], 'kilos': row['kilos']})],
             })
+        if pallet_issues:
+            raise UserError(_('Revise los pallets de la OP %(folio)s, línea %(line)s.\n%(issues)s',
+                              folio=folio, line=line, issues='\n'.join(pallet_issues)))
         detailed = [row for row in commercial if 'tag' in row]
         summary = [row for row in commercial if 'tag' not in row]
         if summary:

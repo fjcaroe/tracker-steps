@@ -1,5 +1,16 @@
 # Operación y publicación de Odoo
 
+### T313 — Diagnóstico de pallets al importar procesos de Packing
+
+Packing → Importar procesos por Excel informa en un solo aviso los pallets
+de la OP y línea que requieren revisión. Incluye fila del Excel, folio y
+valores distintos del pallet y del aporte. Se conservan los controles de
+variedad, producto, capacidad y stock, y la carga se revierte íntegramente
+si algún pallet falla.
+
+Certificar `reception-excel` en Desarrollo y en copias de Cerro El Plomo y
+QA-Cerro. Verificar el Excel informado, una carga compatible y la
+conservación de las tarjas existentes antes de publicar el mismo paquete.
 
 ### T312 — Costo por kilómetro de vehículos
 
