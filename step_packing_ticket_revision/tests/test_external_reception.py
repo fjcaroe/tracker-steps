@@ -532,7 +532,7 @@ class ExternalReceiptCase(TransactionCase):
         independent.button_validate()
 
         def next_process(folio, boxes, reported_kg, pallet, output_boxes, *, source_line=same_variety_line,
-                         output_caliber=caliber):
+                         output_caliber=caliber, accept_mixed=False):
             variety = source_line.variety_id.name
             guide = source_line.picking_id.fruit_guide_number
             for col, value in {1: folio, 2: guide, 3: source_line.package_id.name, 7: variety,
@@ -547,6 +547,7 @@ class ExternalReceiptCase(TransactionCase):
             wizard = self.env['step.external.packing.process.import'].create(dict(
                 values, file=base64.b64encode(file.getvalue()), pallet_type_id=pallet_type.id))
             wizard.action_review()
+            wizard.accept_mixed_varieties = accept_mixed
             action = wizard.action_import()
             return self.env[action['res_model']].search(action['domain'])
 
@@ -591,9 +592,42 @@ class ExternalReceiptCase(TransactionCase):
         self.assertIn(f'variedad en el pallet {varieties[0].name} y en el aporte {varieties[1].name}', message)
         self.assertFalse(order.search_count([('step_external_process_folio', '=', 'QA268-OTRA-VARIEDAD')]))
 
+        with self.assertRaisesRegex(UserError, 'Fin de ensayo T313'), self.cr.savepoint():
+            mixed_order = next_process('QA313-MEZCLA', 12, 25, output.name, 2,
+                                       source_line=lines[1], accept_mixed=True)
+            component = mixed_order.step_packing_output_tag_ids
+            self.assertEqual(component.step_external_completion_of_id, output)
+            self.assertEqual(component.step_external_accepted_variety_ids, varieties[0] | varieties[1])
+            with self.assertRaises(UserError), self.cr.savepoint():
+                component.step_external_accepted_variety_ids = [Command.clear()]
+            mixed_order.action_step_packing_validate()
+            mixed_order.action_prepare_materials()
+            mixed_order.action_approve_materials()
+            mixed_order.action_step_packing_close()
+            mixed_pallet = component.step_external_completed_id
+            self.assertEqual(mixed_pallet.name, output.name)
+            self.assertEqual(mixed_pallet.step_external_variety_ids, varieties[0] | varieties[1])
+            self.assertFalse(mixed_pallet.variedad_id)
+            self.assertEqual({line.step_external_source_variety_id: (line.boxes, line.kilos)
+                              for line in mixed_pallet.step_tag_line_ids},
+                             {varieties[0]: (8, 18), varieties[1]: (2, 4.5)})
+            self.assertEqual(sum(mixed_pallet.quant_ids.mapped('quantity')), 10)
+            shipment = self.env['step.export.export'].new({'tag_ids': [Command.link(mixed_pallet.id)]})
+            shipment.sales_program_id = self.env['step.export.sales.program'].new({
+                'forbidden_variety_ids': [Command.link(varieties[1].id)],
+            })
+            with self.assertRaisesRegex(ValidationError, 'variedad restringida'):
+                shipment._check_tag_load()
+            settlement_line = self.env['step.export.receiver.settlement.line'].new()
+            settlement_line.shipment_id = shipment
+            with self.assertRaisesRegex(ValidationError, 'asignación por variedad'):
+                settlement_line._check_grade_detail()
+            raise UserError('Fin de ensayo T313')
+
         source = same_variety_line.package_id
         with self.assertRaisesRegex(UserError, 'capacidad'), self.cr.savepoint():
-            next_process('QA202-OP6', 12, 25, output.name, 3)
+            next_process('QA202-OP6', 12, 25, output.name, 3,
+                         source_line=lines[1], accept_mixed=True)
         quant = output.quant_ids
         self.env['stock.quant']._update_reserved_quantity(
             quant.product_id, quant.location_id, 1, lot_id=quant.lot_id, package_id=output, strict=True)

@@ -289,6 +289,8 @@ class ExternalPackingProcessImport(models.TransientModel):
     mapping_ids = fields.One2many('step.external.packing.process.mapping', 'wizard_id')
     reviewed = fields.Boolean(readonly=True)
     preview = fields.Char(readonly=True)
+    accept_mixed_varieties = fields.Boolean(string='Aceptar mezcla de variedades',
+        help='Marque esta opción si se confirmó que las cajas pertenecen al mismo pallet físico.')
 
     @api.model
     def default_get(self, names):
@@ -318,6 +320,7 @@ class ExternalPackingProcessImport(models.TransientModel):
     def _clear_preview(self):
         self.reviewed = False
         self.preview = False
+        self.accept_mixed_varieties = False
         self.has_commercial = False
         self.mapping_ids = [Command.clear()]
 
@@ -359,7 +362,7 @@ class ExternalPackingProcessImport(models.TransientModel):
                 chosen = previous[field] if previous and previous[field] in candidates else match
                 commands.append(Command.create({'kind': kind, 'source': source,
                                                 field: chosen.id if len(chosen) == 1 else False}))
-        self.write({'reviewed': True, 'has_commercial': bool(commercial),
+        self.write({'reviewed': True, 'has_commercial': bool(commercial), 'accept_mixed_varieties': False,
                     'mapping_ids': commands, 'preview':
             _('%(orders)s OT, %(inputs)s tarjas de entrada, %(pallets)s pallets en %(outputs)s líneas, '
               '%(commercial)s tarjas comerciales y %(waste)s de desecho. Sobrepeso total: %(overweight).2f kg.',
@@ -560,12 +563,14 @@ class ExternalPackingProcessImport(models.TransientModel):
                 raise UserError(_('Seleccione un embalaje con producto almacenable y sin seguimiento por serie.'))
             quantity = (kg._compute_quantity(row['kilos'], product.uom_id, round=False)
                         if product.uom_id.category_id == kg.category_id else row['boxes'])
+            accepted_varieties = self.env['step.variedad']
             try:
                 target = packages if row['output_name'] != row['tag'] else self._find_pallet(row['tag'])
                 pallet_type = target.package_type_id if target.package_type_id.step_export_boxes_per_pallet else self.pallet_type_id
                 if target:
-                    ot._check_external_completion(target, pallet_type, row['boxes'],
-                        first.especie_id, first.variedad_id, first.fruit_type, packaging)
+                    accepted_varieties = ot._check_external_completion(target, pallet_type, row['boxes'],
+                        first.especie_id, first.variedad_id, first.fruit_type, packaging,
+                        accept_mixed_varieties=self.accept_mixed_varieties)
             except UserError as error:
                 pallet_issues.append(_('Fila %(row)s, folio %(folio)s. %(issue)s',
                     row=row['number'], folio=row['tag'], issue=str(error)))
@@ -574,6 +579,7 @@ class ExternalPackingProcessImport(models.TransientModel):
             packages.with_context(_external_multitag=IMPORT).create({
                 **tag_values, 'name': name, 'step_tag_kind': 'E', 'step_packing_result': 'export',
                 'package_type_id': pallet_type.id, 'step_external_completion_of_id': target.id,
+                'step_external_accepted_variety_ids': [Command.set(accepted_varieties.ids)],
                 'step_packaging_id': packaging.id, 'fruit_caliber_id': caliber.id, 'box_count': row['boxes'],
                 'step_external_pallet_reference': reference(row['reference']),
                 'step_external_pallet_export_kg': row['export_kilos'],

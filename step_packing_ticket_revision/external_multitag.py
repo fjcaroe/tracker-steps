@@ -49,6 +49,10 @@ class ExternalPackingPackage(models.Model):
         copy=False, readonly=True, ondelete='restrict')
     step_external_completion_source_ids = fields.One2many('stock.quant.package', 'step_external_completed_id',
         string='Tarjas que aportaron al pallet', readonly=True)
+    step_external_accepted_variety_ids = fields.Many2many('step.variedad', 'step_external_pallet_accepted_variety_rel',
+        string='Mezcla aceptada en Excel', copy=False, readonly=True)
+    step_external_variety_ids = fields.Many2many('step.variedad', compute='_compute_external_varieties',
+        string='Variedades del pallet')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -60,7 +64,8 @@ class ExternalPackingPackage(models.Model):
         return super().write(vals)
 
     def _check_multitag_values(self, vals_list):
-        protected = {'step_external_remainder_id', 'step_external_completion_of_id', 'step_external_completed_id'}
+        protected = {'step_external_remainder_id', 'step_external_completion_of_id',
+                     'step_external_completed_id', 'step_external_accepted_variety_ids'}
         if self.env.context.get('_external_multitag') is not IMPORT and any(protected & vals.keys() for vals in vals_list):
             raise UserError(_('Use el proceso de Packing para registrar el origen y destino de la tarja.'))
 
@@ -69,6 +74,18 @@ class ExternalPackingPackage(models.Model):
         super()._compute_display_name()
         for tag in self.filtered('step_external_completed_id'):
             tag.display_name = _('%s (aporte histórico)', tag.display_name)
+
+    @api.depends('variedad_id', 'step_external_completion_source_ids',
+                 'step_tag_line_ids.source_package_id.variedad_id')
+    def _compute_external_varieties(self):
+        for pallet in self:
+            pallet.step_external_variety_ids = pallet._external_varieties()
+
+    def _external_varieties(self):
+        self.ensure_one()
+        if not self.variedad_id and self.step_external_completion_source_ids:
+            return self.step_tag_line_ids.step_external_source_variety_id
+        return self.variedad_id
 
     def _step_mixed_caliber_parts(self):
         self.ensure_one()
@@ -119,6 +136,31 @@ class ExternalPackingDetail(models.Model):
         related='source_package_id.fruit_caliber_id', string='Calibre de origen')
 
 
+class ExternalPackingShipment(models.Model):
+    _inherit = 'step.export.export'
+
+    def _check_tag_load(self):
+        for shipment in self:
+            forbidden = shipment.sales_program_id.forbidden_variety_ids
+            if forbidden and any(tag.step_external_variety_ids & forbidden for tag in shipment.tag_ids):
+                raise ValidationError(_('Una tarja pertenece a una variedad restringida por el programa.'))
+        return super()._check_tag_load()
+
+
+class ExternalPackingSettlementLine(models.Model):
+    _inherit = 'step.export.receiver.settlement.line'
+
+    def _check_grade_detail(self):
+        self.ensure_one()
+        for tag in self.shipment_id.tag_ids:
+            if len(tag.step_external_variety_ids) > 1:
+                raise ValidationError(_(
+                    'El pallet %s contiene varias variedades. La liquidación requiere una asignación por variedad.',
+                    tag.name,
+                ))
+        return super()._check_grade_detail()
+
+
 class ExternalPackingProduction(models.Model):
     _inherit = 'step.packing.production'
 
@@ -164,7 +206,8 @@ class ExternalPackingProduction(models.Model):
         self._check_external_inputs()
         return super()._check_packing_tags()
 
-    def _check_external_completion(self, target, pallet_type, boxes, species, variety, fruit_type, packaging):
+    def _check_external_completion(self, target, pallet_type, boxes, species, variety, fruit_type, packaging,
+                                   *, accept_mixed_varieties=False, accepted_varieties=None):
         self.ensure_one()
         target.check_access('write')
         target._lock_external_packages()
@@ -174,12 +217,22 @@ class ExternalPackingProduction(models.Model):
         capacity = pallet_type.step_export_boxes_per_pallet
         if target.step_tag_kind != 'E' or target.step_packing_result != 'export':
             raise UserError(_('El folio %s corresponde a una tarja que no es un pallet de exportación.', target.name))
+        prior_varieties = target._external_varieties()
+        varieties = prior_varieties | variety
+        mixed = len(varieties) > 1
+        existing_lines = target.step_tag_line_ids
+        complete_origin = not target.step_external_completion_source_ids or all(
+            line.step_external_source_variety_id for line in existing_lines)
+        eligible_mix = (mixed and prior_varieties and variety and complete_origin
+                        and all(item.especie_id == species for item in varieties))
         differences = []
         fields_to_compare = (
             (_('especie'), target.especie_id, species),
-            (_('variedad'), target.variedad_id, variety),
             (_('producto'), target.step_tag_line_ids.product_id, packaging.product_id),
         )
+        approved_mix = eligible_mix and (accept_mixed_varieties or accepted_varieties == varieties)
+        if prior_varieties != variety and not approved_mix:
+            fields_to_compare += ((_('variedad'), prior_varieties, variety),)
         for label, existing, requested in fields_to_compare:
             if existing != requested:
                 differences.append(_('%(label)s en el pallet %(existing)s y en el aporte %(requested)s',
@@ -205,6 +258,7 @@ class ExternalPackingProduction(models.Model):
                 ('step_packing_production_id.state', 'in', ('created', 'validated')),
         ], limit=1):
             raise UserError(_('Otra OT ya está completando el pallet %s.', target.name))
+        return varieties if mixed else self.env['step.variedad']
 
     def _external_completion_tags(self):
         self.ensure_one()
@@ -218,7 +272,8 @@ class ExternalPackingProduction(models.Model):
         components.step_external_completion_of_id._lock_external_packages()
         for tag in components:
             self._check_external_completion(tag.step_external_completion_of_id, tag.package_type_id,
-                tag.step_actual_boxes, tag.especie_id, tag.variedad_id, tag.fruit_type, tag.step_packaging_id)
+                tag.step_actual_boxes, tag.especie_id, tag.variedad_id, tag.fruit_type, tag.step_packaging_id,
+                accepted_varieties=tag.step_external_accepted_variety_ids)
 
     def action_step_packing_validate(self):
         with self.env.cr.savepoint():
@@ -278,11 +333,13 @@ class ExternalPackingProduction(models.Model):
         producers = sources.step_tag_line_ids.producer_id
         farms = set(origins.mapped(lambda package: package.fundo_id.id or False))
         calibers = set(origins.mapped(lambda package: package.fruit_caliber_id.id or False))
+        varieties = origins.variedad_id
         target = self.env['stock.quant.package'].create({
             'name': original.name, 'is_fruit_tag': True, 'step_tag_kind': 'E', 'step_packing_result': 'export',
             'step_producer_id': producers.id if len(producers) == 1 else False,
             'fundo_id': next(iter(farms)) if len(farms) == 1 else False,
-            'especie_id': original.especie_id.id, 'variedad_id': original.variedad_id.id,
+            'especie_id': original.especie_id.id,
+            'variedad_id': original.variedad_id.id if len(varieties) <= 1 else False,
             'fruit_type': original.fruit_type,
             'fruit_caliber_id': next(iter(calibers)) if len(calibers) == 1 else False,
             'fruit_category_id': original.fruit_category_id.id, 'fruit_quality_id': original.fruit_quality_id.id,

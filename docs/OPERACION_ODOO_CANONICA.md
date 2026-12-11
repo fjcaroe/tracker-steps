@@ -1,16 +1,20 @@
 # Operación y publicación de Odoo
 
-### T313 — Diagnóstico de pallets al importar procesos de Packing
+### T313 — Mezcla de variedades al importar procesos de Packing
 
 Packing → Importar procesos por Excel informa en un solo aviso los pallets
 de la OP y línea que requieren revisión. Incluye fila del Excel, folio y
-valores distintos del pallet y del aporte. Se conservan los controles de
-variedad, producto, capacidad y stock, y la carga se revierte íntegramente
-si algún pallet falla.
+valores distintos del pallet y del aporte. Si se confirmó la mezcla física,
+marcar Aceptar mezcla de variedades. Cada aporte conserva la variedad del
+maestro, productor, cajas y kilos. Se mantienen los demás controles de
+completado y la carga se revierte íntegramente si algún pallet falla.
+El programa comercial revisa todas las variedades del pallet. La liquidación
+requiere una asignación por variedad para pallets con más de una.
 
 Certificar `reception-excel` en Desarrollo y en copias de Cerro El Plomo y
-QA-Cerro. Verificar el Excel informado, una carga compatible y la
-conservación de las tarjas existentes antes de publicar el mismo paquete.
+QA-Cerro. Verificar con el Excel informado el aviso sin aceptación y la
+carga al aceptarla, además del cierre, la trazabilidad y la conservación
+de las tarjas en copia antes de publicar el mismo paquete.
 
 ### T312 — Costo por kilómetro de vehículos
 
