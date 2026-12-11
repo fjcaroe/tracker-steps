@@ -109,6 +109,15 @@ class InterplantCase(DispatchCase):
             self.assertIn(field, self.env.ref('step_packing_interplant.tag_list').arch_db)
         self.assertEqual(self.env.ref('step_packing_interplant.receipts_menu').action.res_model, 'stock.picking')
 
+    def test_select_recipient_in_untyped_dispatch(self):
+        self.fixture()
+        guide = self.guide(dispatch_type_id=False, dispatch_instruction_id=False)
+        self.assertFalse(guide.step_recipient_domain)
+        guide.partner_id = self.producer
+        self.assertEqual(guide.partner_id, self.producer)
+        self.assertEqual(guide.state, 'draft')
+        self.assertFalse(guide.picking_id)
+
     def test_lot_and_cross_branch_owner_are_preserved(self):
         self.interplant_fixture()
         self.producer.company_id = self.env.company

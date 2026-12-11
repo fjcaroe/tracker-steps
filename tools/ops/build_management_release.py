@@ -27,6 +27,8 @@ def main():
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include the receipt correction and dispatch catalog modules')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
+    parser.add_argument('--interplant-recipient-only', action='store_true',
+                        help='Build only the existing interplant add-on for the dispatch recipient correction')
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
     parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
@@ -47,6 +49,10 @@ def main():
         parser.error('--with-fruit-report-date requires --kind reception-excel')
     if args.with_interplant and args.kind != 'reception-excel':
         parser.error('--with-interplant requires --kind reception-excel')
+    if args.interplant_recipient_only and (
+            args.kind != 'reception-excel' or args.with_interplant or args.with_fruit_report_date
+            or args.with_master_access or args.with_receipt_dispatch or args.with_mixed_pallet_settlement):
+        parser.error('--interplant-recipient-only requires reception-excel without other module options')
     if args.with_mixed_pallet_settlement and args.kind != 'reception-excel':
         parser.error('--with-mixed-pallet-settlement requires --kind reception-excel')
     if args.with_receipt_dispatch and args.kind != 'reception-excel':
@@ -113,6 +119,8 @@ def main():
     if args.kind == 'reception-excel':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules = ('step_packing_ticket_revision',)
+        if args.interplant_recipient_only:
+            modules = ('step_packing_interplant',)
         if args.with_fruit_report_date:
             modules = ('step_producer_fruit_reports', *modules)
         if args.with_interplant:

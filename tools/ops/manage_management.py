@@ -544,6 +544,8 @@ def main():
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include receipt correction and dispatch catalog modules with reception-excel')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
+    parser.add_argument('--interplant-recipient-only', action='store_true',
+                        help='Verify and update only the installed interplant add-on for the dispatch recipient correction')
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
     parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
@@ -581,6 +583,10 @@ def main():
         parser.error('--with-fruit-report-date requires --kind reception-excel')
     if args.with_interplant and args.kind != 'reception-excel':
         parser.error('--with-interplant requires --kind reception-excel')
+    if args.interplant_recipient_only and (
+            args.kind != 'reception-excel' or args.with_interplant or args.with_fruit_report_date
+            or args.with_master_access or args.with_receipt_dispatch or args.with_mixed_pallet_settlement):
+        parser.error('--interplant-recipient-only requires reception-excel without other module options')
     if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
             args.environment not in ('development', 'cerro', 'qa-cerro')):
         parser.error('--with-inventory-order-costs requires harvest-operations in Desarrollo, Cerro or QA-Cerro')
@@ -903,6 +909,10 @@ def main():
         MODULES += ('step_packing_interplant',)
         BUSINESS += ('step_dispatch_guide', 'stock_picking', 'stock_move_line', 'stock_quant')
         BUSINESS += ('step_export_export', 'step_dispatch_guide_step_export_export_rel')
+    if args.interplant_recipient_only:
+        assert query(target_db, "SELECT 1 FROM ir_module_module WHERE name='step_packing_interplant' "
+                                "AND state='installed'") == '1', 'Update the existing dispatch add-on only'
+        MODULES = ('step_packing_interplant',)
     if args.with_activity_costs:
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES += ('step_activities_company',)
@@ -1291,6 +1301,11 @@ def main():
                 # The complete dispatch and interplant regression suite runs in Development.
                 test_modules = ['step_harvest_container_control']
             tags = ','.join('/' + name for name in test_modules)
+            if args.interplant_recipient_only:
+                tags = ','.join('/step_packing_interplant:InterplantCase.' + case for case in (
+                    'test_recipient_domains_and_native_views',
+                    'test_select_recipient_in_untyped_dispatch',
+                ))
             if args.kind == 'producer-advances' and args.with_monthly_product_exclusions:
                 # These tests assert direct invoice creation in a stack without
                 # proformas. Here that entry point prepares proformas instead.
@@ -1696,6 +1711,8 @@ def verify(base, options, database, source, opts, proof, stage, installed, *, ap
     names = installed if SETTINGS or PRODUCERS or export or homepage or TICKET_REVISION in ('sale-format', 'client-revision', 'estimate-report', 'contract-report', 'fruit-reports', 'estimate-revision', 'fruit-categories', 'daily-estimate', 'shipment-provision', 'budget-design', 'shipping-design', 'machinery-dashboard', 'document-design', 'purchase-mode', 'producer-change', 'balance-analytic', 'export-control', 'email-login', 'dispatch-improvements', 'export-dashboard', 'agro-analytics', 'harvest-planning', 'harvest-operations', 'harvest-app', 'agriculture-records', 'treasury-seasons', 'estimate-cancel-folios', 'supply-comparison', 'packing-fruit-proforma', 'producer-advances', 'advance-price-validation', 'bcch-rates', 'packing-proforma-policy', 'packing-holding-contract', 'journal-branches', 'packing-material-rules', 'packing-output-lots', 'reception-lots', 'reception-excel', 'monthly-accounting-books', 'harvest-container-control', 'packing-tag-folio', 'packing-material-consumption', 'packing-document-corrections', 'packing-producer-documents', 'packing-process-report', 'packing-tag-split', 'packing-fruit-masters', 'reception-packaging-match', 'reception-variety', 'agriculture-holding', 'reception-report', 'bpa-masters', 'bpa-inventory', 'export-branches', 'holding-purchase', 'packing-company', 'packing-dashboard', 'agriculture-multicompany', 'product-bpa', 'manual-contact', 'company-form', 'species-tariff', 'packaging-master', 'invoice-payments', 'packing-controls', 'packing-stock', 'reception-revision', 'packing-tare', 'export-catalog-currency', 'packing-ot-layout', 'dispatch-design', 'sag-prototype', 'sag-lot', 'traceability', 'sag-traceability') else {*installed, 'step_agriculture_catalogs'}
     if TICKET_REVISION in ('machinery-category-cost', 'job-company-cost', 'mining-project-budget', 'mining-machinery', 'mining-personnel', 'mining-ppe-catalog', 'stock-count-policy', 'advance-price-validation'):
         names = installed
+    if MODULES == ('step_packing_interplant',):
+        probe = (HERE / 'verify_dispatch_recipient.py').read_text()
     header = 'PROBE_TOOLS=' + repr(str(HERE)) + '\nimport sys\nsys.path.insert(0,' + repr(str(HERE)) + ')\nROOT=' + repr(str(source)) + '\nEXPECTED=' + repr({name: proof['versions'][name] for name in names}) + '\n'
     native_flow = TICKET_REVISION in ('treasury-seasons', 'agriculture-records')
     if native_flow:
