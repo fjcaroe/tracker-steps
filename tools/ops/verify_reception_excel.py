@@ -164,6 +164,13 @@ try:
         if installed_version >= (18, 0, 1, 2, 14):
             assert ot_arch.xpath("//field[@name='step_external_waste_ids']/list/field[@name='net_kg']")
             assert not arch.xpath("//field[@name='waste_product_id']")
+        if installed_version >= (18, 0, 1, 2, 18):
+            assert arch.xpath("//field[@name='accept_mixed_varieties']")
+            assert arch.xpath("//div[contains(@class, 'alert-warning')]")
+            assert package_arch.xpath("//field[@name='step_external_accepted_variety_ids']")
+            assert package_arch.xpath("//field[@name='step_external_variety_ids']")
+            print('T313_REGISTRY_OK ' + json.dumps({'version': version,
+                  'packing_menu': True, 'confirmation': True, 'variety_trace': True}))
         elif installed_version == (18, 0, 1, 2, 13):
             assert arch.xpath("//field[@name='waste_product_id' and @required='has_waste']")
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 193, 'version': version,

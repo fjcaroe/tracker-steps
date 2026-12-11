@@ -39,7 +39,11 @@
                invisible="not (step_external_remainder_id or step_external_completion_of_id or step_external_completed_id or step_external_completion_source_ids)">
           <field name="step_external_remainder_id" invisible="not step_external_remainder_id"/>
           <field name="step_external_completion_of_id" invisible="not step_external_completion_of_id"/>
+          <field name="step_external_accepted_variety_ids" widget="many2many_tags"
+                 invisible="not step_external_accepted_variety_ids"/>
           <field name="step_external_completed_id" invisible="not step_external_completed_id"/>
+          <field name="step_external_variety_ids" widget="many2many_tags"
+                 invisible="variedad_id or not step_external_variety_ids"/>
           <field name="step_external_completion_source_ids" invisible="not step_external_completion_source_ids" readonly="1">
             <list>
               <field name="name"/>

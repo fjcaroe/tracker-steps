@@ -32,6 +32,10 @@
           <field name="commercial_product_id" invisible="not has_commercial" required="has_commercial"
                  options="{'no_create': True}"/>
           <field name="pallet_type_id" options="{'no_create': True}"/>
+          <field name="accept_mixed_varieties"/>
+          <div colspan="2" class="alert alert-warning mb-0" role="alert" invisible="not accept_mixed_varieties">
+            Confirme que las variedades se mezclaron en el pallet físico. Cada aporte conservará su variedad, cajas y kilos.
+          </div>
         </group>
         <field name="mapping_ids" invisible="not reviewed">
           <list editable="bottom" create="0" delete="0">
