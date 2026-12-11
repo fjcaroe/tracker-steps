@@ -674,6 +674,48 @@ class ExternalPackingProcessImport(models.TransientModel):
             raise UserError(_('Un folio generado para un calibre coincide con otro folio del Excel.'))
         return source_names, set(by_pallet), result_names, mixed, new_names
 
+    def _check_existing_output_folios(self, groups, result_names, mixed, new_names):
+        reserved = result_names | mixed | new_names | {_pallet_base(name) for name in mixed}
+        if not reserved:
+            return
+        packages = self.env['stock.quant.package'].sudo().search([
+            '|', ('name', 'in', sorted(reserved)), ('step_external_pallet_folio', 'in', sorted(reserved)),
+            *self._current_packages(),
+        ])
+        if not packages:
+            return
+        existing = defaultdict(set)
+        for package in packages:
+            label = (_('tarja %(kind)s %(name)s', kind=package.step_tag_kind, name=package.name)
+                     if package.is_fruit_tag and package.step_tag_kind else _('paquete %s', package.name))
+            for name in reserved & {package.name, package.step_external_pallet_folio}:
+                existing[name].add(label)
+
+        issues = []
+        for (folio, line), group in groups.items():
+            for row in group['fruta embalada']:
+                tag = row['tag']
+                if tag not in mixed:
+                    continue
+                matches = existing[tag] | existing[_pallet_base(tag)] | existing[row['output_name']]
+                if matches:
+                    issues.append(_('Fila %(row)s, OP %(op)s, línea %(line)s, Fruta embalada. '
+                                    'Pallet %(tag)s (folio de salida %(output)s). En Odoo: %(matches)s.',
+                                    row=row['number'], op=folio, line=line, tag=tag, output=row['output_name'],
+                                    matches=', '.join(sorted(matches))))
+            for row in group.get(_COMMERCIAL, []):
+                if row['result'] != 'commercial':
+                    continue
+                tag = row.get('tag', folio)
+                if existing[tag]:
+                    output = tag if 'tag' in row else _('%s (generado desde el número de OP)', tag)
+                    issues.append(_('Fila %(row)s, OP %(op)s, línea %(line)s, Fruta IQF / Merma. '
+                                    'Folio de salida %(output)s. En Odoo: %(matches)s.',
+                                    row=row['number'], op=folio, line=line, output=output,
+                                    matches=', '.join(sorted(existing[tag]))))
+        raise UserError(_('Hay folios de salida que ya se usan en Odoo. Revise los folios y las tarjas indicadas '
+                          'antes de volver a importar.\n%(issues)s', issues='\n'.join(issues)))
+
     def action_import(self):
         self.ensure_one()
         company = self.env.company
@@ -688,12 +730,7 @@ class ExternalPackingProcessImport(models.TransientModel):
         source_names, out_names, result_names, mixed, new_names = self._check_process_folios(groups, mappings)
         for name in sorted(source_names | out_names | result_names | new_names | {_pallet_base(name) for name in out_names}):
             self.env.cr.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', ['steps-process-tag:' + name])
-        packages = self.env['stock.quant.package'].sudo()
-        reserved = mixed | new_names | {_pallet_base(name) for name in mixed}
-        if packages.search_count([('name', 'in', list(reserved | result_names)),
-                                  *self._current_packages()], limit=1) or packages.search_count([
-                ('step_external_pallet_folio', 'in', list(reserved | result_names)), *self._current_packages()], limit=1):
-            raise UserError(_('Un folio de salida ya existe. Revise el Excel para evitar duplicados.'))
+        self._check_existing_output_folios(groups, result_names, mixed, new_names)
         with self.env.cr.savepoint():
             orders = self.env['step.packing.production']
             for (folio, line), group in groups.items():

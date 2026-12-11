@@ -458,8 +458,15 @@ class ExternalReceiptCase(TransactionCase):
             self.assertEqual(waste.gross_kg, 3.25)
             self.assertEqual(waste.net_kg, 3)
             self.assertFalse(tags.quant_ids)
-            with self.assertRaisesRegex(UserError, 'folio de salida ya existe'), self.cr.savepoint():
+            with self.assertRaises(UserError) as conflict, self.cr.savepoint():
                 wizard.action_import()
+            message = str(conflict.exception)
+            self.assertIn('Fila 6, OP QA193-OP5, línea 1, Fruta embalada.', message)
+            self.assertIn('Fila 7, OP QA193-OP5, línea 1, Fruta embalada.', message)
+            self.assertIn('Pallet T193-PALLET (folio de salida T193-PALLET-C1)', message)
+            self.assertIn('Pallet T193-PALLET (folio de salida T193-PALLET-C2)', message)
+            self.assertIn('Fila 10, OP QA193-OP5, línea 1, Fruta IQF / Merma.', message)
+            self.assertIn('Folio de salida T267-IQF. En Odoo: tarja N T267-IQF.', message)
             company.step_packing_require_contract = False
             self.env['mrp.bom'].create({'product_tmpl_id': result.product_tmpl_id.id})
             mixed_order.action_step_packing_validate()
