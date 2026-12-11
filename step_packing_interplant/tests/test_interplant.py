@@ -99,6 +99,11 @@ class InterplantCase(DispatchCase):
         arch = etree.fromstring(guide.get_view(view_type='form')['arch'])
         names = [node.get('name') for node in arch.xpath('//sheet//field')]
         self.assertLess(names.index('dispatch_type_id'), names.index('partner_id'))
+        recipient_domain = arch.xpath('//sheet//field[@name="partner_id"]/@domain')[0]
+        # The web client can receive false for an empty computed JSON field.
+        self.assertEqual(safe_eval(recipient_domain, {'step_recipient_domain': False}), [])
+        self.assertEqual(safe_eval(recipient_domain, {'step_recipient_domain': guide.step_recipient_domain}),
+            guide.step_recipient_domain)
         self.assertIn('step_packing_interplant.tag_list', arch.xpath('//field[@name="load_tag_ids"]')[0].get('context'))
         for field in ('step_tag_kind', 'name', 'step_producer_id', 'box_count', 'step_actual_kg'):
             self.assertIn(field, self.env.ref('step_packing_interplant.tag_list').arch_db)
