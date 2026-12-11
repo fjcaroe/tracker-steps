@@ -29,6 +29,12 @@
             <field name="contract_id" position="attributes">
                 <attribute name="invisible">step_monthly_pricing != 'contract'</attribute>
             </field>
+            <xpath expr="//form/p" position="before">
+                <group string="Exclusiones">
+                    <field name="step_monthly_excluded_product_ids" widget="many2many_tags"
+                           options="{'no_create': True}"/>
+                </group>
+            </xpath>
         </field>
     </record>
     <record id="view_fruit_proforma_monthly_list" model="ir.ui.view">

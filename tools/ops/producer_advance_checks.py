@@ -37,6 +37,11 @@ def verify_ui(business):
     if 'excluded_product_ids' in business['step.producer.advance.prepare']._fields:
         assert wizard.xpath('//group[@string="Exclusiones"]/field[@name="excluded_product_ids"]')
         assert quote.xpath('//field[@name="step_advance_excluded_product_ids"]')
+    monthly = business['step.packing.monthly.fruit.bill']
+    if 'step_monthly_excluded_product_ids' in monthly._fields:
+        form = etree.fromstring(monthly.get_view(
+            view_id=ref('step_packing_operations.view_monthly_fruit_bill').id, view_type='form')['arch'])
+        assert form.xpath('//group[@string="Exclusiones"]/field[@name="step_monthly_excluded_product_ids"]')
     purchase = verify_purchase_ui(business)
     basis = business['step.producer.advance.prepare'].fields_get(['basis'])
     packed = 'packed_received' in dict(basis.get('basis', {}).get('selection', ()))

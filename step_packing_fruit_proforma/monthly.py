@@ -105,20 +105,32 @@ class MonthlyFruitProforma(models.TransientModel):
     def _fruit_monthly_existing(self, quotes):
         return quotes
 
+    def _fruit_monthly_tags(self, tags):
+        return tags.filtered(lambda tag: tag.step_packing_result == 'export')
+
+    def _fruit_monthly_draft(self, domain):
+        return self.env['purchase.order'].search(domain, limit=1)
+
     def _fruit_monthly_draft_values(self):
         return {'date_order': fields.Datetime.now()}
 
     def _fruit_monthly_prices(self, production, tags):
+        selected = production.step_packing_output_tag_ids & tags
+        if not selected:
+            return self.company_id.currency_id, []
         contract = production.contract_id if production.valuation_snapshot else (self.contract_id or production.contract_id)
         if not contract:
             raise UserError(_('La OT %s no tiene precios de cierre. Seleccione el contrato para preparar su proforma.') % production.name)
         contract.check_access('read')
-        prices = production.valuation_snapshot or production._contract_prices(contract, for_billing=True)
+        prices = production.valuation_snapshot or production._contract_prices(
+            contract, for_billing=True, eligible_tags=selected)
         rows = []
         for price in prices:
             tag = tags.browse(price['tag_id'])
-            if tag not in tags:
+            if tag not in production.step_packing_output_tag_ids or tag.step_packing_result != 'export':
                 raise ValidationError(_('Los precios de cierre contienen una tarja ajena a la OT.'))
+            if tag not in selected:
+                continue
             if tag.step_fruit_proforma_id and tag.step_fruit_proforma_id.step_fruit_state != 'cancel':
                 continue
             source = self.env['step.producer.purchase.contract.product'].browse(price['contract_line_id'])
@@ -154,7 +166,7 @@ class MonthlyFruitProforma(models.TransientModel):
                     'monthly_wizard_id': self.id, 'move_ids': [Command.set(drafts.ids)]})
                 return {'type': 'ir.actions.act_window', 'res_model': review._name,
                         'res_id': review.id, 'view_mode': 'form', 'target': 'new'}
-        tags = orders.step_packing_output_tag_ids.filtered(lambda tag: tag.step_packing_result == 'export')
+        tags = self._fruit_monthly_tags(orders.step_packing_output_tag_ids)
         if tags:
             tags.check_access('write')
             self.env.cr.execute('SELECT id FROM stock_quant_package WHERE id=ANY(%s) ORDER BY id FOR UPDATE', [tags.ids])
@@ -167,7 +179,9 @@ class MonthlyFruitProforma(models.TransientModel):
             currency, prices = self._fruit_monthly_prices(production, tags)
             if not prices:
                 continue
-            receipts = self._fruit_origin_receipts(production.step_packing_output_tag_ids)
+            output = production.step_packing_output_tag_ids
+            excluded = output.filtered(lambda tag: tag.step_packing_result == 'export') - tags
+            receipts = self._fruit_origin_receipts(output - excluded)
             guides = sorted(set(receipts.mapped('fruit_guide_number')) - {False, ''})
             for price in prices:
                 tag = tags.browse(price['tag_id'])
@@ -212,7 +226,7 @@ class MonthlyFruitProforma(models.TransientModel):
                       ('step_fruit_withholding_tax_id', '=', retention or False),
                       ('step_fruit_period_start', '=', self.date_start), ('step_fruit_period_end', '=', self.date_end),
                       ('step_fruit_state', '=', 'draft')] + self._fruit_monthly_draft_domain()
-            quote = self.env['purchase.order'].search(domain, limit=1) if reuse_draft else self.env['purchase.order']
+            quote = self._fruit_monthly_draft(domain) if reuse_draft else self.env['purchase.order']
             if not quote:
                 quote = self.env['purchase.order'].with_company(self.company_id).with_context(_fruit_proforma=_FRUIT).create({
                     'step_fruit_proforma': True,

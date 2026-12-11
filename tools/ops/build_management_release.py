@@ -30,6 +30,8 @@ def main():
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
     parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
+    parser.add_argument('--with-monthly-product-exclusions', action='store_true',
+                        help='Include the contract valuation change for T311 monthly exclusions')
     args = parser.parse_args()
     if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
             args.environment not in ('development', 'cerro', 'qa-cerro')):
@@ -88,6 +90,8 @@ def main():
     if args.kind == 'producer-advances':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules = ('step_packing_fruit_proforma', 'step_producer_advances')
+        if args.with_monthly_product_exclusions:
+            modules = ('step_packing_operations', *modules)
     if args.kind == 'packing-proforma-policy':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules = ('step_packing_fruit_proforma',)

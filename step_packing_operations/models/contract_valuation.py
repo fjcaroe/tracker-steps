@@ -58,9 +58,11 @@ class PackingProduction(models.Model):
                     or record.fruit_grower_id and record.contract_id.partner_id != record.fruit_grower_id):
                 raise ValidationError(_('Seleccione un contrato del productor, de la sucursal o de una matriz autorizada.'))
 
-    def _contract_prices(self, contract=None, *, for_billing=False):
+    def _contract_prices(self, contract=None, *, for_billing=False, eligible_tags=None):
         self.ensure_one()
         tags = self.step_packing_output_tag_ids.filtered(lambda tag: tag.step_packing_result == 'export')
+        if eligible_tags is not None:
+            tags &= eligible_tags
         if not tags:
             return []
         contract = contract or self.contract_id

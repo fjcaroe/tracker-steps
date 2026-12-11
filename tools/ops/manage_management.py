@@ -547,6 +547,8 @@ def main():
     parser.add_argument('--with-activity-costs', action='store_true', help='Include Activities in the harvest cost release')
     parser.add_argument('--with-machinery-order-costs', action='store_true', help='Include the T278 native OT destinations')
     parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
+    parser.add_argument('--with-monthly-product-exclusions', action='store_true',
+                        help='Include the contract valuation change for T311 monthly exclusions')
     parser.add_argument('--backup-root', type=Path, default=Path('/opt/steps_backups'),
                         help='Existing private volume directory for deployment backups')
     parser.add_argument('--wait-for-lease', action='store_true', help='Queue this authorized ticket operation before reading its source baseline')
@@ -733,6 +735,8 @@ def main():
         if args.kind in ('producer-advances', 'advance-price-validation'):
             required = ('step_packing_fruit_proforma','step_producer_daily_estimate','step_hr')
             assert int(query(target_db, "SELECT count(*) FROM ir_module_module WHERE name IN (%s) AND state='installed'" % ','.join("'%s'" % name for name in required))) == len(required)
+        if args.kind == 'producer-advances' and args.with_monthly_product_exclusions:
+            MODULES = ('step_packing_operations', *MODULES)
         if args.kind == 'packing-process-report':
             assert query(target_db, "SELECT count(*) FROM ir_module_module WHERE name IN ('step_packing_overweight','step_packing_ticket_revision') AND state='installed'") == '2'
         if args.kind == 'reception-report':

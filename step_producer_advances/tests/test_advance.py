@@ -372,6 +372,25 @@ class TestProducerAdvances(FruitProformaCase):
         self.assertFalse(raw.step_fruit_proforma_id)
         self.assertEqual(monthly.order_line.product_qty, 1000)
 
+    def test_monthly_received_excludes_fruit_before_pricing(self):
+        included, receipt = self._raw(when='2026-11-02 12:00:00', species=self.retained_species)
+        category = self.env['product.category'].create({'name': '1 Fruta'})
+        product = self._commercial_product(categ_id=category.id)
+        excluded, _ = self._raw(300, when='2026-11-03 12:00:00', species=self.retained_species, product=product)
+        wizard = self._wizard()
+        wizard.write({
+            'step_monthly_basis': 'received', 'step_monthly_pricing': 'pricelist',
+            'step_monthly_pricelist_id': self.pricelist.id, 'step_monthly_price_date': '2026-11-30',
+            'step_monthly_excluded_product_ids': [Command.set(product.ids)],
+        })
+        action = wizard.action_prepare_bills()
+        quote = self._as_accountant(self.env['purchase.order'].browse(action['res_id']))
+        self.assertEqual(quote.step_fruit_tag_ids, included)
+        self.assertEqual(quote.step_fruit_receipt_ids, receipt)
+        self.assertFalse(excluded.step_fruit_proforma_id)
+        self.assertEqual(quote.order_line.product_qty, 1000)
+        self.assertEqual(wizard.action_prepare_bills()['res_id'], quote.id)
+
     def test_monthly_claim_is_not_purchased_again_as_advance(self):
         order,tag = self._processed()
         monthly = self._prepare(order)

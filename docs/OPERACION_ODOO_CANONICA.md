@@ -28,6 +28,11 @@ Certificar el mismo paquete de proformas y anticipos en Desarrollo y en copias
 de Cerro El Plomo y QA-Cerro. En el asistente mensual verificar el selector, la
 aceptación, el cálculo por fuente y el DTE 46 con retención antes de publicar.
 
+Exclusiones permite omitir productos de la categoría Fruta antes de buscar
+precios. Se conserva la tarja completa como unidad de trazabilidad. Para esta
+ampliación usar `producer-advances --with-monthly-product-exclusions` al
+construir y aplicar el paquete, incluida la valoración contractual de Packing.
+
 ### T310 — Horas de maquinaria y traslado en minería
 
 Maquinaria → Horas Máquina Minería usa el registro y los estados existentes.

@@ -17,6 +17,15 @@ class MonthlyPackingPrices(models.TransientModel):
     ], string='Precio según', required=True, default='contract')
     step_monthly_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios USD')
     step_monthly_price_date = fields.Date(string='Fecha de proforma', default=fields.Date.context_today)
+    step_monthly_excluded_product_ids = fields.Many2many(
+        'product.product', 'step_monthly_bill_excluded_product_rel',
+        string='Productos excluidos',
+        domain="""[
+            '|', ('categ_id.name', '=ilike', 'fruta'), ('categ_id.name', '=ilike', '1 fruta'),
+            '|', ('company_id', '=', False), ('company_id', 'parent_of', company_id)
+        ]""",
+        help='Omite los productos seleccionados antes de buscar sus precios. La exclusión se aplica a esta preparación.',
+    )
 
     @api.onchange('step_monthly_basis')
     def _onchange_monthly_basis(self):
@@ -33,6 +42,14 @@ class MonthlyPackingPrices(models.TransientModel):
 
     def _fruit_prepare_documents(self, ignore_legacy=False, only_orders=None, reuse_draft=True):
         self.ensure_one()
+        excluded = self.step_monthly_excluded_product_ids
+        if excluded:
+            excluded.check_access('read')
+            if excluded - excluded.filtered_domain([
+                '|', ('categ_id.name', '=ilike', 'fruta'), ('categ_id.name', '=ilike', '1 fruta'),
+                '|', ('company_id', '=', False), ('company_id', 'parent_of', self.company_id.id),
+            ]):
+                raise ValidationError(_('Seleccione productos de la categoría de fruta disponibles para la compañía.'))
         if self.step_monthly_pricing != 'pricelist':
             if self.step_monthly_basis in RECEIPT_BASES:
                 raise ValidationError(_('Seleccione una lista de precios para calcular sobre recepciones.'))
@@ -78,6 +95,10 @@ class MonthlyPackingPrices(models.TransientModel):
             'net_due': self.step_monthly_price_date, 'vat_due': self.step_monthly_price_date,
         })
         source_rows = reader._source_rows()
+        if self.step_monthly_excluded_product_ids:
+            tags = self.env['stock.quant.package'].browse(sorted({row['tag_id'] for row in source_rows}))
+            selected_ids = set(self._monthly_keep_tags(tags).ids)
+            source_rows = [row for row in source_rows if row['tag_id'] in selected_ids]
         tags = self.env['stock.quant.package'].browse(sorted({row['tag_id'] for row in source_rows}))
         if tags:
             tags.check_access('write')
@@ -122,9 +143,38 @@ class MonthlyPackingPrices(models.TransientModel):
             return domain + [('fruit_species_id', '=', self.step_monthly_pricelist_id.especie_id.id)]
         return domain
 
+    def _monthly_keep_tags(self, tags):
+        excluded = self.step_monthly_excluded_product_ids
+        if not excluded:
+            return tags
+        omitted = self.env['stock.quant.package']
+        for tag in tags:
+            products = tag.step_tag_line_ids.product_id
+            if not products & excluded:
+                continue
+            if products - excluded:
+                raise ValidationError(_(
+                    'La tarja %s contiene productos incluidos y excluidos. Seleccione sus productos juntos para conservar la trazabilidad.',
+                    tag.display_name,
+                ))
+            omitted |= tag
+        return tags - omitted
+
+    def _fruit_monthly_tags(self, tags):
+        return self._monthly_keep_tags(super()._fruit_monthly_tags(tags))
+
+    def _fruit_monthly_draft(self, domain):
+        if not self.step_monthly_excluded_product_ids:
+            return super()._fruit_monthly_draft(domain)
+        return self.env['purchase.order'].search(domain).filtered(
+            lambda quote: not (quote.step_fruit_tag_ids.step_tag_line_ids.product_id
+                               & self.step_monthly_excluded_product_ids))[:1]
+
     def _fruit_monthly_existing(self, quotes):
         quotes = super()._fruit_monthly_existing(quotes).filtered(
             lambda order: (order.step_monthly_basis or 'processed') == self.step_monthly_basis)
+        if quotes.step_fruit_tag_ids.step_tag_line_ids.product_id & self.step_monthly_excluded_product_ids:
+            raise UserError(_('La selección coincide con una proforma que contiene productos excluidos. Revise esa proforma antes de continuar.'))
         if self.step_monthly_pricing == 'pricelist':
             return quotes.filtered(lambda quote: quote.step_monthly_pricelist_id == self.step_monthly_pricelist_id)
         return quotes.filtered(lambda quote: not quote.step_monthly_pricelist_id)

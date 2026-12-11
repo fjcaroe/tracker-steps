@@ -206,11 +206,17 @@ class MonthlyWizard(models.TransientModel):
         if self.company_id in self.env.companies and self.env.user.has_group('account.group_account_user'):
             lock_companies(self.company_id)
         orders = super()._fruit_orders()
+        output = orders.step_packing_output_tag_ids
+        selected = self._fruit_monthly_tags(output)
+        if self.step_monthly_excluded_product_ids:
+            orders -= orders.filtered(lambda order:
+                any(tag.step_packing_result == 'export' for tag in order.step_packing_output_tag_ids)
+                and not order.step_packing_output_tag_ids & selected)
         purchases = self.env['purchase.order']
         inputs = orders.step_packing_input_tag_ids
         purchases._monthly_check_receipt_claims(self.company_id, inputs)
         purchases._monthly_check_advance_claims(
-            self.company_id, orders.step_packing_output_tag_ids, inputs,
+            self.company_id, selected if self.step_monthly_excluded_product_ids else output, inputs,
             self.step_monthly_accept_unbilled_advances,
         )
         return orders
