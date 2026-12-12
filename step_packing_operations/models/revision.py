@@ -22,12 +22,16 @@ class PackingProduction(models.Model):
                 record.fruit_species_id = tag.especie_id
                 record.fruit_variety_id = tag.variedad_id
 
+    def _check_raw_material_products(self):
+        self.ensure_one()
+        products = self.step_packing_input_tag_ids.step_tag_line_ids.product_id
+        if len(products) != 1 or self.raw_product_id and products != self.raw_product_id:
+            raise ValidationError(_('La OT procesa una sola materia prima; revise las tarjas C.'))
+
     def _check_packing_tags(self):
         result = super()._check_packing_tags()
         for record in self:
-            products = record.step_packing_input_tag_ids.step_tag_line_ids.product_id
-            if len(products) != 1 or record.raw_product_id and products != record.raw_product_id:
-                raise ValidationError(_('La OT procesa una sola materia prima; revise las tarjas C.'))
+            record._check_raw_material_products()
             for tag in record.step_packing_output_tag_ids:
                 if tag.step_packing_production_id and tag.step_packing_production_id != record:
                     raise ValidationError(_('Una tarja resultante pertenece a otra OT.'))

@@ -32,6 +32,7 @@
           <field name="commercial_product_id" invisible="not has_commercial" required="has_commercial"
                  options="{'no_create': True}"/>
           <field name="pallet_type_id" options="{'no_create': True}"/>
+          <field name="allow_mixed_raw_material"/>
           <field name="accept_mixed_varieties"/>
           <div colspan="2" class="alert alert-warning mb-0" role="alert" invisible="not accept_mixed_varieties">
             Confirme que las variedades se mezclaron en el pallet físico. Cada aporte conservará su variedad, cajas y kilos.
@@ -73,6 +74,16 @@
         <field name="step_external_process_folio" invisible="not step_external_process_folio"/>
         <field name="step_external_process_line" invisible="not step_external_process_folio"/>
       </field>
+      <field name="raw_product_id" position="after">
+        <field name="step_mixed_raw_material" invisible="not step_mixed_raw_material"/>
+      </field>
+      <field name="raw_product_id" position="attributes">
+        <attribute name="readonly" add="step_mixed_raw_material" separator=" or "/>
+      </field>
+      <xpath expr="//field[@name='step_packing_input_tag_ids']/list/field[@name='name']" position="after">
+        <field name="step_result_product_id" optional="show"/>
+        <field name="step_packaging_id" optional="show"/>
+      </xpath>
       <xpath expr="//field[@name='step_packing_output_tag_ids']/list/field[@name='fruit_caliber_id']" position="after">
         <field name="step_external_pallet_folio" optional="show"/>
       </xpath>

@@ -1,5 +1,18 @@
 # Operación y publicación de Odoo
 
+### T316 — Materia prima mixta al importar procesos de Packing
+
+En Packing → Importar procesos por Excel, marcar Permitir más de un producto
+y embalaje en materia prima después de revisar las equivalencias. La OT
+registra la confirmación y permite revisar cada tarja C con su producto,
+embalaje, lote y cantidades. Continúan los controles de productor, especie,
+variedad, ubicación, stock y folios de salida.
+
+Construir y aplicar `reception-excel --with-mixed-raw-material`, que incluye
+Operación de Packing y el importador. Certificar el mismo paquete en Desarrollo
+y en copias de Cerro y QA-Cerro. Verificar la importación con y sin la opción,
+la validación y cierre en copia, y la trazabilidad de los movimientos de entrada.
+
 ### T313 — Mezcla de variedades al importar procesos de Packing
 
 Packing → Importar procesos por Excel informa en un solo aviso los pallets

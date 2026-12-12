@@ -166,9 +166,23 @@ class ExternalPackingProduction(models.Model):
 
     step_external_input_ids = fields.One2many('step.external.packing.input', 'production_id',
         string='Consumo parcial de tarjas C', copy=False, readonly=True)
+    step_mixed_raw_material = fields.Boolean(
+        string='Materia prima mixta aceptada en Excel', copy=False, readonly=True,
+    )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if self.env.context.get('_external_multitag') is not IMPORT and (
+            self.env.context.get('default_step_mixed_raw_material')
+            or any(vals.get('step_mixed_raw_material') for vals in vals_list)
+        ):
+            raise UserError(_('Confirme la materia prima mixta en el importador de procesos.'))
+        return super().create(vals_list)
 
     def write(self, vals):
         internal = self.env.context.get('_external_multitag') is IMPORT
+        if 'step_mixed_raw_material' in vals and not internal:
+            raise UserError(_('La OT conserva la confirmación de materia prima del Excel.'))
         if 'step_external_input_ids' in vals and not internal:
             raise UserError(_('Las aplicaciones de tarjas C se registran en el importador de procesos.'))
         if internal or 'step_packing_input_tag_ids' not in vals or not self.step_external_input_ids:
@@ -205,6 +219,21 @@ class ExternalPackingProduction(models.Model):
     def _check_packing_tags(self):
         self._check_external_inputs()
         return super()._check_packing_tags()
+
+    def _check_raw_material_products(self):
+        self.ensure_one()
+        if self.step_mixed_raw_material and len(self.step_packing_input_tag_ids.step_tag_line_ids.product_id) > 1:
+            if self.raw_product_id:
+                raise ValidationError(_('Revise los productos de materia prima en el detalle de las tarjas C.'))
+            return
+        return super()._check_raw_material_products()
+
+    @api.onchange('step_packing_input_tag_ids')
+    def _onchange_input_fruit(self):
+        super()._onchange_input_fruit()
+        for record in self.filtered('step_mixed_raw_material'):
+            products = record.step_packing_input_tag_ids.step_tag_line_ids.product_id
+            record.raw_product_id = products if len(products) == 1 else False
 
     def _check_external_completion(self, target, pallet_type, boxes, species, variety, fruit_type, packaging,
                                    *, accept_mixed_varieties=False, accepted_varieties=None):

@@ -541,6 +541,8 @@ def main():
     parser.add_argument('--with-mixed-pallet-settlement', action='store_true',
                         help='Include Exportaciones in the mixed-pallet reception-excel release')
     parser.add_argument('--with-master-access', action='store_true', help='Include Steps application profiles with reception-excel')
+    parser.add_argument('--with-mixed-raw-material', action='store_true',
+                        help='Include Packing Operations in the mixed raw material Excel release')
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include receipt correction and dispatch catalog modules with reception-excel')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
@@ -585,7 +587,8 @@ def main():
         parser.error('--with-interplant requires --kind reception-excel')
     if args.interplant_recipient_only and (
             args.kind != 'reception-excel' or args.with_interplant or args.with_fruit_report_date
-            or args.with_master_access or args.with_receipt_dispatch or args.with_mixed_pallet_settlement):
+            or args.with_master_access or args.with_receipt_dispatch or args.with_mixed_pallet_settlement
+            or args.with_mixed_raw_material):
         parser.error('--interplant-recipient-only requires reception-excel without other module options')
     if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
             args.environment not in ('development', 'cerro', 'qa-cerro')):
@@ -597,6 +600,8 @@ def main():
         parser.error('--with-activity-costs requires --kind harvest-operations')
     if args.with_mixed_pallet_settlement and args.kind != 'reception-excel':
         parser.error('--with-mixed-pallet-settlement requires --kind reception-excel')
+    if args.with_mixed_raw_material and args.kind != 'reception-excel':
+        parser.error('--with-mixed-raw-material requires --kind reception-excel')
     if args.with_receipt_dispatch and args.kind != 'reception-excel':
         parser.error('--with-receipt-dispatch requires --kind reception-excel')
     if args.packing_caliber_baseline:
@@ -932,6 +937,8 @@ def main():
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         MODULES += ('step_packing_reception_revision',)
         BUSINESS += ('step_freight_dispatch_type', 'step_dispatch_guide')
+    if args.with_mixed_raw_material:
+        MODULES += ('step_packing_operations',)
     if args.with_mixed_pallet_settlement:
         MODULES += ('step_export',)
         BUSINESS += ('step_export_export', 'step_export_receiver_settlement',
@@ -1311,6 +1318,12 @@ def main():
                 # proformas. Here that entry point prepares proformas instead.
                 tags += ',-/step_packing_operations:TestMonthlyFruitAccounting'
                 tags += ',-/step_packing_operations:TestPackingOperations.test_contract_value_monthly_bill_and_national_return'
+            if args.with_mixed_raw_material:
+                tags = ','.join((
+                    '/step_packing_ticket_revision',
+                    '/step_packing_operations:TestPackingOperations.test_packing_close_moves_real_stock_without_manufacturing',
+                    '/step_packing_operations:TestPackingOperations.test_reverse_packing_close_restores_stock_and_allows_reclose',
+                ))
             if args.kind == 'packing-output-lots' and args.action == 'compatibility':
                 cases = (
                     'test_ot_lot_defaults_and_changes_validated_export_and_national_tags',

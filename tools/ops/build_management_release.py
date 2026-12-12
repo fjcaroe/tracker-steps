@@ -24,6 +24,8 @@ def main():
     parser.add_argument('--with-mixed-pallet-settlement', action='store_true',
                         help='Include Exportaciones in the mixed-pallet reception-excel release')
     parser.add_argument('--with-master-access', action='store_true', help='Include the installed Steps application profiles')
+    parser.add_argument('--with-mixed-raw-material', action='store_true',
+                        help='Include Packing Operations in the mixed raw material Excel release')
     parser.add_argument('--with-receipt-dispatch', action='store_true', help='Include the receipt correction and dispatch catalog modules')
     parser.add_argument('--with-fruit-report-date', action='store_true', help='Include the fruit reception pivot date update')
     parser.add_argument('--with-interplant', action='store_true', help='Include native interplant dispatch and pending receipt')
@@ -51,10 +53,13 @@ def main():
         parser.error('--with-interplant requires --kind reception-excel')
     if args.interplant_recipient_only and (
             args.kind != 'reception-excel' or args.with_interplant or args.with_fruit_report_date
-            or args.with_master_access or args.with_receipt_dispatch or args.with_mixed_pallet_settlement):
+            or args.with_master_access or args.with_receipt_dispatch or args.with_mixed_pallet_settlement
+            or args.with_mixed_raw_material):
         parser.error('--interplant-recipient-only requires reception-excel without other module options')
     if args.with_mixed_pallet_settlement and args.kind != 'reception-excel':
         parser.error('--with-mixed-pallet-settlement requires --kind reception-excel')
+    if args.with_mixed_raw_material and args.kind != 'reception-excel':
+        parser.error('--with-mixed-raw-material requires --kind reception-excel')
     if args.with_receipt_dispatch and args.kind != 'reception-excel':
         parser.error('--with-receipt-dispatch requires --kind reception-excel')
     if args.kind == 'invoice-payments':
@@ -131,6 +136,8 @@ def main():
             modules += ('step_packing_reception_revision',)
         if args.with_mixed_pallet_settlement:
             modules += ('step_export',)
+        if args.with_mixed_raw_material:
+            modules += ('step_packing_operations',)
     if args.kind == 'reception-lots':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules = ('step_packing_reception_revision',)

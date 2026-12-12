@@ -291,6 +291,10 @@ class ExternalPackingProcessImport(models.TransientModel):
     preview = fields.Char(readonly=True)
     accept_mixed_varieties = fields.Boolean(string='Aceptar mezcla de variedades',
         help='Marque esta opción si se confirmó que las cajas pertenecen al mismo pallet físico.')
+    allow_mixed_raw_material = fields.Boolean(
+        string='Permitir más de un producto y embalaje en materia prima',
+        help='Cada tarja C conserva el producto, el embalaje y el lote de su recepción.',
+    )
 
     @api.model
     def default_get(self, names):
@@ -321,6 +325,7 @@ class ExternalPackingProcessImport(models.TransientModel):
         self.reviewed = False
         self.preview = False
         self.accept_mixed_varieties = False
+        self.allow_mixed_raw_material = False
         self.has_commercial = False
         self.mapping_ids = [Command.clear()]
 
@@ -363,7 +368,7 @@ class ExternalPackingProcessImport(models.TransientModel):
                 commands.append(Command.create({'kind': kind, 'source': source,
                                                 field: chosen.id if len(chosen) == 1 else False}))
         self.write({'reviewed': True, 'has_commercial': bool(commercial), 'accept_mixed_varieties': False,
-                    'mapping_ids': commands, 'preview':
+                    'allow_mixed_raw_material': False, 'mapping_ids': commands, 'preview':
             _('%(orders)s OT, %(inputs)s tarjas de entrada, %(pallets)s pallets en %(outputs)s líneas, '
               '%(commercial)s tarjas comerciales y %(waste)s de desecho. Sobrepeso total: %(overweight).2f kg.',
               orders=len(groups), inputs=sum(len(g['fruta procesada']) for g in groups.values()),
@@ -535,12 +540,19 @@ class ExternalPackingProcessImport(models.TransientModel):
 
         first = inputs[0]
         products = inputs.step_tag_line_ids.product_id
-        if len(products) != 1:
-            raise UserError(_('La OP %s debe tener un solo producto de materia prima.', folio))
+        mixed_products = len(products) > 1
+        mixed_packaging = len(inputs.step_packaging_id) > 1
+        if not self.allow_mixed_raw_material:
+            if mixed_products:
+                raise UserError(_('La OP %s debe tener un solo producto de materia prima.', folio))
+            if mixed_packaging:
+                raise UserError(_('La OP %s debe tener un solo embalaje de materia prima.', folio))
         ot = self.env['step.packing.production'].with_context(_external_multitag=IMPORT).create({
             'company_id': company.id, 'packing_partner_id': self.packing_id.id, 'date': next(iter(dates)),
             'process_type_id': self.process_type_id.id, 'step_packing_line_id': self.line_id.id,
-            'step_packing_order_id': self.order_id.id, 'raw_product_id': products.id,
+            'step_packing_order_id': self.order_id.id,
+            'raw_product_id': products.id if len(products) == 1 else False,
+            'step_mixed_raw_material': mixed_products or mixed_packaging,
             'fruit_fundo_id': first.fundo_id.id, 'fruit_grower_id': first.step_producer_id.id,
             'fruit_species_id': first.especie_id.id, 'fruit_variety_id': first.variedad_id.id,
             'step_external_process_folio': folio, 'step_external_process_line': line,

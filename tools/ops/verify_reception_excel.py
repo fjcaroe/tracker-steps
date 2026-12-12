@@ -173,6 +173,18 @@ try:
                   'packing_menu': True, 'confirmation': True, 'variety_trace': True}))
         elif installed_version == (18, 0, 1, 2, 13):
             assert arch.xpath("//field[@name='waste_product_id' and @required='has_waste']")
+        if installed_version >= (18, 0, 1, 2, 20):
+            assert arch.xpath("//field[@name='allow_mixed_raw_material']")
+            assert ot_arch.xpath("//field[@name='step_mixed_raw_material']")
+            for field in ('step_result_product_id', 'step_packaging_id'):
+                assert ot_arch.xpath("//field[@name='step_packing_input_tag_ids']/list/field[@name=$field]", field=field)
+            ops_name = 'step_packing_operations'
+            if ops_name in EXPECTED:
+                ops = env['ir.module.module'].search([('name', '=', ops_name), ('state', '=', 'installed')])
+                assert ops.latest_version == EXPECTED[ops_name]
+                assert Path(importlib.import_module('odoo.addons.' + ops_name).__file__).resolve().parent == Path(ROOT) / ops_name
+            print('T316_REGISTRY_OK ' + json.dumps({'version': version, 'packing_menu': True,
+                                                  'mixed_raw_material_form': True, 'input_trace': True}))
         print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 193, 'version': version,
               'process_menu': True, 'reception_templates': True, 'operator': scoped.uid}))
     print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 189, 'version': version, 'menu': True, 'wizard': True,

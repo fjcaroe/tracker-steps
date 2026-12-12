@@ -370,6 +370,82 @@ class ExternalReceiptCase(TransactionCase):
         process_book.save(stream)
         values = {'packing_id': packing.id, 'line_id': process_line.id, 'process_type_id': process_type.id,
                   'file': base64.b64encode(stream.getvalue()), 'filename': 'process.xlsx', 'template_id': template.id}
+        for distinct_product in (False, True):
+            with self.subTest(distinct_product=distinct_product), self.assertRaisesRegex(
+                    UserError, 'Fin de ensayo T316'), self.cr.savepoint():
+                other_product = product.copy({'name': 'QA T316 Fruta'}) if distinct_product else product
+                alternate = packaging.copy({'name': 'QA T316 Otro embalaje', 'product_id': other_product.id})
+                receiving_book = Workbook()
+                receiving_sheet = receiving_book.active
+                receiving_sheet.append([cell.value for cell in sheet[2]])
+                receiving_sheet.append(['QA316-RECEP', 'QA316-GUIA', 'QA316-INPUT', '20-11-2026 21:32',
+                    species.name, varieties[0].name, 'Cliente', fundo.name, alternate.name,
+                    10, 35, 'GRANEL PROCESO', 'CONVENCIONAL', 'N', 'N', 'N', ''])
+                data = BytesIO()
+                receiving_book.save(data)
+                receiving = model.create(dict(defaults, file=base64.b64encode(data.getvalue()),
+                    product_id=other_product.id, save_template=False))
+                receiving.action_review()
+                receiving.alias_ids.filtered(lambda line: line.kind == 'producer').fundo_id = fundo
+                receiving.alias_ids.filtered(lambda line: line.kind == 'packaging').packaging_id = alternate
+                new_receipt = self.env['stock.picking'].browse(receiving.action_import()['res_id'])
+                new_receipt.button_validate()
+                new_tag = new_receipt.fruit_tag_line_ids.package_id
+                old_tag = corrected.fruit_tag_line_ids.filtered(lambda row: row.variety_id == varieties[0]).package_id
+                self.assertEqual(new_tag.step_packaging_id, alternate)
+                self.assertEqual(old_tag.step_packaging_id, packaging)
+
+                mixed_book = Workbook()
+                mixed_sheet = mixed_book.active
+                for row in process.iter_rows(values_only=True):
+                    mixed_sheet.append(row)
+                mixed_sheet.insert_rows(4)
+                mixed_sheet['A3'], mixed_sheet['B3'], mixed_sheet['C3'] = (
+                    'QA316-OP', corrected.fruit_guide_number, old_tag.name)
+                for col, value in enumerate(('QA316-OP', new_receipt.fruit_guide_number, new_tag.name, 1,
+                        'Alias externo productor', species.name, varieties[0].name, 'CONVENCIONAL', 35, 10), 1):
+                    mixed_sheet.cell(4, col, value)
+                mixed_sheet['A7'], mixed_sheet['B7'] = 'QA316-OP', 'QA316-OUTPUT'
+                data = BytesIO()
+                mixed_book.save(data)
+                importer = self.env['step.external.packing.process.import'].create(dict(
+                    values, file=base64.b64encode(data.getvalue())))
+                importer.action_review()
+                importer.mapping_ids.filtered(lambda line: line.kind == 'packaging').packaging_id = export_packaging
+                self.assertFalse(importer.allow_mixed_raw_material)
+                importer.accept_mixed_varieties = True
+                expected = 'producto' if distinct_product else 'embalaje'
+                with self.assertRaisesRegex(UserError, f'un solo {expected}'):
+                    importer.action_import()
+                importer.allow_mixed_raw_material = True
+                importer.action_review()
+                self.assertFalse(importer.allow_mixed_raw_material)
+                importer.allow_mixed_raw_material = True
+                action = importer.action_import()
+                mixed_ot = self.env[action['res_model']].search(action['domain'])
+                self.assertEqual(mixed_ot.step_packing_input_tag_ids, old_tag | new_tag)
+                self.assertTrue(mixed_ot.step_mixed_raw_material)
+                self.assertEqual(mixed_ot.raw_product_id.ids, [] if distinct_product else product.ids)
+                self.assertEqual(mixed_ot.step_packing_input_kg, 55.5)
+                with self.assertRaisesRegex(UserError, 'conserva la confirmación'):
+                    mixed_ot.step_mixed_raw_material = False
+                company.step_packing_require_contract = False
+                self.env['mrp.bom'].create({'product_tmpl_id': result.product_tmpl_id.id})
+                mixed_ot.action_step_packing_validate()
+                mixed_ot.action_prepare_materials()
+                mixed_ot.action_approve_materials()
+                mixed_ot.action_step_packing_close()
+                self.assertEqual(mixed_ot.state, 'closed')
+                self.assertEqual(
+                    {tag: (tag.step_tag_line_ids.product_id, tag.step_packaging_id) for tag in (old_tag | new_tag)},
+                    {old_tag: (product, packaging), new_tag: (other_product, alternate)},
+                )
+                self.assertEqual(set(mixed_ot.input_picking_id.move_line_ids.product_id.ids),
+                                 set((product | other_product).ids))
+                self.assertEqual(set(mixed_ot.input_picking_id.move_line_ids.lot_id.ids),
+                                 set((old_tag | new_tag).step_tag_line_ids.lot_id.ids))
+                raise UserError('Fin de ensayo T316')
+
         process_wizard = self.env['step.external.packing.process.import'].create(values)
         process_wizard.action_review()
         self.assertFalse(process_wizard.has_commercial)
