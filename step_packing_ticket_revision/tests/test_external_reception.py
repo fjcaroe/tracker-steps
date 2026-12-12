@@ -373,8 +373,13 @@ class ExternalReceiptCase(TransactionCase):
         for distinct_product in (False, True):
             with self.subTest(distinct_product=distinct_product), self.assertRaisesRegex(
                     UserError, 'Fin de ensayo T316'), self.cr.savepoint():
-                other_product = product.copy({'name': 'QA T316 Fruta'}) if distinct_product else product
-                alternate = packaging.copy({'name': 'QA T316 Otro embalaje', 'product_id': other_product.id})
+                other_product = self.env['product.product'].create({
+                    'name': 'QA T316 Fruta', 'is_storable': True, 'uom_id': kg.id, 'uom_po_id': kg.id,
+                    'tracking': 'lot',
+                }) if distinct_product else product
+                alternate = self.env['product.packaging'].create({
+                    'name': 'QA T316 Otro embalaje', 'product_id': other_product.id, 'qty': packaging.qty,
+                })
                 receiving_book = Workbook()
                 receiving_sheet = receiving_book.active
                 receiving_sheet.append([cell.value for cell in sheet[2]])
