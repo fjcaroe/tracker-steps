@@ -411,6 +411,16 @@ def snapshot(database):
                 # T267 removes the product selector for waste from the transient wizard.
                 # Keep the attachment, mappings and all other columns in the digest.
                 row = "(%s-ARRAY['has_waste','waste_product_id'])" % row
+            if TICKET_REVISION == 'reception-excel':
+                # An absent confirmation and a false default describe the
+                # same record. Keep any accepted confirmations in the hash.
+                confirmation = {
+                    'step_packing_production': 'step_mixed_raw_material',
+                    'step_external_packing_process_import': 'allow_mixed_raw_material',
+                }.get(table)
+                if confirmation:
+                    row = (f"(CASE WHEN to_jsonb(t)->>'{confirmation}' = 'true' "
+                           f"THEN {row} ELSE {row}-'{confirmation}' END)")
             if TICKET_REVISION == 'packing-stock':
                 from packing_stock_setup import snapshot_filter
                 row, condition = snapshot_filter(table, row, PACKING_CONFIG_LIMITS, PACKING_INACTIVE_TYPES)

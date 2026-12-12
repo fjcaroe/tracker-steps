@@ -78,7 +78,7 @@
         <field name="step_mixed_raw_material" invisible="not step_mixed_raw_material"/>
       </field>
       <field name="raw_product_id" position="attributes">
-        <attribute name="readonly" add="step_mixed_raw_material" separator=" or "/>
+        <attribute name="invisible">step_mixed_raw_material</attribute>
       </field>
       <xpath expr="//field[@name='step_packing_input_tag_ids']/list/field[@name='name']" position="after">
         <field name="step_result_product_id" optional="show"/>
