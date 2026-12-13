@@ -1,5 +1,19 @@
 # Operación y publicación de Odoo
 
+### T318 — Corregir recepciones a fruta embalada
+
+La respuesta 11417 autoriza corregir las tarjas y fuentes de compra afectadas
+del plan privado, incluido el anticipo aprobado sin factura de la solicitud.
+Usar `tools/ops/correct_packed_reception.py` únicamente para la sucursal
+indicada en Cerro. Conservar los movimientos originales y clasificar la
+existencia con dos movimientos nativos por tarja, en las unidades de stock
+de cada producto. Conservar folios, propietario, kilos, cajas y nombre de lote.
+Actualizar las fuentes de los documentos vigentes con precios e importes
+originales. Verificar reportes de recepciones y panel de Packing.
+
+Aplicar el gestor de reparación con los mismos archivos certificados en copia
+fresca, segunda ejecución idempotente, respaldo nuevo y bloqueo compartido.
+
 ### T316 — Materia prima mixta al importar procesos de Packing
 
 En Packing → Importar procesos por Excel, marcar Permitir más de un producto
