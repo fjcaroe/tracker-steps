@@ -37,10 +37,35 @@ class StockLot(models.Model):
 class MrpProduction(models.Model):
     _inherit = "mrp.production"
 
+    step_nursery_order = fields.Boolean(
+        string="Fabricación de vivero",
+        help="Identifica una orden de vivero preparada sin un plan de siembra.",
+    )
     step_nursery_plan_ids = fields.One2many("step.nursery.plan", "production_id", string="Planes de siembra")
     step_nursery_event_ids = fields.One2many("step.nursery.event", "production_id", string="Bitácora de vivero")
     step_nursery_input_lot_ids = fields.Many2many("stock.lot", string="Lotes de insumos consumidos",
                                                   compute="_compute_nursery_input_lots")
+    step_nursery_output_move_ids = fields.Many2many(
+        "stock.move", string="Producción registrada", compute="_compute_nursery_output",
+    )
+    step_nursery_produced_qty = fields.Float(
+        string="Cantidad producida", digits="Product Unit of Measure", compute="_compute_nursery_output",
+    )
+
+    @api.depends(
+        "product_id", "product_uom_id", "move_finished_ids.state",
+        "move_finished_ids.product_id", "move_finished_ids.product_uom", "move_finished_ids.quantity",
+    )
+    def _compute_nursery_output(self):
+        for production in self:
+            moves = production.move_finished_ids.filtered(
+                lambda move: move.state == "done" and move.product_id == production.product_id
+            )
+            production.step_nursery_output_move_ids = moves
+            production.step_nursery_produced_qty = sum(
+                move.product_uom._compute_quantity(move.quantity, production.product_uom_id, round=False)
+                for move in moves
+            )
 
     @api.depends("move_raw_ids.state", "move_raw_ids.move_line_ids.lot_id", "move_raw_ids.move_line_ids.quantity")
     def _compute_nursery_input_lots(self):

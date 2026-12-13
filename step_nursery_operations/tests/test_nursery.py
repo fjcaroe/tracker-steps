@@ -233,6 +233,34 @@ class TestNursery(TransactionCase):
             self.assertTrue(self.env[model].get_view(view_type="form")["arch"])
         self.assertTrue(self.env.ref("step_nursery_operations.menu_nursery_plan").action)
 
+    def test_manufacturing_menu_includes_orders_without_a_sale(self):
+        menu = self.env.ref("step_nursery_operations.menu_nursery_manufacturing")
+        action = menu.action
+        orders = self.env["mrp.production"]
+        order = orders.with_context(**safe_eval(action.context)).create({
+            "product_id": self.plant.id, "bom_id": self.bom.id, "product_uom_id": self.unit.id,
+            "product_qty": 1, "picking_type_id": self.warehouse.manu_type_id.id,
+        })
+        self.assertFalse(order.sale_line_id)
+        self.assertTrue(order.step_nursery_order)
+        self.assertFalse(order.step_nursery_output_move_ids)
+        self.assertEqual(order.step_nursery_produced_qty, 0)
+        plan = self._plan()
+        plan.sale_line_id.order_id.action_confirm()
+        plan.action_create_production()
+        self.assertIn(order, orders.search(safe_eval(action.domain)))
+        self.assertIn(plan.production_id, orders.search(safe_eval(action.domain)))
+        group = self.env.ref("step_nursery_operations.group_nursery_operator")
+        user = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Órdenes de vivero", "login": "nursery-manufacturing-qa",
+            "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)],
+            "groups_id": [Command.set(group.ids)],
+        })
+        arch = etree.fromstring(orders.with_user(user).get_view(view_type="form")["arch"])
+        first = arch.xpath("//sheet/notebook/page[1]")[0]
+        self.assertEqual(first.get("name"), "step_nursery")
+        self.assertTrue(arch.xpath("//page[@name='step_nursery_output']"))
+
     def test_sales_schedule_uses_four_native_pickings(self):
         plan = self._plan(quantity=100000)
         line = plan.sale_line_id
@@ -313,6 +341,8 @@ class TestNursery(TransactionCase):
         native.move_raw_ids.picked = True
         native.button_mark_done()
         self.assertEqual(native.state, "done")
+        self.assertEqual(native.step_nursery_output_move_ids, native.move_finished_ids)
+        self.assertEqual(native.step_nursery_produced_qty, plan.sowing_units)
         scrap = self.env["stock.scrap"].create({
             "product_id": self.plant.id, "product_uom_id": self.unit.id, "lot_id": finished_lot.id,
             "scrap_qty": 8, "location_id": native.location_dest_id.id,
