@@ -53,12 +53,37 @@ class Order(models.Model):
         default=lambda self: bool(self.env.context.get('default_step_export_sale') or self.env.context.get('default_step_export_shipment_id') or self.env.context.get('default_step_export_sales_program_id')),
         help='Las notas anteriores conservan sus cantidades hasta aplicar explícitamente el cálculo por cajas.')
 
+    step_export_issue_date = fields.Date(
+        string='Fecha de emisión', compute='_compute_export_issue_date', inverse='_inverse_export_issue_date')
+    step_export_issue_date_value = fields.Date(copy=False)
+
+    @api.depends('step_export_issue_date_value', 'date_order')
+    @api.depends_context('tz')
+    def _compute_export_issue_date(self):
+        for order in self:
+            order.step_export_issue_date = (
+                order.step_export_issue_date_value or fields.Date.context_today(order, order.date_order)
+            )
+
+    def _inverse_export_issue_date(self):
+        for order in self:
+            order.step_export_issue_date_value = order.step_export_issue_date
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if any(vals.get(k) for k in ('step_export_sale', 'step_export_shipment_id', 'step_export_sales_program_id')):
                 vals.setdefault('step_box_pricing', True)
-        return super().create(vals_list)
+        orders = super().create(vals_list)
+        for order in orders.filtered('step_export_sale_context'):
+            values = {}
+            if not order.step_export_issue_date_value:
+                values['step_export_issue_date_value'] = order.step_export_issue_date
+            if 'treasury_due_date' in order._fields and not order.treasury_due_date and order.validity_date:
+                values['treasury_due_date'] = order.validity_date
+            if values:
+                order.write(values)
+        return orders
 
     def write(self, vals):
         if {'step_price_kg', 'step_box_pricing'} & vals.keys() and any(o.state not in ('draft', 'sent') for o in self):

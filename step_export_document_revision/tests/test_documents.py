@@ -1,9 +1,12 @@
+from datetime import date
 import io
 import zipfile
 from lxml import etree
-from odoo import Command
+from odoo import Command, fields
 from odoo.exceptions import ValidationError, UserError, AccessError
+from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged, new_test_user
+from odoo.tools import format_date
 
 
 @tagged('post_install', '-at_install')
@@ -141,6 +144,33 @@ class DocumentCase(TransactionCase):
             self.assertNotIn(b'Detalle de producto', html)
         self.assertEqual(order.env['account.move'].search_count([]), count)
         self.assertEqual(order.action_print_export_invoice()['report_name'], 'step_export_document_revision.commercial_invoice')
+
+    def test_export_issue_date_and_treasury_default(self):
+        sample, _ = self.sample()
+        orders = sample.env['sale.order'].with_context(default_step_export_sale=True, tz='America/Santiago')
+        form_view = sample.env.ref('step_export_document_revision.export_note_form')
+        issue_date = date(2023, 4, 12)
+        expiry = date(2027, 1, 18)
+        form = Form(orders, view=form_view)
+        form.partner_id = sample.partner_id
+        self.assertEqual(form.step_export_issue_date, fields.Date.context_today(orders))
+        form.step_export_issue_date = issue_date
+        form.validity_date = expiry
+        order = form.save()
+        self.assertEqual(order.step_export_issue_date, issue_date)
+        order.date_order = '2026-12-13 18:00:00'
+        self.assertEqual(order.step_export_issue_date, issue_date)
+        if 'treasury_due_date' in order._fields:
+            self.assertEqual(order.treasury_due_date, expiry)
+            override = date(2027, 2, 2)
+            with Form(order, view=form_view) as edit:
+                edit.treasury_due_date = override
+            self.assertEqual(order.treasury_due_date, override)
+        formatted = format_date(order.env, issue_date, lang_code='en_US').encode()
+        report, _ = order.env['ir.actions.report']._render_qweb_html('step_sale_export_report.proforma', order.ids)
+        self.assertIn(formatted, report)
+        order.step_export_issue_date_value = False
+        self.assertEqual(order.step_export_issue_date, date(2026, 12, 13))
 
     def test_export_line_caliber_uses_the_company_master(self):
         order, _ = self.sample()

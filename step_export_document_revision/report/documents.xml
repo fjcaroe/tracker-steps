@@ -30,7 +30,7 @@
                     <td style="width: 62%;"><strong>Customer: </strong><span t-field="doc.partner_id.name"/><br/><br/>Tax ID: <span t-field="doc.partner_id.vat"/><br/>Address:
                         <div t-field="doc.partner_id" t-options="{'widget': 'contact', 'fields': ['address'], 'no_marker': True}"/>
                         <div t-if="doc.client_order_ref">Reference: <span t-field="doc.client_order_ref"/></div></td>
-                    <td style="width: 38%;"><strong>DATE: </strong><span t-field="doc.date_order" t-options="{'widget': 'date'}"/><br/>
+                    <td style="width: 38%;"><strong>DATE: </strong><span t-if="not step_is_invoice and doc.step_export_sale_context" t-field="doc.step_export_issue_date"/><span t-else="" t-field="doc.date_order" t-options="{'widget': 'date'}"/><br/>
                         <strong>Incoterm: </strong><span t-if="values['incoterm']" t-out="values['incoterm'].code"/> <span t-field="doc.incoterm_location"/><br/>
                         <strong>Shipment: </strong><span t-field="doc.step_export_shipment_id.shipment_number"/><br/><br/>
                         <strong>Sales note: </strong><span t-field="doc.export_document_number"/></td>
@@ -78,6 +78,10 @@
  <template id="english_proforma" inherit_id="step_sale_export_report.document">
   <xpath expr="//t[@t-call='web.basic_layout']" position="before"><t t-if="step_is_proforma"><t t-set="step_is_invoice" t-value="False"/><t t-call="step_export_document_revision.commercial_document" t-lang="'en_US'"/></t></xpath>
   <xpath expr="//t[@t-call='web.basic_layout']" position="attributes"><attribute name="t-if">not step_is_proforma</attribute></xpath>
+  <xpath expr="//span[@t-field='doc.date_order']" position="replace">
+   <span t-if="doc.step_export_sale_context" t-field="doc.step_export_issue_date"/>
+   <span t-else="" t-field="doc.date_order" t-options="{'widget': 'date'}"/>
+  </xpath>
   <xpath expr="//span[@t-field='line.step_export_kg']" position="replace"><span t-out="line.step_document_kg if doc.step_box_pricing else line.step_export_kg"/></xpath>
   <xpath expr="//span[@t-field='line.step_export_boxes']" position="replace"><span t-out="line.product_uom_qty if doc.step_box_pricing else line.step_export_boxes"/></xpath>
  </template>

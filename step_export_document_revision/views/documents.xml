@@ -53,6 +53,9 @@
         <field name="mode">primary</field>
         <field name="priority">110</field>
         <field name="arch" type="xml">
+            <field name="validity_date" position="before">
+                <field name="step_export_issue_date" required="1"/>
+            </field>
             <xpath expr="//field[@name='order_line']/list/field[@name='product_packaging_id']" position="after">
                 <field name="step_export_caliber_id" readonly="not product_id" options="{'no_create': True}"/>
             </xpath>

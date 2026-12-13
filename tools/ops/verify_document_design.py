@@ -50,6 +50,15 @@ try:
             assert caliber.comodel_name == 'step.management.fruit.caliber' and caliber.check_company
             print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 273, 'menu': True,
                 'caliber_after_packaging': True, 'native_master': True}))
+        if document_version >= (18, 0, 1, 0, 5):
+            issue, = tree.xpath(".//field[@name='step_export_issue_date']")
+            assert issue.getnext().get('name') == 'validity_date'
+            assert issue.get('required') == '1' and not issue.get('readonly')
+            assert tree.xpath(".//field[@name='treasury_due_date']")
+            assert not etree.fromstring(order.get_view(view_type='form')['arch']).xpath(
+                ".//field[@name='step_export_issue_date']")
+            print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'ticket': 317, 'menu': True,
+                'editable_issue_date': True, 'treasury_due_date': True}))
     if is_copy:
         order, packing = DocumentCase.sample(SimpleNamespace(env=env))
         order.step_price_kg = True
