@@ -1,6 +1,8 @@
 """Apply the authorized T318 correction to intact Packing receptions in Cerro."""
 
 from decimal import Decimal
+from hashlib import sha256
+import json
 
 
 def require(condition, message):
@@ -57,7 +59,7 @@ def repair(env, plan):
             and source.uom_id == kg and source.tracking == target.tracking == 'lot'
             and target.is_storable and packaging.step_packaging_group == 'export'
             and Decimal(str(packaging.qty)) == Decimal('3.5') and fruit_class.category_id == category
-            and category.name == 'ExportaciÃ³n', 'Product, units or native masters differ')
+            and category.name == 'Exportación', 'Product, units or native masters differ')
 
     receipts = business['stock.picking'].search([
         ('company_id', '=', company.id), ('name', 'in', sorted({row['receipt'] for row in plan['tags']}))])
@@ -102,6 +104,11 @@ def repair(env, plan):
             'approved': [order.step_fruit_approved_untaxed, order.step_fruit_approved_tax,
                          order.step_fruit_approved_total],
             'rate': order.step_advance_exchange_rate, 'monthly_rate': order.step_monthly_exchange_rate,
+            'tax_groups': sorted([group['id'], group['tax_amount_currency']]
+                for subtotal in (order.tax_totals or {}).get('subtotals', [])
+                for group in subtotal.get('tax_groups', [])),
+            'due_dates': [str(order.step_advance_net_due), str(order.step_advance_vat_due)],
+            'retention': order.step_fruit_withholding_tax_id.id,
             'tags': sorted(order.step_fruit_tag_ids.ids), 'receipts': sorted(order.step_fruit_receipt_ids.ids),
         } for order in purchases}
 
@@ -128,11 +135,18 @@ def repair(env, plan):
     old_lines = receipts.move_line_ids.read(['product_id', 'quantity', 'product_uom_id', 'owner_id', 'lot_id',
                                              'result_package_id', 'location_id', 'location_dest_id'])
     move_model = business['stock.move'].with_context(_receipt_product_correction=_CORRECTION, inventory_mode=False)
-    corrections = move_model.search([('step_receipt_correction_line_id', 'in', rows.ids)])
-    require(len(corrections) == (82 if already else 0), 'Unexpected prior correction')
+    reason = 'T318 - Recepción de fruta embalada'
+    audit_domain = [('step_receipt_correction_line_id', 'in', rows.ids)]
+    corrections = move_model.search([*audit_domain, ('step_receipt_correction_reason', '=', reason)])
+    previous = move_model.search([*audit_domain, ('step_receipt_correction_reason', '!=', reason)])
+    require(len(corrections) == (82 if already else 0), 'Unexpected partial T318 correction')
+    audit_fields = ['product_id', 'state', 'quantity', 'step_receipt_correction_line_id',
+                    'step_receipt_correction_direction', 'step_receipt_correction_reason']
+    prior_state = previous.read(audit_fields)
     histories = business['stock.move.line'].sudo().search([
         ('state', '!=', 'cancel'), '|', ('package_id', 'in', tags.ids), ('result_package_id', 'in', tags.ids)])
     inputs = {}
+    trace = {}
     for spec in plan['tags']:
         tag = tags.filtered(lambda item: item.name == spec['name'])
         row = rows.filtered(lambda item: item.package_id == tag)
@@ -141,10 +155,18 @@ def repair(env, plan):
         quant = tag.quant_ids.filtered(lambda item: item.quantity or item.reserved_quantity)
         original = histories.filtered(lambda line: line.picking_id == receipt and line.result_package_id == tag)
         trail = histories.filtered(lambda line: line.package_id == tag or line.result_package_id == tag)
+        prior = previous.filtered(lambda move: move.step_receipt_correction_line_id == row)
         require(len(detail) == len(quant) == len(original) == 1
-                and all(line.move_id in corrections for line in trail - original)
-                and original.state == 'done' and original.product_id == source and original.lot_id,
-                f'Unexpected stock history: {tag.name}')
+                and all(line.move_id in (corrections | prior) for line in trail - original)
+                and original.state == 'done' and original.lot_id, f'Unexpected stock history: {tag.name}')
+        if prior:
+            require(len(prior) == 2 and all(move.state == 'done' for move in prior)
+                    and {move.step_receipt_correction_direction: move.product_id for move in prior} ==
+                        {'remove': original.product_id, 'add': source}
+                    and not (prior.stock_valuation_layer_ids or prior.picking_id),
+                    f'Unexpected earlier product correction: {tag.name}')
+        else:
+            require(original.product_id == source, f'Original stock product differs: {tag.name}')
         require(receipt.name == spec['receipt'] and tag.step_process_reception_id == receipt
                 and tag.harvest_date.isoformat() == spec['harvest'] and tag.variedad_id.name == spec['variety']
                 and tag.step_tag_state == 'validated' and quant.location_id.complete_name == spec['location']
@@ -168,6 +190,8 @@ def repair(env, plan):
                 and float_compare(detail.quantity, quant.quantity, precision_rounding=product.uom_id.rounding) == 0,
                 f'Current product, packaging or stock differs: {tag.name}')
         inputs[row.id] = (row, tag, detail, quant, quantity)
+        trace[tag.name] = [row.id, tag.id, detail.id, original.id, original.lot_id.name, quant.owner_id.id,
+                           quant.location_id.id, sorted(prior.ids)]
 
     def reclassify(row, tag, detail, quant, quantity):
         wizard = business['step.reception.product.correction'].new({
@@ -191,7 +215,7 @@ def repair(env, plan):
                 picking_id=False, location_id=src.id, location_dest_id=dst.id, state='confirmed',
                 is_inventory=True, picked=True, restrict_partner_id=owner.id,
                 step_receipt_correction_line_id=row.id, step_receipt_correction_direction=direction,
-                step_receipt_correction_reason='T318 - RecepciÃ³n de fruta embalada',
+                step_receipt_correction_reason=reason,
                 move_line_ids=[Command.create(dict(
                     company_id=company.id, product_id=item.id, product_uom_id=item.uom_id.id,
                     quantity=amount, lot_id=item_lot.id, location_id=src.id, location_dest_id=dst.id,
@@ -273,7 +297,7 @@ def repair(env, plan):
         for row_id in sorted(inputs):
             reclassify(*inputs[row_id])
         receipts.write({'step_fruit_reception_kind': 'packed', 'fruit_category_id': category.id,
-                        'fruit_class_id': fruit_class.id, 'step_fruit_origin_class_id': fruit_class.id})
+                        'step_fruit_origin_class_id': fruit_class.id})
         correct_purchases()
 
     env.flush_all()
@@ -301,8 +325,19 @@ def repair(env, plan):
                              packaging_id=packaging.id, packaging_name=packaging.name)
                         if k in linked else item) for k, item in original.items()}
         require(detail_after[name] == expected, 'Unexpected source or price change')
+    for order in purchases:
+        if order.step_advance_proforma:
+            service = business['report.step_producer_advances.report_advance']
+            report_rows = service._advance_data(order)['rows']
+        else:
+            service = business['report.step_packing_fruit_proforma.report_fruit_proforma']
+            report_rows = service._get_report_values(order.ids)['annex_by_document'][order.id]
+        require({item['tag_id'] for item in report_rows} == set(detail_after[order.name])
+                and all(item['priced_product_id'] == target.id and item['packaging_id'] == packaging.id
+                        for item in report_rows if item['tag_id'] in linked), 'Purchase report differs')
 
-    corrections = move_model.search([('step_receipt_correction_line_id', 'in', rows.ids)])
+    require(previous.read(audit_fields) == prior_state, 'Earlier product corrections changed')
+    corrections = move_model.search([*audit_domain, ('step_receipt_correction_reason', '=', reason)])
     require(len(corrections) == 82 and all(move.state == 'done' for move in corrections)
             and not corrections.stock_valuation_layer_ids, 'Correction ledger differs')
     menu = business.ref('step_packing_operations.menu_packing_reception_packed')
@@ -322,7 +357,9 @@ def repair(env, plan):
     require(not has_tags(panel, 'stock_input_kg') and
             all(has_tags(panel, key) == set(tags.ids) for key in ('stock_export_kg', 'received_export_kg')),
             'Packing panel differs')
-    return {'database': env.cr.dbname, 'receipts': sorted(receipts.mapped('name')), 'tags': sorted(tags.mapped('name')),
+    snapshot = sha256(json.dumps([trace, old_moves, old_lines, prior_state, detail_after],
+                                 sort_keys=True).encode()).hexdigest()
+    return {'database': env.cr.dbname, 'scope_fingerprint': snapshot, 'receipts': sorted(receipts.mapped('name')), 'tags': sorted(tags.mapped('name')),
             'documents': before_finance, 'source_rows': len(old_sources), 'boxes': 6416, 'kilos': 22440.44,
             'correction_moves': len(corrections), 'stock_uom_qty': sum(v[-1] for v in inputs.values()),
             'native_forms_and_reports': True, 'missing_receipts': [], 'already_applied': already,
