@@ -314,6 +314,10 @@ def snapshot(database):
                     'sale_order':['step_price_kg','step_box_pricing'], 'sale_order_line':['step_document_kg_per_box']}
                 if table in additions:
                     row = "(to_jsonb(t)-ARRAY[%s])" % ','.join("'%s'" % name for name in additions[table])
+            if TICKET_REVISION == 'document-design' and table == 'sale_order':
+                # T317 adds an optional issue date. Preserve every populated date.
+                row = ("(CASE WHEN to_jsonb(t)->>'step_export_issue_date_value' IS NULL "
+                       f"THEN {row}-'step_export_issue_date_value' ELSE {row} END)")
             if TICKET_REVISION == 'document-design' and table == 'sale_order_line':
                 # T273 adds an optional relation. Any populated caliber still
                 # participates in the row hash, including on later upgrades.
