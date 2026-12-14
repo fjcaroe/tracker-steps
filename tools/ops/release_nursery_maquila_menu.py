@@ -1,0 +1,99 @@
+"""Certify and publish the Maquila navigation after the manufacturing review."""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+
+from release_nursery_review import (
+    BACKUP_ROOT, CHECKS, DATABASE, HERE, MODULE, ODOO, PORTAL, PROTECTED_TABLES,
+    TARGET, assert_idle, assert_versions, check, deploy, file_hash, get_user,
+    inspect, modules, odoo,
+)
+
+
+TABLES = PROTECTED_TABLES + ("step_nursery_custody", "step_nursery_service_bill")
+REVIEW_CHECKS = CHECKS | {"maquila_custody", "maquila_manufacturing", "maquila_billing"}
+
+
+def verify(config, database, user, stage, company_id, *, live):
+    inspect(config, database, user, stage, company_id, live=live)
+    source = f"""
+from odoo.tools.safe_eval import safe_eval
+
+company = env['res.company'].browse({company_id})
+operators = company.user_ids & env.ref('step_nursery_operations.group_nursery_operator').users
+operators = operators.filtered(lambda user: user.active and not user.share)
+operator = env(user=operators[:1].id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+parent = operator.ref('step_nursery_operations.menu_nursery_maquila')
+visible = operator['ir.ui.menu']._visible_menu_ids()
+assert parent.id in visible
+for name in ('custody', 'maquila_manufacturing'):
+    menu = operator.ref('step_nursery_operations.menu_nursery_' + name)
+    assert menu.parent_id == parent and menu.id in visible
+    target = operator[menu.action.res_model]
+    assert target.get_view(view_type='form')['arch']
+    if menu.action.domain:
+        target.search(safe_eval(menu.action.domain), limit=1).read(['display_name'])
+group = env.ref('account.group_account_invoice')
+billing_menu = env.ref('step_nursery_operations.menu_nursery_service_bill')
+assert billing_menu.parent_id == parent and group in billing_menu.groups_id
+biller = (operators & group.users)[:1]
+if biller:
+    billing = env(user=biller.id, su=False, context=operator.context)
+    assert billing_menu.id in billing['ir.ui.menu']._visible_menu_ids()
+else:
+    billing = env
+assert 'action_create_invoice' in billing[billing_menu.action.res_model].get_view(view_type='form')['arch']
+print('NURSERY_MAQUILA_OK')
+env.cr.rollback()
+"""
+    log = stage / ("maquila-live.log" if live else "maquila-copy.log")
+    odoo(config, database, user, ODOO, log, source)
+    assert "NURSERY_MAQUILA_OK" in log.read_text()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("qa", "deploy", "verify"))
+    parser.add_argument("commit")
+    parser.add_argument("--company-id", type=int, required=True)
+    args = parser.parse_args()
+    assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
+    assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
+    stage = Path("/opt/steps-validation/nursery-dev_maq" + args.commit[:8])
+    release_modules = (MODULE,)
+    tools = {name: file_hash(HERE / name)
+             for name in (Path(__file__).name, "release_nursery_review.py")}
+    with open("/run/lock/steps-environments.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert_idle()
+        if args.action == "qa":
+            initial, _ = assert_versions(DATABASE, HERE.parents[1], release_modules)
+            assert initial[MODULE] == "18.0.1.5.0"
+            assert initial["step_nursery_shared_costs"] == "18.0.1.2.0"
+
+            def review(config, database, user, folder, _port):
+                verify(config, database, user, folder, args.company_id, live=False)
+                assert modules(DATABASE) == initial
+                return {"passed": sorted(REVIEW_CHECKS), "source_modules": initial,
+                        "company_id": args.company_id, "release_tools": tools}
+
+            check("maq" + args.commit[:8], commit=args.commit, upgrade_modules=release_modules,
+                  review=review, protected_tables=TABLES)
+        elif args.action == "deploy":
+            proof = json.loads((stage / "result.json").read_text())["browser"]
+            assert proof["release_tools"] == tools and proof["company_id"] == args.company_id
+            BACKUP_ROOT.mkdir(mode=0o700, exist_ok=True)
+            deploy(stage, args.commit, release_modules, TABLES, review_checks=REVIEW_CHECKS, backup_root=BACKUP_ROOT)
+        else:
+            receipt = json.loads((stage / "deployed.json").read_text())
+            assert modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
+            verify(Path(TARGET["config"]), DATABASE, get_user(TARGET["service"]), stage, args.company_id, live=True)
+            print("NURSERY_MAQUILA_OK", receipt["versions"], flush=True)
+
+
+if __name__ == "__main__":
+    main()
