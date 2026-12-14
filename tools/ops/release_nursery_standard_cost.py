@@ -20,6 +20,7 @@ CHECKS = {"component_costs", "recipe_stage_cost", "workorder_standard_cost", "ma
 def verify(config, database, user, stage, company_id, *, live):
     source = f"""
 from lxml import etree
+from odoo.tools import float_compare
 
 company = env['res.company'].browse({company_id}).exists()
 assert company.step_nursery_company
@@ -56,7 +57,9 @@ if not {live!r}:
 materials = sum(mo.move_raw_ids.filtered(lambda move: move.state != 'cancel').mapped('step_nursery_standard_component_total'))
 stages = sum(mo.workorder_ids.filtered(lambda order: order.state != 'cancel').mapped('step_nursery_standard_stage_total'))
 assert mo.company_id.currency_id.compare_amounts(mo.step_nursery_standard_total, materials + stages) == 0
-assert abs(mo.step_nursery_standard_tray_cost - (materials + stages) / mo.step_nursery_standard_trays) < 1e-8
+price_digits = env['decimal.precision'].precision_get('Product Price')
+assert float_compare(mo.step_nursery_standard_tray_cost, (materials + stages) / mo.step_nursery_standard_trays,
+                     precision_digits=price_digits) == 0
 env.cr.rollback()
 print('NURSERY_STANDARD_COST_VERIFIED', mo.id)
 """
