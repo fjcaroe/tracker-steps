@@ -70,7 +70,8 @@ def main():
     args = parser.parse_args()
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
-    stage = Path("/opt/steps-validation/nursery-dev_maq" + args.commit[:8])
+    run_id = "ma" + args.commit[:8]
+    stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
     release_modules = (MODULE,)
     tools = {name: file_hash(HERE / name)
              for name in (Path(__file__).name, "release_nursery_review.py")}
@@ -88,7 +89,7 @@ def main():
                 return {"passed": sorted(REVIEW_CHECKS), "source_modules": initial,
                         "company_id": args.company_id, "release_tools": tools}
 
-            check("maq" + args.commit[:8], commit=args.commit, upgrade_modules=release_modules,
+            check(run_id, commit=args.commit, upgrade_modules=release_modules,
                   review=review, protected_tables=TABLES)
         elif args.action == "deploy":
             proof = json.loads((stage / "result.json").read_text())["browser"]
