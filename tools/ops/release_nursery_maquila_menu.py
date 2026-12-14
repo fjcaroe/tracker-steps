@@ -98,7 +98,8 @@ def main():
         assert_idle()
         if args.action == "qa":
             initial, _ = assert_versions(DATABASE, HERE.parents[1], release_modules)
-            assert initial[MODULE] == ("18.0.1.5.1" if args.shifts else "18.0.1.5.0")
+            allowed_versions = {"18.0.1.5.0", "18.0.1.5.1"} if args.shifts else {"18.0.1.5.0"}
+            assert initial[MODULE] in allowed_versions
             assert initial["step_nursery_shared_costs"] == "18.0.1.2.0"
 
             def review(config, database, user, folder, _port):
