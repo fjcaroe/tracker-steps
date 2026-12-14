@@ -34,9 +34,19 @@ class StockLot(models.Model):
                 raise ValidationError(_("Revise el tamaño, peso y conteo germinado de la muestra."))
 
 
+class ResCompany(models.Model):
+    _inherit = "res.company"
+
+    step_nursery_company = fields.Boolean(
+        string="Empresa de vivero",
+        help="Oculta la pestaña Fruta de las órdenes de fabricación de esta empresa.",
+    )
+
+
 class MrpProduction(models.Model):
     _inherit = "mrp.production"
 
+    step_nursery_company = fields.Boolean(related="company_id.step_nursery_company")
     step_nursery_order = fields.Boolean(
         string="Fabricación de vivero",
         help="Identifica una orden de vivero preparada sin un plan de siembra.",
@@ -52,6 +62,16 @@ class MrpProduction(models.Model):
     step_nursery_produced_qty = fields.Float(
         string="Cantidad producida", digits="Product Unit of Measure", compute="_compute_nursery_output",
     )
+
+    @api.model
+    def _get_view(self, view_id=None, view_type="form", **options):
+        arch, view = super()._get_view(view_id, view_type, **options)
+        if view_type == "form":
+            # Packing is optional. Apply the modifier after its form extension, when present.
+            for page in arch.xpath("//sheet/notebook/page[@name='step_packing_fruit']"):
+                invisible = page.get("invisible")
+                page.set("invisible", f"({invisible}) or step_nursery_company" if invisible else "step_nursery_company")
+        return arch, view
 
     @api.depends("step_nursery_order", "step_nursery_plan_ids")
     def _compute_is_nursery_manufacturing(self):
