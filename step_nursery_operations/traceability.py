@@ -90,6 +90,11 @@ class MrpWorkorder(models.Model):
         string="Folio OT", compute="_compute_nursery_reference",
         help="Número de fabricación seguido del correlativo nativo de la orden de trabajo.",
     )
+    step_nursery_shift_count = fields.Integer(string="Cantidad de turnos")
+    step_nursery_shift_hours = fields.Float(string="Horas por turno", digits=(16, 2))
+    step_nursery_expected_hours = fields.Float(
+        string="Duración esperada (horas)", digits=(16, 2), compute="_compute_nursery_days",
+    )
     step_nursery_expected_days = fields.Float(
         string="Duración esperada (días)", digits=(16, 4), compute="_compute_nursery_days",
     )
@@ -105,11 +110,53 @@ class MrpWorkorder(models.Model):
                 if order.step_is_nursery_manufacturing and isinstance(order.id, int) else False
             )
 
-    @api.depends("duration_expected", "duration")
+    @api.constrains("step_nursery_shift_count", "step_nursery_shift_hours")
+    def _check_shift_plan(self):
+        for order in self:
+            count, hours = order.step_nursery_shift_count, order.step_nursery_shift_hours
+            if not isfinite(hours) or min(count, hours) < 0 or hours > 24 or bool(count) != bool(hours):
+                raise ValidationError(_("Indique una cantidad de turnos y horas por turno válidas, o deje ambos en cero."))
+
+    @api.depends("duration_expected", "duration", "step_nursery_shift_count", "step_nursery_shift_hours",
+                 "workcenter_id.resource_calendar_id.hours_per_day", "company_id.resource_calendar_id.hours_per_day")
     def _compute_nursery_days(self):
         for order in self:
-            order.step_nursery_expected_days = order.duration_expected / (24 * 60)
-            order.step_nursery_actual_days = order.duration / (24 * 60)
+            expected_hours = order.step_nursery_shift_count * order.step_nursery_shift_hours
+            if not expected_hours:
+                expected_hours = order.duration_expected / 60
+            calendar = order.workcenter_id.resource_calendar_id or order.company_id.resource_calendar_id
+            hours_per_day = calendar.hours_per_day or order.step_nursery_shift_hours
+            order.step_nursery_expected_hours = expected_hours
+            order.step_nursery_expected_days = expected_hours / hours_per_day if hours_per_day else 0
+            order.step_nursery_actual_days = order.duration / 60 / hours_per_day if hours_per_day else 0
+
+
+class MrpWorkcenterProductivity(models.Model):
+    _inherit = "mrp.workcenter.productivity"
+
+    step_nursery_shift_number = fields.Integer(string="Turno")
+    step_nursery_hours_worked = fields.Float(string="Horas de trabajo", digits=(16, 2),
+                                            compute="_compute_nursery_hours_worked")
+    step_nursery_tray_product_id = fields.Many2one(
+        "product.product", string="Producto (bandejas)", ondelete="restrict", check_company=True,
+        domain="[('step_nursery_returnable_tray', '=', True), ('company_id', 'in', [False, company_id])]",
+    )
+    step_nursery_tray_qty = fields.Float(string="Cantidad de bandejas", digits="Product Unit of Measure")
+
+    @api.depends("duration")
+    def _compute_nursery_hours_worked(self):
+        for line in self:
+            line.step_nursery_hours_worked = line.duration / 60
+
+    @api.constrains("step_nursery_shift_number", "step_nursery_tray_qty", "step_nursery_tray_product_id")
+    def _check_nursery_time_detail(self):
+        for line in self:
+            tray = line.step_nursery_tray_product_id
+            qty = line.step_nursery_tray_qty
+            if line.step_nursery_shift_number < 0 or not isfinite(qty) or qty < 0:
+                raise ValidationError(_("El turno y la cantidad de bandejas no pueden ser negativos."))
+            if (qty and not tray) or (tray and not tray.step_nursery_returnable_tray):
+                raise ValidationError(_("Seleccione un producto de bandejas del maestro."))
 
 
 class NurseryEvent(models.Model):

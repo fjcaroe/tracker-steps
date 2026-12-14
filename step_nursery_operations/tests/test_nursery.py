@@ -262,7 +262,10 @@ class TestNursery(TransactionCase):
         self.assertTrue(arch.xpath("//page[@name='step_nursery_output']"))
 
     def test_workorders_keep_their_native_identity_and_duration(self):
-        center = self.env["mrp.workcenter"].create({"name": "QA Operación", "company_id": self.company.id})
+        calendar = self.company.resource_calendar_id
+        center = self.env["mrp.workcenter"].create({
+            "name": "QA Operación", "company_id": self.company.id, "resource_calendar_id": calendar.id,
+        })
         operation = self.env["mrp.routing.workcenter"].create({
             "name": "Siembra", "workcenter_id": center.id, "bom_id": self.bom.id,
         })
@@ -277,9 +280,15 @@ class TestNursery(TransactionCase):
         native.step_nursery_order = True
         original_reference = order.step_nursery_reference
         self.assertEqual(original_reference, f"{native.name}-{order.id:04d}")
-        self.assertAlmostEqual(order.step_nursery_expected_days, 1.5)
+        self.assertEqual(order.step_nursery_expected_hours, 36)
+        self.assertAlmostEqual(order.step_nursery_expected_days, 36 / calendar.hours_per_day)
         self.assertEqual(order.duration_expected, 2160)
-        self.assertEqual(order.step_nursery_actual_days, order.duration / 1440)
+        self.assertAlmostEqual(order.step_nursery_actual_days, order.duration / 60 / calendar.hours_per_day)
+        order.write({"step_nursery_shift_count": 2, "step_nursery_shift_hours": 7.5})
+        self.assertEqual(order.step_nursery_expected_hours, 15)
+        self.assertAlmostEqual(order.step_nursery_expected_days, 15 / calendar.hours_per_day)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            order.step_nursery_shift_hours = -1
         order.name = "Siembra en bandejas"
         self.assertEqual(order.step_nursery_reference, original_reference)
         form = order.get_view(
@@ -287,6 +296,7 @@ class TestNursery(TransactionCase):
         )["arch"]
         self.assertIn('name="step_nursery_reference"', form)
         self.assertIn('name="step_nursery_expected_days"', form)
+        self.assertIn('name="step_nursery_tray_product_id"', form)
 
     def test_weekly_costs_choose_an_explicit_labor_product_or_nearest_category_driver(self):
         env = self.env
