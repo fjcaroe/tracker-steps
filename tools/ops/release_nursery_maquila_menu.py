@@ -87,7 +87,13 @@ def main():
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
     run_id = ("sh" if args.shifts else "mq") + args.commit[:8]
-    stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
+    if args.shifts:
+        validation_root = Path("/srv/odoo-data/managed-ticket-artifacts/nursery-shift-validation")
+        assert validation_root.parent.is_dir() and os.path.ismount("/srv/odoo-data")
+        validation_root.mkdir(mode=0o711, exist_ok=True)
+    else:
+        validation_root = Path("/opt/steps-validation")
+    stage = validation_root / ("nursery-dev_" + run_id)
     release_modules = (MODULE,)
     checks = REVIEW_CHECKS | SHIFT_CHECKS if args.shifts else REVIEW_CHECKS
     protected = TABLES + (("mrp_workcenter_productivity",) if args.shifts else ())
@@ -109,7 +115,7 @@ def main():
                         "company_id": args.company_id, "release_tools": tools}
 
             check(run_id, commit=args.commit, upgrade_modules=release_modules,
-                  review=review, protected_tables=protected)
+                  review=review, protected_tables=protected, validation_root=validation_root)
         elif args.action == "deploy":
             proof = json.loads((stage / "result.json").read_text())["browser"]
             assert proof["release_tools"] == tools and proof["company_id"] == args.company_id
