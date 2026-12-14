@@ -20,3 +20,4 @@ access_nursery_custody_manager,nursery.custody.manager,model_step_nursery_custod
 access_nursery_service_bill,nursery.service.bill,model_step_nursery_service_bill,account.group_account_invoice,1,1,1,1
 access_nursery_plan_stage_operator,nursery.plan.stage.operator,model_step_nursery_plan_stage,group_nursery_operator,1,0,1,1
 access_nursery_quality_measurement,nursery.quality.measurement,model_step_nursery_quality_measurement,quality.group_quality_user,1,1,1,1
+access_nursery_operational_panel,nursery.operational.panel,model_step_nursery_operational_panel,group_nursery_operator,1,1,1,1

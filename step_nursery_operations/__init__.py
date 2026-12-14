@@ -9,3 +9,4 @@ from . import maquila
 from . import maintenance
 from . import quality
 from . import standard_cost
+from . import operational_panel

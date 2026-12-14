@@ -1,0 +1,89 @@
+<odoo>
+    <record id="view_nursery_kpi_stage" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.form.nursery.kpi.stage</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="inherit_id" ref="step_nursery_operations.view_nursery_cycle_stage_form"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_days" position="after">
+                <field name="step_nursery_kpi_stage"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_sowing_count" model="ir.ui.view">
+        <field name="name">mrp.workorder.form.nursery.sowing.count</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_manufacturing_workorder_form"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_shift_count" position="after">
+                <field name="step_nursery_kpi_stage" invisible="1"/>
+                <field name="step_nursery_seeds_used" invisible="not step_is_nursery_manufacturing or step_nursery_kpi_stage != 'sow'"
+                       groups="step_nursery_operations.group_nursery_operator"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_operational_panel_form" model="ir.ui.view">
+        <field name="name">step.nursery.operational.panel.form</field>
+        <field name="model">step.nursery.operational.panel</field>
+        <field name="arch" type="xml">
+            <form string="Panel operacional de vivero" duplicate="0" delete="0">
+                <header>
+                    <button name="action_refresh" type="object" string="Aplicar filtros" class="oe_highlight"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="company_id"/>
+                            <field name="period"/>
+                            <field name="season_id" invisible="period != 'season'" required="period == 'season'"
+                                   domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]"
+                                   options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <field name="partner_id" options="{'no_create': True}"/>
+                            <field name="production_id" domain="[('company_id', '=', company_id), ('state', '!=', 'cancel')]"
+                                   options="{'no_create': True}"/>
+                            <field name="species_id" options="{'no_create': True}"/>
+                        </group>
+                    </group>
+                    <group invisible="not date_from">
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+                    </group>
+                    <field name="panel" nolabel="1" readonly="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_nursery_operational_panel" model="ir.actions.act_window">
+        <field name="name">Panel operacional</field>
+        <field name="res_model">step.nursery.operational.panel</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_nursery_operational_panel_form"/>
+    </record>
+    <menuitem id="menu_nursery_operational_panel" name="Panel operacional"
+              parent="step_nursery_operations.menu_nursery_operations" action="action_nursery_operational_panel"
+              groups="step_nursery_operations.group_nursery_operator" sequence="6"/>
+    <template id="nursery_operational_panel_tables">
+        <div class="row g-3">
+            <section t-foreach="sections" t-as="section" class="col-12 col-xl-6">
+                <h3 t-out="section[0]"/>
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr><th scope="col">Indicador</th><th scope="col" class="text-end">Real</th>
+                            <th t-if="section[2]" scope="col" class="text-end">Estándar</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="section[1]" t-as="row">
+                            <th scope="row" class="fw-normal">
+                                <span t-out="row['label']"/>
+                                <small t-if="row['detail']" class="text-muted d-block" t-out="row['detail']"/>
+                            </th>
+                            <td class="text-end" t-out="row['value']"/>
+                            <td t-if="section[2]" class="text-end" t-out="row['standard']"/>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+        </div>
+    </template>
+</odoo>
