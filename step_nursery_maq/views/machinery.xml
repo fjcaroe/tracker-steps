@@ -1,0 +1,44 @@
+<odoo>
+    <record id="view_company_nursery_maq" model="ir.ui.view">
+        <field name="name">res.company.form.nursery.maq</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="step_nursery_maq" string="Steps MAQ" groups="base.group_system">
+                    <group><field name="step_maq_nursery_enabled"/></group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_machinery_hours_nursery_maq" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.form.nursery.maq</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="before">
+                <field name="step_maq_company_id" invisible="1"/>
+                <field name="step_maq_nursery_enabled" invisible="1"/>
+            </xpath>
+            <xpath expr="//page[@name='hrs_machinery_line']//field[@name='lrts_combustible']" position="after">
+                <field name="step_maq_production_id" column_invisible="not parent.step_maq_nursery_enabled"
+                       domain="[('company_id', '=', parent.step_maq_company_id)]" optional="show"/>
+                <field name="step_maq_workorder_id" column_invisible="not parent.step_maq_nursery_enabled"
+                       domain="[('production_id', '=', step_maq_production_id)]" optional="show"/>
+                <field name="step_maq_fuel_source" column_invisible="not parent.step_maq_nursery_enabled" optional="show"/>
+                <field name="step_maq_fuel_opening" column_invisible="not parent.step_maq_nursery_enabled" optional="show"/>
+                <field name="step_maq_fuel_refill" column_invisible="not parent.step_maq_nursery_enabled" optional="show"/>
+                <field name="step_maq_fuel_rate" column_invisible="not parent.step_maq_nursery_enabled" optional="hide"/>
+                <field name="step_maq_fuel_reading" invisible="step_maq_fuel_source not in ('actual', 'closing')"
+                       column_invisible="not parent.step_maq_nursery_enabled" optional="show"/>
+                <field name="step_maq_fuel_estimated" column_invisible="not parent.step_maq_nursery_enabled" optional="hide"/>
+                <field name="step_maq_fuel_adjustment" column_invisible="not parent.step_maq_nursery_enabled" optional="hide"/>
+                <field name="step_maq_fuel_used" column_invisible="not parent.step_maq_nursery_enabled" optional="hide"/>
+                <field name="step_maq_fuel_closing" column_invisible="not parent.step_maq_nursery_enabled" optional="show"/>
+            </xpath>
+            <xpath expr="//page[@name='hrs_machinery_line']//field[@name='lrts_combustible']" position="attributes">
+                <attribute name="readonly">step_maq_fuel_source</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>
