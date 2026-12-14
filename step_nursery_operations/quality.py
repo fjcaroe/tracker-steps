@@ -27,7 +27,8 @@ class UnitOfMeasure(models.Model):
             tray = units.create({"name": "Bandejas", "category_id": category.id, "uom_type": "reference",
                                  "rounding": 1})
         for record, basis in ((unit, "unit"), (kg, "weight"), (plant, "plant"), (tray, "tray")):
-            record.step_quality_basis = basis
+            if record.step_quality_basis != basis:
+                record.step_quality_basis = basis
 
 
 class ManufacturingOrder(models.Model):
