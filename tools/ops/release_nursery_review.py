@@ -50,14 +50,17 @@ if {maquila!r}:
     prefix = 'step_nursery_operations.'
     parent = env.ref(prefix + 'menu_nursery_maquila')
     assert parent.id in review['ir.ui.menu']._visible_menu_ids()
-    for suffix, model, field in (
-        ('custody', 'step.nursery.custody', 'owner_id'),
-        ('maquila_manufacturing', 'mrp.production', 'step_nursery_custody_id'),
-        ('service_bill', 'step.nursery.service.bill', 'partner_id'),
-    ):
+    for suffix, model in (('custody', 'step.nursery.custody'), ('maquila_manufacturing', 'mrp.production'),
+                          ('service_bill', 'step.nursery.service.bill')):
         submenu = env.ref(prefix + 'menu_nursery_' + suffix)
-        assert submenu.parent_id == parent and submenu.action.res_model == model
-        assert 'name="' + field + '"' in env[model].get_view(view_type='form')['arch']
+        assert submenu.parent_id == parent and submenu.action.res_model == model, suffix
+    assert form.xpath("//field[@name='step_nursery_custody_id']"), 'Maquila manufacturing form'
+    for model, view, field in (
+        ('step.nursery.custody', 'view_nursery_custody_form', 'owner_id'),
+        ('step.nursery.service.bill', 'view_nursery_service_bill_form', 'partner_id'),
+    ):
+        native = env[model].get_view(view_id=env.ref(prefix + view).id, view_type='form')['arch']
+        assert etree.fromstring(native).xpath("//field[@name='%s']" % field), view
 print('NURSERY_REVIEW_OK')
 env.cr.rollback()
 """
