@@ -1,0 +1,7 @@
+<odoo>
+    <record id="rule_nursery_quality_company" model="ir.rule">
+        <field name="name">Mediciones de vivero por compañía</field>
+        <field name="model_id" ref="model_step_nursery_quality_measurement"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

@@ -1,0 +1,57 @@
+<odoo>
+    <record id="view_nursery_quality_measurements" model="ir.ui.view">
+        <field name="name">quality.check.form.nursery.measurements</field>
+        <field name="model">quality.check</field>
+        <field name="inherit_id" ref="quality_control.quality_check_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="before">
+                <field name="step_nursery_quality" invisible="1"/>
+                <field name="step_nursery_quality_product_mismatch" invisible="1"/>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="nursery_measurements" string="Mediciones de vivero" invisible="not step_nursery_quality"
+                      groups="quality.group_quality_user">
+                    <div class="alert alert-warning" role="alert" invisible="not step_nursery_quality_product_mismatch">
+                        El producto inspeccionado difiere del producto de la orden vinculada. Revise la orden antes de interpretar los totales.
+                    </div>
+                    <field name="step_nursery_measurement_ids">
+                        <list editable="bottom">
+                            <field name="product_id"/>
+                            <field name="product_uom_id"/>
+                            <field name="total_trays"/>
+                            <field name="total_plants"/>
+                            <field name="labor_id" options="{'no_create': True}"/>
+                            <field name="sample_trays"/>
+                            <field name="sample_plants"/>
+                            <field name="measurement_uom_id" options="{'no_create': True}"/>
+                            <field name="failure_qty"/>
+                            <field name="has_failure_rate" column_invisible="True"/>
+                            <field name="failure_rate" widget="percentage" invisible="not has_failure_rate"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_quality_uom_list" model="ir.ui.view">
+        <field name="name">uom.uom.list.nursery.quality</field>
+        <field name="model">uom.uom</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="name"/>
+                <field name="category_id"/>
+                <field name="step_quality_basis"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_nursery_quality_uoms" model="ir.actions.act_window">
+        <field name="name">Unidades de medición de vivero</field>
+        <field name="res_model">uom.uom</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_nursery_quality_uom_list"/>
+        <field name="domain">[('step_quality_basis', '!=', False)]</field>
+    </record>
+    <menuitem id="menu_nursery_quality_uoms" name="Unidades de medición de vivero"
+              parent="quality_control.menu_quality_configuration" action="action_nursery_quality_uoms"
+              groups="quality.group_quality_manager" sequence="25"/>
+</odoo>
