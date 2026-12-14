@@ -80,6 +80,38 @@ class SowingWorkorder(models.Model):
             raise ValidationError(_("Registre un número no negativo de semillas utilizadas."))
 
 
+class NurseryPanelQualityMeasurement(models.Model):
+    _inherit = "step.nursery.quality.measurement"
+
+    step_nursery_mortality_available = fields.Boolean(compute="_compute_step_nursery_mortality_available")
+    step_nursery_mortality_recorded = fields.Boolean(
+        string="Mortandad registrada",
+        help="Marque también cuando el control confirmó cero plantas muertas.",
+    )
+    step_nursery_dead_plants = fields.Integer(string="Plantas muertas")
+
+    @api.depends("measurement_uom_id.step_quality_basis", "check_id.workorder_id.step_nursery_kpi_stage",
+                 "check_id.operation_id.step_nursery_kpi_stage", "check_id.operation_id.name")
+    def _compute_step_nursery_mortality_available(self):
+        for line in self:
+            check = line.check_id
+            operation = check.workorder_id.operation_id or check.operation_id
+            line.step_nursery_mortality_available = (
+                operation._nursery_panel_stage() == "grow" and line.measurement_uom_id.step_quality_basis == "plant"
+            )
+
+    @api.constrains("step_nursery_mortality_recorded", "step_nursery_dead_plants", "failure_qty",
+                    "measurement_uom_id", "check_id")
+    def _check_step_nursery_mortality(self):
+        for line in self:
+            if line.step_nursery_dead_plants and not line.step_nursery_mortality_recorded:
+                raise ValidationError(_("Marque Mortandad registrada al ingresar la cantidad de plantas muertas."))
+            if line.step_nursery_mortality_recorded and (
+                not line.step_nursery_mortality_available or not 0 <= line.step_nursery_dead_plants <= line.failure_qty
+            ):
+                raise ValidationError(_("Registre la mortandad en plantas de Desarrollo y dentro del total de fallas."))
+
+
 class NurseryOperationalPanel(models.TransientModel):
     _name = "step.nursery.operational.panel"
     _description = "Panel operacional de vivero"
@@ -448,6 +480,7 @@ class NurseryOperationalPanel(models.TransientModel):
             ("check_id.control_date", ">=", start), ("check_id.control_date", "<", stop),
         ], order="id desc")
         seen = set()
+        mortality_seen = set()
         for line in measurements:
             check = line.check_id
             stage = (check.workorder_id.operation_id or check.operation_id)._nursery_panel_stage()
@@ -458,16 +491,18 @@ class NurseryOperationalPanel(models.TransientModel):
                 line.sample_plants, line.total_plants
             )
             identifier = (stage, line.production_id.id)
-            if identifier in seen or not total or sample != total:
+            if not total or sample != total:
                 continue
-            seen.add(identifier)
-            result[stage][0] += line.failure_qty
-            result[stage][1] += total
-            if stage == "grow":
+            if stage == "grow" and line.step_nursery_mortality_recorded and identifier not in mortality_seen:
                 greenhouse = line.production_id.step_nursery_plan_ids.greenhouse_id
                 if len(greenhouse) == 1:
-                    mortality[greenhouse][0] += line.failure_qty
+                    mortality_seen.add(identifier)
+                    mortality[greenhouse][0] += line.step_nursery_dead_plants
                     mortality[greenhouse][1] += total
+            if identifier not in seen:
+                seen.add(identifier)
+                result[stage][0] += line.failure_qty
+                result[stage][1] += total
         return result, mortality
 
     def action_refresh(self):

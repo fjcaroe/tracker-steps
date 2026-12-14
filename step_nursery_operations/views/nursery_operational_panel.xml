@@ -47,6 +47,18 @@
             </xpath>
         </field>
     </record>
+    <record id="view_nursery_quality_mortality" model="ir.ui.view">
+        <field name="name">quality.check.form.nursery.mortality</field>
+        <field name="model">quality.check</field>
+        <field name="inherit_id" ref="view_nursery_quality_measurements"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='nursery_measurements']//field[@name='failure_qty']" position="after">
+                <field name="step_nursery_mortality_available" column_invisible="1"/>
+                <field name="step_nursery_mortality_recorded" invisible="not step_nursery_mortality_available"/>
+                <field name="step_nursery_dead_plants" invisible="not step_nursery_mortality_recorded"/>
+            </xpath>
+        </field>
+    </record>
     <record id="view_nursery_operational_panel_form" model="ir.ui.view">
         <field name="name">step.nursery.operational.panel.form</field>
         <field name="model">step.nursery.operational.panel</field>

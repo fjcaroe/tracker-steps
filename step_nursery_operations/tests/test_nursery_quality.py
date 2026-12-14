@@ -32,6 +32,26 @@ class TestNurseryQuality(TransactionCase):
         self.assertAlmostEqual(line.failure_rate, 3 / 96)
         self.assertEqual(self.check.quality_state, "none")
 
+    def test_development_mortality_is_measured_separately(self):
+        env = self.env
+        center = env["mrp.workcenter"].create({"name": "QA Invernadero", "company_id": env.company.id})
+        recipe = env["mrp.bom"].create({"product_tmpl_id": self.product.product_tmpl_id.id})
+        operation = env["mrp.routing.workcenter"].create({
+            "name": "Desarrollo y registro", "workcenter_id": center.id, "bom_id": recipe.id,
+        })
+        workorder = env["mrp.workorder"].create({
+            "name": operation.name, "production_id": self.mo.id, "product_uom_id": self.product.uom_id.id,
+            "workcenter_id": center.id, "operation_id": operation.id,
+        })
+        self.check.workorder_id = workorder
+        line = env["step.nursery.quality.measurement"].create(self.values)
+        self.assertTrue(line.step_nursery_mortality_available)
+        self.assertFalse(line.step_nursery_mortality_recorded)
+        line.write({"step_nursery_mortality_recorded": True, "step_nursery_dead_plants": 1})
+        self.assertEqual(line.failure_qty, 3)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            line.step_nursery_dead_plants = 4
+
     def test_rejects_invalid_sample(self):
         with self.assertRaises(ValidationError), self.cr.savepoint():
             self.env["step.nursery.quality.measurement"].create(dict(self.values, failure_qty=13))

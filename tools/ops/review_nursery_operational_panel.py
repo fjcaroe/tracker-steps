@@ -7,14 +7,15 @@ from pathlib import Path
 import os
 import re
 
-from release_nursery_navigation import TABLES
+from release_nursery_navigation import TABLES as NAVIGATION_TABLES
 from release_nursery_review import (
     BACKUP_ROOT, DATABASE, HERE, MODULE, ODOO, PORTAL, TARGET,
     assert_idle, assert_versions, check, deploy, file_hash, get_user, modules, odoo,
 )
 
 
-CHECKS = {"panel_menu", "panel_form", "panel_filters", "panel_refresh", "component_form"}
+TABLES = NAVIGATION_TABLES + ("quality_check", "step_nursery_quality_measurement")
+CHECKS = {"panel_menu", "panel_form", "panel_filters", "panel_refresh", "component_form", "mortality_form"}
 
 
 def review(config, database, user, stage, company_id, *, live):
@@ -51,6 +52,12 @@ for field in ('date', 'step_nursery_component_standard', 'step_nursery_component
               'step_nursery_component_loss'):
     assert work_form.xpath("//page[@name='components']//field[@name=$field]", field=field)
 assert work_form.xpath("//field[@name='step_nursery_seeds_used']")
+quality_users = company.user_ids & env.ref('quality.group_quality_user').users
+quality = quality_users.filtered(lambda user: user.active and not user.share)[:1]
+assert quality
+quality_form = env(user=quality.id, su=False, context=review.context)['quality.check'].get_view(view_type='form')
+quality_arch = etree.fromstring(quality_form['arch'])
+assert quality_arch.xpath("//page[@name='nursery_measurements']//field[@name='step_nursery_dead_plants']")
 env.cr.rollback()
 print('NURSERY_PANEL_REVIEW_VERIFIED', mo.id)
 """
