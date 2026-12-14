@@ -19,9 +19,10 @@ from test_nursery_development import HERE, ODOO, TABLES, check
 
 
 MODULE = "step_task"
-CHECKS = {"task_form", "task_menu", "company_setting", "pwa_build"}
-PROTECTED_TABLES = TABLES + ("step_tarja", "step_tarja_registry")
+CHECKS = {"task_form", "task_menu", "company_setting", "pwa_build", "nursery_scope", "activities_form"}
+PROTECTED_TABLES = TABLES + ("step_tarja", "step_tarja_registry", "step_tarja_line", "step_tarja_cost_line")
 BACKUPS = Path("/srv/odoo-data/managed-ticket-artifacts/task-review")
+VALIDATION = BACKUPS.with_name("task-nursery-validation")
 VHOST = Path("/etc/nginx/sites-enabled/stepsapp").resolve()
 SHARED_WEB = Path("/var/www/task")
 TASK_BEGIN = "# BEGIN STEPS TASK /task"
@@ -30,12 +31,25 @@ TASK_END = "# END STEPS TASK /task"
 
 def inspect(config, database, user, stage, company_id, *, apply=False):
     source = f"""
+from lxml import etree
+
 company = env['res.company'].browse({company_id}).exists()
 assert company and company.active and company.user_ids.filtered(lambda u: u.active and not u.share)
-menu = env.ref('step_task.menu_step_task_ot_states')
-assert menu.id in env['ir.ui.menu']._visible_menu_ids() and menu.action.res_model == 'step.tarja'
-form = env['step.tarja'].get_view(view_id=env.ref('step_task.view_step_tarja_task_form').id, view_type='form')
+assert company.step_nursery_company
+candidates = company.user_ids.filtered(lambda u: u.active and not u.share and env['step.tarja'].with_user(u).has_access('read'))
+assert candidates, 'The company has no internal Activities reviewer'
+review = env(user=candidates[0].id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+menu = review.ref('step_task.menu_step_task_ot_states')
+assert menu.id in review['ir.ui.menu']._visible_menu_ids() and menu.action.res_model == 'step.tarja'
+model = review['step.tarja']
+assert model._task_nursery_for(company.with_env(review))
+form = model.get_view(view_id=review.ref('step_task.view_step_tarja_task_form').id, view_type='form')
 assert all(button in form['arch'] for button in ('action_task_review', 'action_task_transmit'))
+for name in ('step_task.view_step_tarja_task_form', 'step_hr.view_step_tarja_form'):
+    arch = etree.fromstring(model.get_view(view_id=review.ref(name).id, view_type='form')['arch'])
+    for field in ('task_order_scope', 'task_parent_cost_id', 'task_production_id', 'task_workorder_id'):
+        assert arch.xpath("//field[@name=$field]", field=field), (name, field)
+    assert arch.xpath("//list/field[@name='cost_id'][contains(@column_invisible, 'task_order_scope')]")
 settings = env['res.company'].get_view(view_type='form')['arch']
 assert 'step_task_hide_mobile_reports' in settings
 if {apply!r}:
@@ -77,11 +91,12 @@ def task_vhost(source, web_root):
     start = block.index(TASK_BEGIN)
     stop = block.index(TASK_END, start)
     task = block[start:stop]
-    assert task.count("alias /var/www/task/") == 4
-    task = task.replace("alias /var/www/task/", f"alias {web_root}/")
+    previous, = set(re.findall(r"\balias (/var/www/task(?:-development/[a-f0-9]{40})?)/", task))
+    assert task.count(f"alias {previous}/") == 4
+    task = task.replace(f"alias {previous}/", f"alias {web_root}/")
     task = task.replace('add_header Cache-Control "no-cache";',
                         'etag off;\n        if_modified_since off;\n        add_header Cache-Control "no-store";')
-    return source[:left] + block[:start] + task + block[stop:] + source[right:]
+    return source[:left] + block[:start] + task + block[stop:] + source[right:], Path(previous)
 
 
 def verify_web(expected):
@@ -102,14 +117,15 @@ def verify_web(expected):
 def publish_web(source, expected, release, backup):
     assert not release.exists() and web_fingerprints(source) == expected
     previous = VHOST.read_text()
-    replacement = task_vhost(previous, release)
+    replacement, current = task_vhost(previous, release)
     shutil.copytree(source, release)
-    for old_asset in (SHARED_WEB / "assets").iterdir():
-        staged = release / "assets" / old_asset.name
-        if staged.exists():
-            assert file_hash(staged) == file_hash(old_asset)
-        elif old_asset.is_file():
-            shutil.copy2(old_asset, staged)
+    for root in {SHARED_WEB, current}:
+        for old_asset in (root / "assets").iterdir():
+            staged = release / "assets" / old_asset.name
+            if staged.exists():
+                assert file_hash(staged) == file_hash(old_asset)
+            elif old_asset.is_file() and not old_asset.is_symlink():
+                shutil.copy2(old_asset, staged)
     copied = {name: file_hash(release / name) for name in expected}
     assert copied == expected
     shutil.copy2(VHOST, backup / "nginx-development.conf")
@@ -138,7 +154,9 @@ def main():
     assert os.geteuid() == 0 and all(re.fullmatch(r"[a-f0-9]{40}", revision) for revision in revisions)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
     run_id = "tk" + args.commit[:8]
-    stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
+    assert os.path.ismount("/srv/odoo-data")
+    VALIDATION.mkdir(mode=0o711, exist_ok=True)
+    stage = VALIDATION / ("nursery-dev_" + run_id)
     web = HERE.parents[1] / "task-web"
     release = Path("/var/www/task-development") / args.web_commit
     tool = file_hash(Path(__file__))
@@ -158,7 +176,8 @@ def main():
                         "nginx_sha256": file_hash(VHOST)}
 
             check(run_id, commit=args.commit, upgrade_modules=(MODULE,), review=review,
-                  protected_tables=PROTECTED_TABLES, test_module=MODULE)
+                  protected_tables=PROTECTED_TABLES, test_module=MODULE, validation_root=VALIDATION,
+                  remove_certified_filestore=True)
         else:
             proof = json.loads((stage / "result.json").read_text())["browser"]
             assert proof["tool"] == tool and proof["company_id"] == args.company_id
@@ -173,7 +192,7 @@ def main():
                     inspect(config, database, user, backup, args.company_id, apply=True)
 
                 deploy(stage, args.commit, (MODULE,), PROTECTED_TABLES, review_checks=CHECKS,
-                       backup_root=BACKUPS, minimum_tests=1, after_upgrade=settings)
+                       backup_root=BACKUPS, minimum_tests=5, after_upgrade=settings)
                 receipt = json.loads((stage / "deployed.json").read_text())
                 publish_web(web, proof["web"], release, Path(receipt["backup"]))
             receipt = json.loads((stage / "deployed.json").read_text())
