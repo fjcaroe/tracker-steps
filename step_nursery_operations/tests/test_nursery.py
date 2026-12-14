@@ -291,7 +291,14 @@ class TestNursery(TransactionCase):
             order.step_nursery_shift_hours = -1
         order.name = "Siembra en bandejas"
         self.assertEqual(order.step_nursery_reference, original_reference)
-        form = order.get_view(
+        reviewer = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Turnos de vivero", "login": "nursery-shifts-qa", "company_id": self.company.id,
+            "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
+                self.env.ref("step_nursery_operations.group_nursery_operator").id,
+                self.env.ref("mrp.group_mrp_manager").id,
+            ])],
+        })
+        form = order.with_user(reviewer).get_view(
             view_id=self.env.ref("mrp.mrp_production_workorder_form_view_inherit").id, view_type="form",
         )["arch"]
         self.assertIn('name="step_nursery_reference"', form)
