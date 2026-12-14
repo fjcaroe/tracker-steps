@@ -1,0 +1,50 @@
+<odoo>
+    <record id="group_maq_operator" model="res.groups">
+        <field name="name">Operador Steps MAQ</field>
+        <field name="implied_ids" eval="[(4, ref('step_nursery_operations.group_nursery_operator')), (4, ref('fleet.fleet_group_user'))]"/>
+    </record>
+    <record id="view_company_steps_maq" model="ir.ui.view">
+        <field name="name">res.company.form.steps.maq</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page name="steps_maq" string="Steps MAQ" groups="base.group_system">
+                    <group><field name="step_maq_enabled"/></group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_machinery_mobile" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.form.steps.maq</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="steps_maq" string="Steps MAQ" invisible="not step_maq_user_id">
+                    <group><field name="step_maq_user_id" readonly="1"/></group>
+                    <field name="hrs_machinery_line" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="machinery_ids"/>
+                            <field name="employee_id"/>
+                            <field name="step_maq_production_id"/>
+                            <field name="step_maq_workorder_id"/>
+                            <field name="step_maq_fuel_open"/>
+                            <field name="step_maq_fuel_fill"/>
+                            <field name="step_maq_fuel_expected"/>
+                            <field name="step_maq_fuel_close"/>
+                            <field name="step_maq_fuel_measured"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_steps_maq" model="ir.actions.act_url">
+        <field name="name">Steps MAQ</field>
+        <field name="url">/steps-maq</field>
+        <field name="target">new</field>
+    </record>
+    <menuitem id="menu_steps_maq" name="Steps MAQ" action="action_steps_maq"
+              parent="step_machinery.menu_step_machinery_main" groups="group_maq_operator" sequence="35"/>
+</odoo>

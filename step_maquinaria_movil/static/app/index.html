@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123d36">
+  <title>Steps MAQ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header><h1>Steps MAQ</h1><span id="company"></span></header>
+  <main>
+    <div class="toolbar">
+      <button id="refresh" type="button">Descargar maestros</button>
+      <button id="sync" type="button" disabled>Enviar pendientes</button>
+    </div>
+    <p id="status" role="status"></p>
+    <p><a id="login" href="/web/login?redirect=/steps-maq" hidden>Iniciar sesión en Odoo</a></p>
+    <form hidden>
+      <fieldset>
+        <legend>Trabajo realizado</legend>
+        <label>Fecha<input type="date" name="date" required></label>
+        <label>Máquina<select name="vehicle_id" required></select></label>
+        <label>Operador<select name="operator_id" required></select></label>
+        <label>Labor<select name="labor_id" required></select></label>
+        <label>Orden de fabricación<select name="production_id" required></select></label>
+        <label>OT de Viveros<select name="workorder_id" required></select></label>
+      </fieldset>
+      <fieldset>
+        <legend>Horómetro y combustible</legend>
+        <label>Horómetro inicial<input name="odometer_start" type="number" min="0" step=".001" required></label>
+        <label>Horómetro final<input name="odometer_end" type="number" min="0" step=".001" required></label>
+        <label>Horas máquina<input name="hours" type="number" min=".001" step=".001" required></label>
+        <label>Litros iniciales<input name="fuel_open" type="number" min="0" step=".001" required></label>
+        <label>Litros cargados<input name="fuel_fill" type="number" min="0" step=".001" value="0"></label>
+        <label>Litros medidos al cierre (opcional)<input name="fuel_close" type="number" min="0" step=".001"></label>
+        <output id="fuel-estimate"></output>
+      </fieldset>
+      <button type="submit" class="primary">Guardar registro</button>
+    </form>
+    <section aria-labelledby="pending-title">
+      <h2 id="pending-title">Pendientes</h2>
+      <ul id="pending"></ul>
+    </section>
+  </main>
+</body>
+</html>

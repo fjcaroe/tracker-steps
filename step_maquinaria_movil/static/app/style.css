@@ -1,0 +1,19 @@
+:root { color-scheme: light; font: 16px/1.45 system-ui, sans-serif; color: #17332f; background: #f3f7f5; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { display: flex; align-items: baseline; gap: 1rem; padding: 1rem max(1rem, calc((100% - 52rem) / 2)); color: white; background: #123d36; }
+h1 { margin: 0; font-size: 1.55rem; white-space: nowrap; }
+main { max-width: 54rem; margin: auto; padding: 1rem; }
+.toolbar { display: flex; flex-wrap: wrap; gap: .6rem; }
+fieldset, section { border: 1px solid #b6c9c3; border-radius: .6rem; padding: 1rem; background: white; }
+fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin: 0 0 1rem; }
+legend, h2 { font-weight: 700; font-size: 1.1rem; }
+h2 { margin-top: 0; }
+label { display: grid; gap: .3rem; }
+input, select, button { min-height: 2.75rem; border: 1px solid #75968b; border-radius: .4rem; padding: .48rem .65rem; font: inherit; background: white; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+button.primary { background: #12604d; color: white; font-weight: 700; }
+section { margin-top: 1rem; }
+output { grid-column: 1 / -1; font-weight: 650; }
+@media (max-width: 36rem) { fieldset { grid-template-columns: 1fr; } header { flex-wrap: wrap; gap: .2rem 1rem; } }

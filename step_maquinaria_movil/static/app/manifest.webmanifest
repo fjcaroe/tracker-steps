@@ -1,0 +1,10 @@
+{
+  "name": "Steps MAQ",
+  "short_name": "Steps MAQ",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#123d36",
+  "background_color": "#f3f7f5",
+  "lang": "es"
+}

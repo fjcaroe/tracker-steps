@@ -1,0 +1,77 @@
+from uuid import uuid4
+
+from odoo import Command, fields
+from odoo.exceptions import AccessError, ValidationError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged("post_install", "-at_install")
+class TestStepsMaq(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        env = cls.env
+        cls.company = env.company
+        cls.company.step_maq_enabled = True
+        group = env.ref("step_maquinaria_movil.group_maq_operator")
+        cls.user = env["res.users"].with_context(no_reset_password=True).create({
+            "name": "Steps MAQ QA",
+            "login": "steps-maq-test-operator",
+            "company_id": cls.company.id,
+            "company_ids": [Command.set(cls.company.ids)],
+            "groups_id": [Command.set([env.ref("base.group_user").id, group.id])],
+        })
+        cls.entries = env["step.hrs.machinery"].with_user(cls.user).with_company(cls.company)
+        category = env["fleet.vehicle.model.category"].create({"name": "Steps MAQ QA"})
+        category.step_fuel_liters_per_hour = 2
+        brand = env["fleet.vehicle.model.brand"].create({"name": "Steps MAQ QA"})
+        model = env["fleet.vehicle.model"].create({
+            "name": "Equipo Steps MAQ", "brand_id": brand.id, "category_id": category.id,
+        })
+        cls.vehicle = env["fleet.vehicle"].create({
+            "model_id": model.id, "company_id": cls.company.id, "es_maquina": True,
+        })
+        cls.operator = env["hr.employee"].create({
+            "name": "Operador Steps MAQ", "company_id": cls.company.id, "is_tractorista": True,
+        })
+        cls.labor = env["step.labor"].create({"name": "Labor de prueba Steps MAQ", "es_maquina": True})
+        product = env["product.product"].create({"name": "Almácigo Steps MAQ"})
+        workcenter = env["mrp.workcenter"].create({"name": "Preparación Steps MAQ"})
+        cls.production = env["mrp.production"].create({"product_id": product.id, "product_qty": 1})
+        cls.workorder = env["mrp.workorder"].create({
+            "name": "Preparación", "production_id": cls.production.id, "workcenter_id": workcenter.id,
+            "product_uom_id": product.uom_id.id,
+        })
+
+    def payload(self):
+        return {
+            "id": str(uuid4()), "company_id": self.company.id, "user_id": self.user.id,
+            "date": str(fields.Date.today()), "vehicle_id": self.vehicle.id,
+            "operator_id": self.operator.id, "labor_id": self.labor.id,
+            "production_id": self.production.id, "workorder_id": self.workorder.id,
+            "odometer_start": 120, "odometer_end": 123, "hours": 3, "fuel_open": 24,
+            "fuel_fill": 12, "fuel_close": 28,
+        }
+
+    def test_synchronizes_a_native_draft_and_retries_once(self):
+        payload = self.payload()
+        order = self.entries._step_maq_create_entry(payload)
+        self.assertEqual(order, self.entries._step_maq_create_entry(payload))
+        self.assertEqual(order.state, "draft")
+        line = order.hrs_machinery_line
+        self.assertEqual(line.step_maq_production_id, self.production)
+        self.assertEqual(line.step_maq_workorder_id, self.workorder)
+        self.assertEqual(line.step_maq_fuel_expected, 6)
+        self.assertEqual(line.lrts_combustible, 8)
+        self.assertEqual(line.step_maq_fuel_close, 28)
+
+    def test_estimate_and_validation_of_capture(self):
+        payload = self.payload()
+        line = self.entries._step_maq_create_entry(dict(payload, fuel_close=None)).hrs_machinery_line
+        self.assertEqual((line.lrts_combustible, line.step_maq_fuel_close), (6, 30))
+        for invalid in (dict(user_id=0), dict(fuel_close=40), dict(odometer_end=119)):
+            with self.assertRaises(ValidationError):
+                self.entries._step_maq_create_entry(dict(self.payload(), **invalid))
+        self.company.step_maq_enabled = False
+        with self.assertRaises(AccessError):
+            self.entries._step_maq_create_entry(self.payload())
