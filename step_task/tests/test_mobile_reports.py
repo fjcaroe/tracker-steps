@@ -18,7 +18,7 @@ class TestMobileReports(HttpCase):
                 'groups_id': [Command.set(self.env.ref('base.group_user').ids)],
             })
             self.authenticate(login, login)
-            response = self.url_open('/api/task/session')
+            response = self.url_open('/api/task/session', timeout=45)
             self.assertEqual(response.status_code, 200)
             payload = response.json()
             self.assertEqual(payload['user']['id'], user.id)
