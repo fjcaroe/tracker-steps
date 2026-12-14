@@ -192,9 +192,13 @@
         <field name="model">mrp.production</field>
         <field name="inherit_id" ref="mrp.mrp_production_form_view"/>
         <field name="arch" type="xml">
-            <xpath expr="//sheet/notebook" position="inside">
+            <xpath expr="//sheet/notebook" position="before">
+                <field name="step_is_nursery_manufacturing" invisible="1"/>
+            </xpath>
+            <xpath expr="//sheet/notebook/page[1]" position="before">
                 <page name="step_nursery" string="Vivero" groups="step_nursery_operations.group_nursery_operator">
-                    <group><field name="step_nursery_plan_ids" readonly="1"/>
+                    <group><field name="step_nursery_order" readonly="state in ('done', 'cancel')"/>
+                          <field name="step_nursery_plan_ids" readonly="1"/>
                         <field name="step_nursery_input_lot_ids" widget="many2many_tags"/>
                     </group>
                     <field name="step_nursery_event_ids">
@@ -215,6 +219,25 @@
                         </group></group><group><field name="note"/></group></form>
                     </field>
                 </page>
+                <page name="step_nursery_output" string="Producción"
+                      groups="step_nursery_operations.group_nursery_operator"
+                        invisible="not step_is_nursery_manufacturing">
+                    <group>
+                        <field name="product_qty" string="Cantidad planificada" readonly="1"/>
+                        <field name="step_nursery_produced_qty"/>
+                        <field name="product_uom_id" readonly="1" groups="uom.group_uom"/>
+                        <field name="lot_producing_id" readonly="1"/>
+                    </group>
+                    <field name="step_nursery_output_move_ids" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="date"/>
+                            <field name="product_id"/>
+                            <field name="quantity"/>
+                            <field name="product_uom" groups="uom.group_uom"/>
+                            <field name="location_dest_id" groups="stock.group_stock_multi_locations"/>
+                        </list>
+                    </field>
+                </page>
             </xpath>
         </field>
     </record>
@@ -227,6 +250,62 @@
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_nursery_plan_search"/>
     </record>
+    <record id="view_nursery_manufacturing_workorder_list" model="ir.ui.view">
+        <field name="name">mrp.workorder.list.nursery.manufacturing</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="mrp.mrp_production_workorder_tree_editable_view_mo_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//list/field[@name='name']" position="before">
+                <field name="step_nursery_reference" column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </xpath>
+            <xpath expr="//list/field[@name='duration_expected']" position="after">
+                <field name="step_nursery_expected_hours" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_expected_days" column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </xpath>
+            <xpath expr="//list/field[@name='duration']" position="after">
+                <field name="step_nursery_actual_days" column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_manufacturing_workorder_form" model="ir.ui.view">
+        <field name="name">mrp.workorder.form.nursery.manufacturing</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="mrp.mrp_production_workorder_form_view_inherit"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/group/group/field[@name='name']" position="before">
+                <field name="step_is_nursery_manufacturing" invisible="1"/>
+                <field name="step_nursery_reference" invisible="not step_is_nursery_manufacturing"/>
+            </xpath>
+            <xpath expr="//sheet/group/group/div[field[@name='duration_expected']]" position="after">
+                <field name="step_nursery_shift_count" invisible="not step_is_nursery_manufacturing"
+                       readonly="state in ('done', 'cancel')"/>
+                <field name="step_nursery_shift_hours" invisible="not step_is_nursery_manufacturing"
+                       readonly="state in ('done', 'cancel')"/>
+                <field name="step_nursery_expected_hours" invisible="not step_is_nursery_manufacturing"/>
+                <field name="step_nursery_expected_days" invisible="not step_is_nursery_manufacturing"/>
+                <field name="step_nursery_actual_days" invisible="not step_is_nursery_manufacturing"/>
+            </xpath>
+            <xpath expr="//sheet/group/group/label[@for='duration_expected']" position="attributes">
+                <attribute name="invisible">step_is_nursery_manufacturing</attribute>
+            </xpath>
+            <xpath expr="//sheet/group/group/div[field[@name='duration_expected']]" position="attributes">
+                <attribute name="invisible">step_is_nursery_manufacturing</attribute>
+            </xpath>
+            <xpath expr="//page[@name='time_tracking']/field[@name='time_ids']/list/field[@name='duration']" position="after">
+                <field name="step_nursery_shift_number" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_hours_worked" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_tray_product_id" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_tray_qty" column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="action_nursery_manufacturing" model="ir.actions.act_window">
+        <field name="name">Órdenes de fabricación</field>
+        <field name="res_model">mrp.production</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">['|', ('step_nursery_order', '=', True), ('step_nursery_plan_ids', '!=', False)]</field>
+        <field name="context">{'default_step_nursery_order': True}</field>
+    </record>
     <record id="action_nursery_slot" model="ir.actions.act_window">
         <field name="name">Ocupación de naves y mesones</field><field name="res_model">step.nursery.slot</field>
         <field name="view_mode">list</field>
@@ -237,6 +316,8 @@
     <menuitem id="menu_nursery_configuration" name="Configuraciones" parent="menu_nursery_root" sequence="45"/>
     <menuitem id="menu_nursery_plan" name="Planes de siembra" parent="menu_nursery_operations"
               action="action_nursery_plan" sequence="10"/>
+    <menuitem id="menu_nursery_manufacturing" name="Órdenes de fabricación" parent="menu_nursery_operations"
+              action="action_nursery_manufacturing" groups="mrp.group_mrp_user" sequence="15"/>
     <menuitem id="menu_nursery_slot" name="Ocupación" parent="menu_nursery_operations"
               action="action_nursery_slot" sequence="20"/>
     <menuitem id="menu_nursery_cycle" name="Ciclos de siembra" parent="menu_nursery_operations"

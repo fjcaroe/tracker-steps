@@ -233,6 +233,137 @@ class TestNursery(TransactionCase):
             self.assertTrue(self.env[model].get_view(view_type="form")["arch"])
         self.assertTrue(self.env.ref("step_nursery_operations.menu_nursery_plan").action)
 
+    def test_manufacturing_menu_includes_orders_without_a_sale(self):
+        menu = self.env.ref("step_nursery_operations.menu_nursery_manufacturing")
+        action = menu.action
+        orders = self.env["mrp.production"]
+        order = orders.with_context(**safe_eval(action.context)).create({
+            "product_id": self.plant.id, "bom_id": self.bom.id, "product_uom_id": self.unit.id,
+            "product_qty": 1, "picking_type_id": self.warehouse.manu_type_id.id,
+        })
+        self.assertFalse(order.sale_line_id)
+        self.assertTrue(order.step_nursery_order)
+        self.assertFalse(order.step_nursery_output_move_ids)
+        self.assertEqual(order.step_nursery_produced_qty, 0)
+        plan = self._plan()
+        plan.sale_line_id.order_id.action_confirm()
+        plan.action_create_production()
+        self.assertIn(order, orders.search(safe_eval(action.domain)))
+        self.assertIn(plan.production_id, orders.search(safe_eval(action.domain)))
+        group = self.env.ref("step_nursery_operations.group_nursery_operator")
+        user = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Órdenes de vivero", "login": "nursery-manufacturing-qa",
+            "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)],
+            "groups_id": [Command.set(group.ids)],
+        })
+        arch = etree.fromstring(orders.with_user(user).get_view(view_type="form")["arch"])
+        first = arch.xpath("//sheet/notebook/page[1]")[0]
+        self.assertEqual(first.get("name"), "step_nursery")
+        self.assertTrue(arch.xpath("//page[@name='step_nursery_output']"))
+
+    def test_workorders_keep_their_native_identity_and_duration(self):
+        calendar = self.company.resource_calendar_id
+        center = self.env["mrp.workcenter"].create({
+            "name": "QA Operación", "company_id": self.company.id, "resource_calendar_id": calendar.id,
+        })
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Siembra", "workcenter_id": center.id, "bom_id": self.bom.id,
+        })
+        native = self.env["mrp.production"].create({
+            "product_id": self.plant.id, "bom_id": self.bom.id, "product_uom_id": self.unit.id,
+            "product_qty": 1, "picking_type_id": self.warehouse.manu_type_id.id,
+        })
+        order = native.workorder_ids
+        self.assertEqual(order.operation_id, operation)
+        order.duration_expected = 2160
+        self.assertFalse(order.step_nursery_reference)
+        native.step_nursery_order = True
+        original_reference = order.step_nursery_reference
+        self.assertEqual(original_reference, f"{native.name}-{order.id:04d}")
+        self.assertEqual(order.step_nursery_expected_hours, 36)
+        self.assertAlmostEqual(order.step_nursery_expected_days, 36 / calendar.hours_per_day, places=4)
+        self.assertEqual(order.duration_expected, 2160)
+        self.assertAlmostEqual(order.step_nursery_actual_days, order.duration / 60 / calendar.hours_per_day, places=4)
+        order.write({"step_nursery_shift_count": 2, "step_nursery_shift_hours": 7.5})
+        self.assertEqual(order.step_nursery_expected_hours, 15)
+        self.assertAlmostEqual(order.step_nursery_expected_days, 15 / calendar.hours_per_day, places=4)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            order.step_nursery_shift_hours = -1
+        order.name = "Siembra en bandejas"
+        self.assertEqual(order.step_nursery_reference, original_reference)
+        reviewer = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Turnos de vivero", "login": "nursery-shifts-qa", "company_id": self.company.id,
+            "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
+                self.env.ref("step_nursery_operations.group_nursery_operator").id,
+                self.env.ref("mrp.group_mrp_manager").id,
+            ])],
+        })
+        form = order.with_user(reviewer).get_view(
+            view_id=self.env.ref("mrp.mrp_production_workorder_form_view_inherit").id, view_type="form",
+        )["arch"]
+        self.assertIn('name="step_nursery_reference"', form)
+        self.assertIn('name="step_nursery_expected_days"', form)
+        self.assertIn('name="step_nursery_tray_product_id"', form)
+
+    def test_weekly_costs_choose_an_explicit_labor_product_or_nearest_category_driver(self):
+        env = self.env
+        plan = env.ref("analytic.analytic_plan_projects")
+        accounts = env["account.analytic.account"]
+        center_values = {"plan_id": plan.id, "company_id": self.company.id}
+        parent = accounts.create(dict(center_values, name="QA Centro padre", step_cost_pool=True))
+        north, south = accounts.create([
+            dict(center_values, name=name, step_cost_parent_id=parent.id)
+            for name in ("QA Norte", "QA Sur")
+        ])
+        labor = env["product.product"].create({"name": "Riego QA", "type": "service"})
+        other_labor = env["product.product"].create({"name": "Labor sin driver QA", "type": "service"})
+        root_category = env["product.category"].create({"name": "Insumos QA"})
+        category = env["product.category"].create({"name": "Semillas QA", "parent_id": root_category.id})
+        self.seed.categ_id = category
+        self.tray.categ_id = category
+        hours, volume, percent = env["step.sawmill.costing.driver"].create([
+            {"name": name, "company_id": self.company.id}
+            for name in ("QA Horas", "QA Volumen", "QA Porcentaje")
+        ])
+        env["step.nursery.cost.rule"].create([
+            {"parent_id": parent.id, "labor_id": labor.product_tmpl_id.id, "driver_id": hours.id},
+            {"parent_id": parent.id, "labor_id": self.seed.product_tmpl_id.id, "driver_id": percent.id},
+            {"parent_id": parent.id, "category_id": category.id, "driver_id": volume.id},
+            {"parent_id": parent.id, "category_id": root_category.id, "driver_id": hours.id},
+        ])
+        week = "2026-11-02"
+        env["step.nursery.cost.measure"].create([
+            {"week_start": week, "company_id": self.company.id, "center_id": center.id,
+             "driver_id": driver.id, "quantity": quantity}
+            for driver, quantities in ((hours, (1, 4)), (percent, (2, 3)), (volume, (4, 1)))
+            for center, quantity in zip((north, south), quantities)
+        ])
+        common = {plan._column_name(): parent.id, "date": week, "company_id": self.company.id, "amount": -100}
+        explicit, product, most_specific = env["account.analytic.line"].create([
+            dict(common, name="Labor del cargo", product_id=self.seed.id, step_cost_labor_id=labor.product_tmpl_id.id),
+            dict(common, name="Producto del cargo", product_id=self.seed.id),
+            dict(common, name="Categoría del cargo", product_id=self.tray.id),
+        ])
+        run = env["step.nursery.cost.run"].create({"parent_id": parent.id, "week_start": week})
+        run.action_preview()
+        self.assertEqual(run.cost_total, 300)
+        self.assertEqual(
+            [(row.source_id, row.driver_id, row.category_id.id, row.amount)
+             for row in run.line_ids if row.center_id == north],
+            [(explicit, hours, False, 20), (product, percent, False, 40), (most_specific, volume, category.id, 80)],
+        )
+        explicit.step_cost_labor_id = other_labor.product_tmpl_id
+        with self.assertRaisesRegex(UserError, "Configure un driver"):
+            run.action_preview()
+        explicit.step_cost_labor_id = labor.product_tmpl_id
+        run.action_confirm()
+        self.assertEqual(run.state, "done")
+        self.assertEqual(len(run.item_ids), 9)
+        self.assertEqual(sum(run.item_ids.mapped("amount")), 0)
+        run.action_reverse()
+        self.assertEqual(run.state, "reversed")
+        self.assertEqual(len(run.item_ids.filtered("step_cost_is_reversal")), 9)
+
     def test_sales_schedule_uses_four_native_pickings(self):
         plan = self._plan(quantity=100000)
         line = plan.sale_line_id
@@ -313,6 +444,8 @@ class TestNursery(TransactionCase):
         native.move_raw_ids.picked = True
         native.button_mark_done()
         self.assertEqual(native.state, "done")
+        self.assertEqual(native.step_nursery_output_move_ids, native.move_finished_ids)
+        self.assertEqual(native.step_nursery_produced_qty, plan.sowing_units)
         scrap = self.env["stock.scrap"].create({
             "product_id": self.plant.id, "product_uom_id": self.unit.id, "lot_id": finished_lot.id,
             "scrap_qty": 8, "location_id": native.location_dest_id.id,
@@ -329,6 +462,15 @@ class TestNursery(TransactionCase):
         plan.sale_line_id.order_id.action_confirm()
         plan.action_create_production()
         native = plan.production_id
+        menu = self.env.ref("step_nursery_operations.menu_nursery_maquila")
+        custody_menu = self.env.ref("step_nursery_operations.menu_nursery_custody")
+        orders_menu = self.env.ref("step_nursery_operations.menu_nursery_maquila_manufacturing")
+        billing_menu = self.env.ref("step_nursery_operations.menu_nursery_service_bill")
+        self.assertEqual((custody_menu | orders_menu | billing_menu).parent_id, menu)
+        self.assertIn(self.env.ref("account.group_account_invoice"), billing_menu.groups_id)
+        domain = safe_eval(orders_menu.action.domain)
+        self.assertEqual(orders_menu.action.res_model, native._name)
+        self.assertFalse(native.filtered_domain(domain))
         owner2 = self.env["res.partner"].create({"name": "QA Segundo cliente de semilla"})
         custody_location = self.env["stock.location"].create({
             "name": "QA Semilla ajena", "company_id": self.company.id,
@@ -359,6 +501,7 @@ class TestNursery(TransactionCase):
         self.env["stock.quant"]._update_available_quantity(
             self.seed, custody_location, 200, lot_id=seed_lot, owner_id=owner2)
         native.step_nursery_custody_id = custody
+        self.assertEqual(native.filtered_domain(domain), native)
         native.action_confirm()
         native.action_assign()
         self.assertEqual(native.move_raw_ids.location_id, custody_location)

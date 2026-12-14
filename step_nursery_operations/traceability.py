@@ -37,16 +37,126 @@ class StockLot(models.Model):
 class MrpProduction(models.Model):
     _inherit = "mrp.production"
 
+    step_nursery_order = fields.Boolean(
+        string="Fabricación de vivero",
+        help="Identifica una orden de vivero preparada sin un plan de siembra.",
+    )
     step_nursery_plan_ids = fields.One2many("step.nursery.plan", "production_id", string="Planes de siembra")
+    step_is_nursery_manufacturing = fields.Boolean(compute="_compute_is_nursery_manufacturing")
     step_nursery_event_ids = fields.One2many("step.nursery.event", "production_id", string="Bitácora de vivero")
     step_nursery_input_lot_ids = fields.Many2many("stock.lot", string="Lotes de insumos consumidos",
                                                   compute="_compute_nursery_input_lots")
+    step_nursery_output_move_ids = fields.Many2many(
+        "stock.move", string="Producción registrada", compute="_compute_nursery_output",
+    )
+    step_nursery_produced_qty = fields.Float(
+        string="Cantidad producida", digits="Product Unit of Measure", compute="_compute_nursery_output",
+    )
+
+    @api.depends("step_nursery_order", "step_nursery_plan_ids")
+    def _compute_is_nursery_manufacturing(self):
+        for production in self:
+            production.step_is_nursery_manufacturing = bool(
+                production.step_nursery_order or production.step_nursery_plan_ids
+            )
+
+    @api.depends(
+        "product_id", "product_uom_id", "move_finished_ids.state",
+        "move_finished_ids.product_id", "move_finished_ids.product_uom", "move_finished_ids.quantity",
+    )
+    def _compute_nursery_output(self):
+        for production in self:
+            moves = production.move_finished_ids.filtered(
+                lambda move: move.state == "done" and move.product_id == production.product_id
+            )
+            production.step_nursery_output_move_ids = moves
+            production.step_nursery_produced_qty = sum(
+                move.product_uom._compute_quantity(move.quantity, production.product_uom_id, round=False)
+                for move in moves
+            )
 
     @api.depends("move_raw_ids.state", "move_raw_ids.move_line_ids.lot_id", "move_raw_ids.move_line_ids.quantity")
     def _compute_nursery_input_lots(self):
         for production in self:
             production.step_nursery_input_lot_ids = production.move_raw_ids.filtered(
                 lambda move: move.state == "done").move_line_ids.filtered(lambda line: line.quantity > 0).lot_id
+
+
+class MrpWorkorder(models.Model):
+    _inherit = "mrp.workorder"
+
+    step_is_nursery_manufacturing = fields.Boolean(related="production_id.step_is_nursery_manufacturing")
+    step_nursery_reference = fields.Char(
+        string="Folio OT", compute="_compute_nursery_reference",
+        help="Número de fabricación seguido del correlativo nativo de la orden de trabajo.",
+    )
+    step_nursery_shift_count = fields.Integer(string="Cantidad de turnos")
+    step_nursery_shift_hours = fields.Float(string="Horas por turno", digits=(16, 2))
+    step_nursery_expected_hours = fields.Float(
+        string="Duración esperada (horas)", digits=(16, 2), compute="_compute_nursery_days",
+    )
+    step_nursery_expected_days = fields.Float(
+        string="Duración esperada (días)", digits=(16, 4), compute="_compute_nursery_days",
+    )
+    step_nursery_actual_days = fields.Float(
+        string="Duración real (días)", digits=(16, 4), compute="_compute_nursery_days",
+    )
+
+    @api.depends("step_is_nursery_manufacturing", "production_id.name")
+    def _compute_nursery_reference(self):
+        for order in self:
+            order.step_nursery_reference = (
+                f"{order.production_id.name}-{order.id:04d}"
+                if order.step_is_nursery_manufacturing and isinstance(order.id, int) else False
+            )
+
+    @api.constrains("step_nursery_shift_count", "step_nursery_shift_hours")
+    def _check_shift_plan(self):
+        for order in self:
+            count, hours = order.step_nursery_shift_count, order.step_nursery_shift_hours
+            if not isfinite(hours) or min(count, hours) < 0 or hours > 24 or bool(count) != bool(hours):
+                raise ValidationError(_("Indique una cantidad de turnos y horas por turno válidas, o deje ambos en cero."))
+
+    @api.depends("duration_expected", "duration", "step_nursery_shift_count", "step_nursery_shift_hours",
+                 "workcenter_id.resource_calendar_id.hours_per_day", "company_id.resource_calendar_id.hours_per_day")
+    def _compute_nursery_days(self):
+        for order in self:
+            expected_hours = order.step_nursery_shift_count * order.step_nursery_shift_hours
+            if not expected_hours:
+                expected_hours = order.duration_expected / 60
+            calendar = order.workcenter_id.resource_calendar_id or order.company_id.resource_calendar_id
+            hours_per_day = calendar.hours_per_day or order.step_nursery_shift_hours
+            order.step_nursery_expected_hours = expected_hours
+            order.step_nursery_expected_days = expected_hours / hours_per_day if hours_per_day else 0
+            order.step_nursery_actual_days = order.duration / 60 / hours_per_day if hours_per_day else 0
+
+
+class MrpWorkcenterProductivity(models.Model):
+    _inherit = "mrp.workcenter.productivity"
+
+    step_nursery_shift_number = fields.Integer(string="Turno")
+    step_nursery_hours_worked = fields.Float(string="Horas de trabajo", digits=(16, 2),
+                                            compute="_compute_nursery_hours_worked")
+    step_nursery_tray_product_id = fields.Many2one(
+        "product.product", string="Producto (bandejas)", ondelete="restrict", check_company=True,
+        domain="[('step_nursery_returnable_tray', '=', True), ('company_id', 'in', [False, company_id])]",
+    )
+    step_nursery_tray_qty = fields.Float(string="Cantidad de bandejas", digits="Product Unit of Measure")
+
+    @api.depends("duration")
+    def _compute_nursery_hours_worked(self):
+        for line in self:
+            line.step_nursery_hours_worked = line.duration / 60
+
+    @api.constrains("step_nursery_shift_number", "step_nursery_tray_qty", "step_nursery_tray_product_id")
+    def _check_nursery_time_detail(self):
+        for line in self:
+            tray = line.step_nursery_tray_product_id
+            qty = line.step_nursery_tray_qty
+            if line.step_nursery_shift_number < 0 or not isfinite(qty) or qty < 0:
+                raise ValidationError(_("El turno y la cantidad de bandejas no pueden ser negativos."))
+            if (qty and not tray) or (tray and not tray.step_nursery_returnable_tray):
+                raise ValidationError(_("Seleccione un producto de bandejas del maestro."))
 
 
 class NurseryEvent(models.Model):

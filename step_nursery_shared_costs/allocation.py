@@ -133,13 +133,22 @@ class CostRun(models.Model):
         sources = self._sources(column)
         if not sources:
             raise UserError(_("No hay cargos del supra centro en esta semana."))
-        rules = {rule.labor_id.id: rule.driver_id for rule in self.parent_id.step_cost_rule_ids}
+        rules = self.parent_id.step_cost_rule_ids
+        by_product = {rule.labor_id.id: rule.driver_id for rule in rules if rule.labor_id}
+        by_category = {rule.category_id.id: rule.driver_id for rule in rules if rule.category_id}
         by_driver, rows, source_snapshot = {}, [], []
         for source in sources:
             labor = source.step_cost_labor_id or source.product_id.product_tmpl_id
-            driver = rules.get(labor.id)
+            driver = by_product.get(labor.id)
+            category = source.product_id.categ_id
+            while not driver and category and not source.step_cost_labor_id:
+                driver = by_category.get(category.id)
+                if not driver:
+                    category = category.parent_id
             if not driver:
-                raise UserError(_("Asigne una labor con driver al cargo «%s» antes de repartir.") % source.display_name)
+                raise UserError(_("Configure un driver para la labor, producto o categoría del cargo «%s» antes de repartir.")
+                                % source.display_name)
+            category_id = category.id if labor.id not in by_product else False
             if driver.id not in by_driver:
                 by_driver[driver.id] = self._driver_weights(driver, children)
             weights, total = by_driver[driver.id]
@@ -154,10 +163,13 @@ class CostRun(models.Model):
                           else self.currency_id.round(-source.amount * cumulative / total))
                 share = target - assigned
                 assigned = target
-                rows.append({
+                row = {
                     "source_id": source.id, "center_id": child_id, "labor_id": labor.id, "driver_id": driver.id,
                     "quantity": weight, "total_quantity": total, "amount": share,
-                })
+                }
+                if category_id:
+                    row["category_id"] = category_id
+                rows.append(row)
         fingerprint = hashlib.sha256(json.dumps([source_snapshot, rows], sort_keys=True).encode()).hexdigest()
         return sources, rows, fingerprint
 
@@ -250,8 +262,9 @@ class CostRunLine(models.Model):
                                 check_company=True, index=True)
     center_id = fields.Many2one("account.analytic.account", string="Centro hijo", required=True,
                                 ondelete="restrict", check_company=True)
-    labor_id = fields.Many2one("product.template", string="Labor", required=True,
+    labor_id = fields.Many2one("product.template", string="Labor o producto", required=True,
                                ondelete="restrict", check_company=True)
+    category_id = fields.Many2one("product.category", string="Regla de categoría", ondelete="restrict")
     driver_id = fields.Many2one("step.sawmill.costing.driver", string="Driver", required=True,
                                 ondelete="restrict", check_company=True)
     quantity = fields.Float(string="Cantidad del hijo", digits=(16, 4))

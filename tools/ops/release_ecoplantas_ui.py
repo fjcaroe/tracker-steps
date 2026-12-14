@@ -133,11 +133,15 @@ def assert_versions(database, source, release_modules=MODULES):
     return current, desired
 
 
-def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TABLES):
+def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TABLES, *,
+           review_checks=None, backup_root=Path("/opt/steps_backups")):
     proof = json.loads((stage / "result.json").read_text())
     assert proof["commit"] == commit and proof["test_count"] >= 14
     required = REQUIRED_BROWSER
-    if release_modules == (MODULE,):
+    if review_checks is not None:
+        required = review_checks
+        assert modules(TARGET["database"]) == proof["browser"]["source_modules"]
+    elif release_modules == (MODULE,):
         required = {"cycle_stage"}
     else:
         assert proof["pilot"]["exercise"]["cycle"]["delivered_net"] == 8500
@@ -161,7 +165,7 @@ def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TAB
     cfg = config(conf)
     user = get_user(service)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    backup = Path("/opt/steps_backups") / ("ecoplantas-ui-" + stamp)
+    backup = backup_root / ("ecoplantas-ui-" + stamp)
     backup.mkdir(mode=0o700)
     shutil.copy2(conf, backup / "development.conf")
     (backup / "development.conf").chmod(0o600)
