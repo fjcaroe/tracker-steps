@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 from lxml import etree
 
-from odoo import Command
+from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form, TransactionCase, tagged
 from odoo.tools.safe_eval import safe_eval
@@ -91,6 +91,40 @@ class TestNursery(TransactionCase):
         self.assertEqual(component.step_nursery_standard_component_total, 0)
         self.assertEqual(mo.step_nursery_standard_tray_cost, 4)
         self.assertEqual(component.step_nursery_catalog_cost, 24)
+
+    def test_panel_uses_recorded_tray_capacity_and_cavities(self):
+        self.company.step_nursery_company = True
+        panel = self.env["step.nursery.operational.panel"].create({})
+        plan = self._plan()
+        plan.greenhouse_id = self.location
+        first = fields.Date.to_date("2027-01-01")
+        last = first + timedelta(days=1)
+        self.env["step.nursery.slot"].create({
+            "plan_id": plan.id, "location_id": self.location.id,
+            "start_date": first, "end_date": first, "trays": 6,
+        })
+        self.assertAlmostEqual(panel._location_rate(plan, first, last, "greenhouse_id"), 6 / 20)
+
+        center = self.env["mrp.workcenter"].create({"name": "QA Siembra", "company_id": self.company.id})
+        self.env["mrp.routing.workcenter"].create({
+            "name": "Siembra", "workcenter_id": center.id, "bom_id": self.bom.id,
+            "step_nursery_kpi_stage": "sow",
+        })
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        order = plan.production_id.workorder_ids
+        start = datetime(2027, 1, 1, 9)
+        end = start + timedelta(hours=1)
+        order.write({"state": "done", "date_start": start, "date_finished": end,
+                     "step_nursery_seeds_used": 280})
+        self.tray.write({"step_nursery_returnable_tray": True, "step_nursery_tray_cells": 128})
+        loss = self.env["mrp.workcenter.productivity.loss"].search([("loss_type", "=", "productive")], limit=1)
+        self.env["mrp.workcenter.productivity"].create({
+            "workorder_id": order.id, "workcenter_id": center.id, "loss_id": loss.id,
+            "date_start": start, "date_end": end,
+            "step_nursery_tray_product_id": self.tray.id, "step_nursery_tray_qty": 2,
+        })
+        self.assertEqual(panel._sowing_losses(plan.production_id, start, end + timedelta(seconds=1)), (24, 256))
 
     def test_cycle_stages_schedule_backward_from_the_delivery_day(self):
         workcenter = self.env["mrp.workcenter"].create({"name": "QA Etapas vivero", "company_id": self.company.id})
