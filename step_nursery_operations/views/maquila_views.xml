@@ -150,10 +150,19 @@
         <field name="name">Cobros de maquila</field><field name="res_model">step.nursery.service.bill</field>
         <field name="view_mode">list,form</field>
     </record>
-    <menuitem id="menu_nursery_custody" name="Semilla en custodia" parent="menu_nursery_root"
-              action="action_nursery_custody" sequence="21"/>
-    <menuitem id="menu_nursery_service_bill" name="Cobros de maquila" parent="menu_nursery_root"
-              action="action_nursery_service_bill" groups="account.group_account_invoice" sequence="27"/>
+    <record id="action_nursery_maquila_manufacturing" model="ir.actions.act_window">
+        <field name="name">Órdenes de fabricación de maquila</field>
+        <field name="res_model">mrp.production</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('step_nursery_custody_id', '!=', False)]</field>
+    </record>
+    <menuitem id="menu_nursery_maquila" name="Maquila" parent="menu_nursery_root" sequence="21"/>
+    <menuitem id="menu_nursery_custody" name="Semilla en custodia" parent="menu_nursery_maquila"
+              action="action_nursery_custody" sequence="10"/>
+    <menuitem id="menu_nursery_maquila_manufacturing" name="Órdenes de fabricación" parent="menu_nursery_maquila"
+              action="action_nursery_maquila_manufacturing" groups="mrp.group_mrp_user" sequence="20"/>
+    <menuitem id="menu_nursery_service_bill" name="Cobros de maquila" parent="menu_nursery_maquila"
+              action="action_nursery_service_bill" groups="account.group_account_invoice" sequence="30"/>
     <record id="paper_nursery_package" model="report.paperformat">
         <field name="name">Etiqueta de bandeja 100 × 60 mm</field>
         <field name="format">custom</field>
