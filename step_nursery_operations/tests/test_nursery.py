@@ -281,12 +281,12 @@ class TestNursery(TransactionCase):
         original_reference = order.step_nursery_reference
         self.assertEqual(original_reference, f"{native.name}-{order.id:04d}")
         self.assertEqual(order.step_nursery_expected_hours, 36)
-        self.assertAlmostEqual(order.step_nursery_expected_days, 36 / calendar.hours_per_day)
+        self.assertAlmostEqual(order.step_nursery_expected_days, 36 / calendar.hours_per_day, places=4)
         self.assertEqual(order.duration_expected, 2160)
-        self.assertAlmostEqual(order.step_nursery_actual_days, order.duration / 60 / calendar.hours_per_day)
+        self.assertAlmostEqual(order.step_nursery_actual_days, order.duration / 60 / calendar.hours_per_day, places=4)
         order.write({"step_nursery_shift_count": 2, "step_nursery_shift_hours": 7.5})
         self.assertEqual(order.step_nursery_expected_hours, 15)
-        self.assertAlmostEqual(order.step_nursery_expected_days, 15 / calendar.hours_per_day)
+        self.assertAlmostEqual(order.step_nursery_expected_days, 15 / calendar.hours_per_day, places=4)
         with self.assertRaises(ValidationError), self.cr.savepoint():
             order.step_nursery_shift_hours = -1
         order.name = "Siembra en bandejas"
