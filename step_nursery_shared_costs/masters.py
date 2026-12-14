@@ -27,7 +27,7 @@ class AnalyticAccount(models.Model):
         "account.analytic.account", "step_cost_parent_id", string="Centros hijos",
     )
     step_cost_rule_ids = fields.One2many(
-        "step.nursery.cost.rule", "parent_id", string="Labores y drivers", copy=False,
+        "step.nursery.cost.rule", "parent_id", string="Reglas de drivers", copy=False,
     )
 
     @api.constrains("step_cost_pool", "step_cost_parent_id", "company_id", "plan_id", "active")
@@ -73,24 +73,28 @@ class AnalyticAccount(models.Model):
 
 class CostRule(models.Model):
     _name = "step.nursery.cost.rule"
-    _description = "Labor y driver del supra centro"
+    _description = "Regla de driver del supra centro"
     _check_company_auto = True
 
     parent_id = fields.Many2one("account.analytic.account", required=True, ondelete="cascade", check_company=True)
     company_id = fields.Many2one(related="parent_id.company_id", store=True, index=True)
     labor_id = fields.Many2one(
-        "product.template", string="Labor", required=True, ondelete="restrict",
-        check_company=True, domain="[('type', '=', 'service')]",
+        "product.template", string="Labor o producto", ondelete="restrict", check_company=True,
     )
+    category_id = fields.Many2one("product.category", string="Categoría", ondelete="restrict")
     driver_id = fields.Many2one("step.sawmill.costing.driver", string="Driver", required=True,
                                 ondelete="restrict", check_company=True)
-    _sql_constraints = [("parent_labor_unique", "unique(parent_id, labor_id)", "La labor ya tiene driver en este centro.")]
+    _sql_constraints = [
+        ("parent_labor_unique", "unique(parent_id, labor_id)", "El producto ya tiene driver en este centro."),
+        ("parent_category_unique", "unique(parent_id, category_id)", "La categoría ya tiene driver en este centro."),
+        ("one_source", "CHECK ((labor_id IS NULL) <> (category_id IS NULL))",
+         "Seleccione una labor o producto, o una categoría."),
+    ]
 
-    @api.constrains("parent_id", "labor_id", "driver_id")
+    @api.constrains("parent_id")
     def _check_cost_rule(self):
-        for rule in self:
-            if not rule.parent_id.step_cost_pool or rule.labor_id.type != "service":
-                raise ValidationError(_("Seleccione un supra centro y una labor del catálogo de servicios."))
+        if any(not rule.parent_id.step_cost_pool for rule in self):
+            raise ValidationError(_("Seleccione un supra centro de costo."))
 
 
 class DriverMeasure(models.Model):

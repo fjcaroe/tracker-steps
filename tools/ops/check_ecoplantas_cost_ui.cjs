@@ -59,7 +59,7 @@ async function main() {
         await save("carga-drivers");
         await openMenu("Centros de costo");
         await page.locator(".o_list_view .o_data_row").filter({ hasText: poolName }).click();
-        await page.getByText("Labores y drivers", { exact: true }).click();
+        await page.getByText("Reglas de drivers", { exact: true }).click();
         await page.getByText("Superficie atendida [DEMO]", { exact: true }).waitFor();
         await save("centro-padre");
         await page.getByText("Centros hijos", { exact: true }).click();

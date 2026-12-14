@@ -288,6 +288,65 @@ class TestNursery(TransactionCase):
         self.assertIn('name="step_nursery_reference"', form)
         self.assertIn('name="step_nursery_expected_days"', form)
 
+    def test_weekly_costs_choose_an_explicit_labor_product_or_nearest_category_driver(self):
+        env = self.env
+        plan = env.ref("analytic.analytic_plan_projects")
+        accounts = env["account.analytic.account"]
+        center_values = {"plan_id": plan.id, "company_id": self.company.id}
+        parent = accounts.create(dict(center_values, name="QA Centro padre", step_cost_pool=True))
+        north, south = accounts.create([
+            dict(center_values, name=name, step_cost_parent_id=parent.id)
+            for name in ("QA Norte", "QA Sur")
+        ])
+        labor = env["product.product"].create({"name": "Riego QA", "type": "service"})
+        other_labor = env["product.product"].create({"name": "Labor sin driver QA", "type": "service"})
+        root_category = env["product.category"].create({"name": "Insumos QA"})
+        category = env["product.category"].create({"name": "Semillas QA", "parent_id": root_category.id})
+        self.seed.categ_id = category
+        self.tray.categ_id = category
+        hours, volume, percent = env["step.sawmill.costing.driver"].create([
+            {"name": name, "company_id": self.company.id}
+            for name in ("QA Horas", "QA Volumen", "QA Porcentaje")
+        ])
+        env["step.nursery.cost.rule"].create([
+            {"parent_id": parent.id, "labor_id": labor.product_tmpl_id.id, "driver_id": hours.id},
+            {"parent_id": parent.id, "labor_id": self.seed.product_tmpl_id.id, "driver_id": percent.id},
+            {"parent_id": parent.id, "category_id": category.id, "driver_id": volume.id},
+            {"parent_id": parent.id, "category_id": root_category.id, "driver_id": hours.id},
+        ])
+        week = "2026-11-02"
+        env["step.nursery.cost.measure"].create([
+            {"week_start": week, "company_id": self.company.id, "center_id": center.id,
+             "driver_id": driver.id, "quantity": quantity}
+            for driver, quantities in ((hours, (1, 4)), (percent, (2, 3)), (volume, (4, 1)))
+            for center, quantity in zip((north, south), quantities)
+        ])
+        common = {plan._column_name(): parent.id, "date": week, "company_id": self.company.id, "amount": -100}
+        explicit, product, most_specific = env["account.analytic.line"].create([
+            dict(common, name="Labor del cargo", product_id=self.seed.id, step_cost_labor_id=labor.product_tmpl_id.id),
+            dict(common, name="Producto del cargo", product_id=self.seed.id),
+            dict(common, name="Categoría del cargo", product_id=self.tray.id),
+        ])
+        run = env["step.nursery.cost.run"].create({"parent_id": parent.id, "week_start": week})
+        run.action_preview()
+        self.assertEqual(run.cost_total, 300)
+        self.assertEqual(
+            [(row.source_id, row.driver_id, row.category_id.id, row.amount)
+             for row in run.line_ids if row.center_id == north],
+            [(explicit, hours, False, 20), (product, percent, False, 40), (most_specific, volume, category.id, 80)],
+        )
+        explicit.step_cost_labor_id = other_labor.product_tmpl_id
+        with self.assertRaisesRegex(UserError, "Configure un driver"):
+            run.action_preview()
+        explicit.step_cost_labor_id = labor.product_tmpl_id
+        run.action_confirm()
+        self.assertEqual(run.state, "done")
+        self.assertEqual(len(run.item_ids), 9)
+        self.assertEqual(sum(run.item_ids.mapped("amount")), 0)
+        run.action_reverse()
+        self.assertEqual(run.state, "reversed")
+        self.assertEqual(len(run.item_ids.filtered("step_cost_is_reversal")), 9)
+
     def test_sales_schedule_uses_four_native_pickings(self):
         plan = self._plan(quantity=100000)
         line = plan.sale_line_id
