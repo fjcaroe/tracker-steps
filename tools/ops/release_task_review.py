@@ -131,9 +131,11 @@ def main():
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
     parser.add_argument("commit")
     parser.add_argument("--company-id", type=int, required=True)
+    parser.add_argument("--backend-commit", required=True)
     parser.add_argument("--web-commit", required=True)
     args = parser.parse_args()
-    assert os.geteuid() == 0 and all(re.fullmatch(r"[a-f0-9]{40}", value) for value in (args.commit, args.web_commit))
+    revisions = (args.commit, args.backend_commit, args.web_commit)
+    assert os.geteuid() == 0 and all(re.fullmatch(r"[a-f0-9]{40}", revision) for revision in revisions)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
     run_id = "tk" + args.commit[:8]
     stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
@@ -151,14 +153,16 @@ def main():
                 inspect(config, database, user, folder, args.company_id, apply=True)
                 assert modules(DATABASE) == installed
                 return {"passed": sorted(CHECKS), "source_modules": installed, "web": web_proof,
-                        "web_commit": args.web_commit, "tool": tool, "company_id": args.company_id,
+                        "web_commit": args.web_commit, "backend_commit": args.backend_commit,
+                        "tool": tool, "company_id": args.company_id,
                         "nginx_sha256": file_hash(VHOST)}
 
             check(run_id, commit=args.commit, upgrade_modules=(MODULE,), review=review,
                   protected_tables=PROTECTED_TABLES, test_module=MODULE)
         else:
             proof = json.loads((stage / "result.json").read_text())["browser"]
-            assert proof["tool"] == tool and proof["company_id"] == args.company_id and proof["web_commit"] == args.web_commit
+            assert proof["tool"] == tool and proof["company_id"] == args.company_id
+            assert (proof["backend_commit"], proof["web_commit"]) == (args.backend_commit, args.web_commit)
             if args.action == "deploy":
                 assert not release.exists() and file_hash(VHOST) == proof["nginx_sha256"]
                 assert web_fingerprints(web) == proof["web"]
