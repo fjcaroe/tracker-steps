@@ -25,13 +25,13 @@ class TestStepsMaq(HttpCase):
         })
         cls.entries = env["step.hrs.machinery"].with_user(cls.user).with_company(cls.company)
         category = env["fleet.vehicle.model.category"].create({"name": "Steps MAQ QA"})
-        category.step_fuel_liters_per_hour = 2
+        category.with_company(cls.company).step_fuel_liters_per_hour = 2
         brand = env["fleet.vehicle.model.brand"].create({"name": "Steps MAQ QA"})
         model = env["fleet.vehicle.model"].create({
             "name": "Equipo Steps MAQ", "brand_id": brand.id, "category_id": category.id,
         })
         cls.vehicle = env["fleet.vehicle"].create({
-            "model_id": model.id, "company_id": cls.company.id, "es_maquina": True,
+            "model_id": model.id, "category_id": category.id, "company_id": cls.company.id, "es_maquina": True,
             "driver_id": cls.user.partner_id.id,
         })
         cls.operator = env["hr.employee"].create({
