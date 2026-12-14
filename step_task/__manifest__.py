@@ -17,7 +17,7 @@
     'author': "Steps Consulting",
     'website': "https://stepsapp.cl",
     'category': 'Operations/Agriculture',
-    'version': '18.0.1.4.0',
+    'version': '18.0.1.5.0',
     'license': 'LGPL-3',
     'depends': [
         'base',
@@ -26,6 +26,7 @@
         'hr',
         'hr_attendance',
         'account',
+        'mrp',
         'step_hr',
     ],
     'data': [
@@ -34,6 +35,7 @@
         'views/task_dashboard_views.xml',
         'views/res_company_views.xml',
         'views/step_tarja_task_views.xml',
+        'views/nursery_order_views.xml',
         'views/menu_views.xml',
         'wizard/task_report_wizards.xml',
     ],

@@ -1,0 +1,60 @@
+<odoo>
+    <record id="view_task_form_nursery_order" model="ir.ui.view">
+        <field name="name">step.tarja.task.form.nursery.order</field>
+        <field name="model">step.tarja</field>
+        <field name="inherit_id" ref="view_step_tarja_task_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/group[1]/group[1]/field[@name='tarja_type']" position="before">
+                <field name="company_id" invisible="1"/>
+                <field name="task_nursery_enabled" invisible="1"/>
+                <field name="task_parent_domain" invisible="1"/>
+                <field name="task_order_scope" invisible="not task_nursery_enabled" readonly="mobile_status == 'sent'"/>
+                <field name="task_parent_cost_id" domain="task_parent_domain" options="{'no_create': True}"
+                       invisible="task_order_scope != 'general' or not task_nursery_enabled"
+                       required="task_order_scope == 'general'" readonly="mobile_status == 'sent'"/>
+                <field name="task_production_id" domain="[('company_id', '=', company_id), ('state', '!=', 'cancel')]"
+                       options="{'no_create': True}" invisible="task_order_scope != 'detailed' or not task_nursery_enabled"
+                       readonly="mobile_status == 'sent'"/>
+                <field name="task_workorder_id" domain="[('production_id', '=', task_production_id), ('state', '!=', 'cancel')]"
+                       options="{'no_create': True}" invisible="task_order_scope != 'detailed' or not task_nursery_enabled"
+                       readonly="not task_production_id or mobile_status == 'sent'"/>
+            </xpath>
+            <xpath expr="//field[@name='tarja_registry']/list/field[@name='cost_id']" position="attributes">
+                <attribute name="column_invisible">parent.task_order_scope == 'general'</attribute>
+            </xpath>
+            <xpath expr="//sheet/group[1]/group[1]/field[@name='op_number']" position="attributes">
+                <attribute name="invisible">task_nursery_enabled and task_order_scope</attribute>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_activities_form_nursery_order" model="ir.ui.view">
+        <field name="name">step.tarja.form.activities.nursery.order</field>
+        <field name="model">step.tarja</field>
+        <field name="inherit_id" ref="step_hr.view_step_tarja_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/group[1]/group[1]/field[@name='salary_id']" position="before">
+                <field name="task_nursery_enabled" invisible="1"/>
+                <field name="task_parent_domain" invisible="1"/>
+                <field name="task_order_scope" invisible="not task_nursery_enabled" readonly="state == 'conta'"/>
+                <field name="task_parent_cost_id" domain="task_parent_domain" options="{'no_create': True}"
+                       invisible="task_order_scope != 'general' or not task_nursery_enabled"
+                       required="task_order_scope == 'general'" readonly="state == 'conta'"/>
+                <field name="task_production_id" domain="[('company_id', '=', company_id), ('state', '!=', 'cancel')]"
+                       options="{'no_create': True}" invisible="task_order_scope != 'detailed' or not task_nursery_enabled"
+                       readonly="state == 'conta'"/>
+                <field name="task_workorder_id" domain="[('production_id', '=', task_production_id), ('state', '!=', 'cancel')]"
+                       options="{'no_create': True}" invisible="task_order_scope != 'detailed' or not task_nursery_enabled"
+                       readonly="not task_production_id or state == 'conta'"/>
+            </xpath>
+            <xpath expr="//page[@name='tarja_registry']//list/field[@name='cost_id']" position="attributes">
+                <attribute name="column_invisible">parent.task_order_scope == 'general'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='tarja_line']//list/field[@name='cost_id']" position="attributes">
+                <attribute name="column_invisible">parent.task_order_scope == 'general'</attribute>
+            </xpath>
+            <xpath expr="//page[@name='tarja_cost_line']//list/field[@name='cost_id']" position="attributes">
+                <attribute name="column_invisible">parent.task_order_scope == 'general'</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>

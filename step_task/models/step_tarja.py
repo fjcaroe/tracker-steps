@@ -271,6 +271,14 @@ class StepTarja(models.Model):
                 continue
             if not record.tarja_registry:
                 raise UserError(_('La OT %s no tiene líneas para transmitir.', record.display_name))
+            if record.task_order_scope:
+                record._task_transmit_nursery()
+                try:
+                    with self.env.cr.savepoint():
+                        record._task_sync_attendance()
+                except (UserError, ValueError):
+                    pass
+                continue
             record._task_consolidate_lines()
             try:
                 record._task_build_costing_lines()

@@ -105,10 +105,15 @@ class StepTaskApi(http.Controller):
             'statusKey': record.mobile_status or 'progress',
             'hrOrdinarias': record.hr_ordinarias,
             'hrExtras': record.hr_extras,
+            'task_scope': record.task_order_scope or None,
+            'parent_cost_id': record.task_parent_cost_id.id or None,
+            'production_id': record.task_production_id.id or None,
+            'workorder_id': record.task_workorder_id.id or None,
         }
 
     def _reference_data(self, resource, query='', limit=200):
         company = request.env.company
+        nursery = request.env['step.tarja']._task_nursery_for(company)
         query = (query or '').strip()
         limit = max(1, min(int(limit or 200), 5000))
         specs = {
@@ -121,9 +126,15 @@ class StepTaskApi(http.Controller):
             'labors': ('product.template', [('is_labor', '=', True)]),
             'contractors': ('res.partner', [('is_company', '=', True)]),
         }
+        if nursery:
+            specs['productions'] = ('mrp.production', [('company_id', '=', company.id), ('state', '!=', 'cancel')])
+            specs['workorders'] = ('mrp.workorder', [('production_id.company_id', '=', company.id),
+                                                     ('state', '!=', 'cancel')])
         if resource not in specs:
             raise UserError(_('Maestro no soportado: %s', resource))
         model_name, domain = specs[resource]
+        if resource in ('productions', 'workorders') and not request.env[model_name].has_access('read'):
+            return []
         if query:
             domain = domain + [('name', 'ilike', query)]
         records = request.env[model_name].search(domain, order='name, id', limit=limit)
@@ -150,9 +161,12 @@ class StepTaskApi(http.Controller):
         if resource == 'cost_centers':
             return [self._item(
                 record,
+                is_parent=bool(nursery and record.company_id == company and record.step_cost_pool),
                 farm_id=record.fundo_id.id if 'fundo_id' in record._fields and record.fundo_id else False,
                 variety_id=record.variedad_id.id if 'variedad_id' in record._fields and record.variedad_id else False,
             ) for record in records]
+        if resource == 'workorders':
+            return [self._item(record, production_id=record.production_id.id) for record in records]
         if resource == 'labors':
             return [self._item(
                 record,
@@ -181,6 +195,12 @@ class StepTaskApi(http.Controller):
             '|', ('mobile_work_order', '=', reference), ('mobile_uid', '=', reference),
         ], limit=1)
         if order:
+            if order_data.get('task_scope') and self._nursery_order_values(order_data) != {
+                'task_order_scope': order.task_order_scope,
+                **{field: order[field].id for field in ('task_parent_cost_id', 'task_production_id', 'task_workorder_id')
+                   if order[field]},
+            }:
+                raise ValidationError(_('El alcance de la orden recibida difiere del registro original.'))
             return order
 
         own = (order_data.get('contractor') or '').strip().lower() in ('', 'propio')
@@ -212,6 +232,7 @@ class StepTaskApi(http.Controller):
             'op_number': str(order_data.get('op_number') or '') or model._step_task_week_op(),
             'hora_inicio': started,
         }
+        values.update(self._nursery_order_values(order_data))
         if own:
             values['salary_id'] = crew.id
         else:
@@ -220,6 +241,29 @@ class StepTaskApi(http.Controller):
         # ``step.tarja.create`` fuerza folio/name por secuencia según tarja_type;
         # la app se referencia siempre por ``mobile_work_order``.
         return model.create(values)
+
+    def _nursery_order_values(self, data):
+        scope = data.get('task_scope')
+        if not scope:
+            return {}
+        if scope not in ('general', 'detailed'):
+            raise ValidationError(_('El alcance de OT debe ser General o Detallada.'))
+        values = {'task_order_scope': scope}
+        for key, field, model in (
+            ('parent_cost_id', 'task_parent_cost_id', 'account.analytic.account'),
+            ('production_id', 'task_production_id', 'mrp.production'),
+            ('workorder_id', 'task_workorder_id', 'mrp.workorder'),
+        ):
+            raw = data.get(key)
+            if raw:
+                if not isinstance(raw, int) or isinstance(raw, bool) or raw <= 0:
+                    raise ValidationError(_('Las referencias de la orden deben venir del maestro de Odoo.'))
+                record = request.env[model].browse(raw).exists()
+                if not record:
+                    raise ValidationError(_('Una referencia de la orden ya no existe. Actualice los maestros.'))
+                record.check_access('read')
+                values[field] = record.id
+        return values
 
     def _sync_record(self, data):
         client_uuid = str(data.get('client_uuid') or data.get('id') or '').strip()
@@ -253,6 +297,8 @@ class StepTaskApi(http.Controller):
             cost = self._find_exact('account.analytic.account', data.get('cost_center'))
 
         order = self._get_or_create_order(data)
+        if order.task_order_scope == 'general':
+            cost = request.env['account.analytic.account']
         contract = request.env['hr.contract'].search(
             [('employee_id', '=', worker.id), ('state', '=', 'open')], limit=1)
         if not contract:
@@ -321,6 +367,7 @@ class StepTaskApi(http.Controller):
     @http.route('/api/task/bootstrap', type='http', auth='user', methods=['GET'], csrf=False, sitemap=False)
     def bootstrap(self, **kwargs):
         try:
+            nursery = request.env['step.tarja']._task_nursery_for(request.env.company)
             orders = request.env['step.tarja'].search([
                 ('company_id', '=', request.env.company.id),
             ], order='date desc, id desc', limit=100)
@@ -336,6 +383,9 @@ class StepTaskApi(http.Controller):
                 'species': self._reference_data('species'),
                 'varieties': self._reference_data('varieties'),
                 'cost_centers': self._reference_data('cost_centers'),
+                'nursery_orders': nursery,
+                'productions': self._reference_data('productions') if nursery else [],
+                'workorders': self._reference_data('workorders') if nursery else [],
                 'labors': self._reference_data('labors'),
                 'contractors': self._reference_data('contractors'),
                 'orders': [self._order(record) for record in orders],
