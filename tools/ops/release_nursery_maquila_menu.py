@@ -21,6 +21,7 @@ REVIEW_CHECKS = CHECKS | {"maquila_custody", "maquila_manufacturing", "maquila_b
 def verify(config, database, user, stage, company_id, *, live):
     inspect(config, database, user, stage, company_id, live=live)
     source = f"""
+from lxml import etree
 from odoo.tools.safe_eval import safe_eval
 
 company = env['res.company'].browse({company_id})
@@ -30,11 +31,15 @@ operator = env(user=operators[:1].id, su=False, context=dict(env.context, allowe
 parent = operator.ref('step_nursery_operations.menu_nursery_maquila')
 visible = operator['ir.ui.menu']._visible_menu_ids()
 assert parent.id in visible
-for name in ('custody', 'maquila_manufacturing'):
+for name, model, required_field in (
+    ('custody', 'step.nursery.custody', 'owner_id'),
+    ('maquila_manufacturing', 'mrp.production', 'step_nursery_custody_id'),
+):
     menu = operator.ref('step_nursery_operations.menu_nursery_' + name)
-    assert menu.parent_id == parent and menu.id in visible
-    target = operator[menu.action.res_model]
-    assert target.get_view(view_type='form')['arch']
+    assert menu.parent_id == parent and menu.id in visible and menu.action.res_model == model, name
+    target = operator[model]
+    form = etree.fromstring(target.get_view(view_type='form')['arch'])
+    assert form.xpath("//field[@name=$name]", name=required_field), (model, required_field)
     if menu.action.domain:
         target.search(safe_eval(menu.action.domain), limit=1).read(['display_name'])
 group = env.ref('account.group_account_invoice')
@@ -45,8 +50,10 @@ if biller:
     billing = env(user=biller.id, su=False, context=operator.context)
     assert billing_menu.id in billing['ir.ui.menu']._visible_menu_ids()
 else:
-    billing = env
-assert 'action_create_invoice' in billing[billing_menu.action.res_model].get_view(view_type='form')['arch']
+    billing = env(context=operator.context)
+assert billing_menu.action.res_model == 'step.nursery.service.bill'
+form = etree.fromstring(billing[billing_menu.action.res_model].get_view(view_type='form')['arch'])
+assert form.xpath("//field[@name='partner_id']") and form.xpath("//button[@name='action_create_invoice']")
 print('NURSERY_MAQUILA_OK')
 env.cr.rollback()
 """
