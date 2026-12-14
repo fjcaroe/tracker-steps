@@ -21,6 +21,32 @@
             </field>
         </field>
     </record>
+    <record id="view_nursery_component_consumption" model="ir.ui.view">
+        <field name="name">mrp.workorder.form.nursery.component.consumption</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_manufacturing_workorder_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='components']/field[@name='move_raw_ids']/list/field[@name='product_id']"
+                   position="before">
+                <field name="date" string="Fecha" readonly="1"
+                       column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </xpath>
+            <xpath expr="//page[@name='components']/field[@name='move_raw_ids']/list/field[@name='quantity']"
+                   position="attributes">
+                <attribute name="column_invisible">parent.step_is_nursery_manufacturing</attribute>
+            </xpath>
+            <xpath expr="//page[@name='components']/field[@name='move_raw_ids']/list/field[@name='picked']"
+                   position="attributes">
+                <attribute name="column_invisible">parent.step_is_nursery_manufacturing</attribute>
+            </xpath>
+            <xpath expr="//page[@name='components']/field[@name='move_raw_ids']/list/field[@name='picked']" position="after">
+                <field name="product_uom" string="UdM" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_component_standard" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_component_consumed" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_component_loss" column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </xpath>
+        </field>
+    </record>
     <record id="view_nursery_operational_panel_form" model="ir.ui.view">
         <field name="name">step.nursery.operational.panel.form</field>
         <field name="model">step.nursery.operational.panel</field>

@@ -1,19 +1,26 @@
-"""Review the operational panel on an isolated copy of Desarrollo."""
+"""Certify and publish the operational panel in Desarrollo."""
 
 import argparse
 import fcntl
+import json
+from pathlib import Path
 import os
 import re
 
 from release_nursery_navigation import TABLES
 from release_nursery_review import (
     BACKUP_ROOT, DATABASE, HERE, MODULE, ODOO, PORTAL, TARGET,
-    assert_idle, assert_versions, check, modules, odoo,
+    assert_idle, assert_versions, check, deploy, file_hash, get_user, modules, odoo,
 )
 
 
-def review(config, database, user, stage, company_id):
+CHECKS = {"panel_menu", "panel_form", "panel_filters", "panel_refresh", "component_form"}
+
+
+def review(config, database, user, stage, company_id, *, live):
     source = f"""
+from lxml import etree
+
 company = env['res.company'].browse({company_id}).exists()
 assert company.step_nursery_company
 operators = company.user_ids & env.ref('{MODULE}.group_nursery_operator').users
@@ -35,17 +42,28 @@ assert mo
 panel = model.create({{'period': 'week', 'production_id': mo.id}})
 assert panel.action_refresh()['res_id'] == panel.id
 for title in ('Producción', 'Planificación', 'Costos', 'Calidad', 'Ocupación de invernaderos',
-              'Costo por bandeja', 'Pérdidas · Siembra', 'Estándar'):
+              'Costo por bandeja', 'Pérdidas · Siembra', 'Estándar', 'Producción disponible', 'Rechazo'):
     assert title in panel.panel, title
+workorders = review['mrp.workorder']
+work_form = etree.fromstring(workorders.get_view(view_id=review.ref(
+    'mrp.mrp_production_workorder_form_view_inherit').id, view_type='form')['arch'])
+for field in ('date', 'step_nursery_component_standard', 'step_nursery_component_consumed',
+              'step_nursery_component_loss'):
+    assert work_form.xpath("//page[@name='components']//field[@name=$field]", field=field)
+assert work_form.xpath("//field[@name='step_nursery_seeds_used']")
 env.cr.rollback()
-print('NURSERY_PANEL_REVIEW_VERIFIED')
+print('NURSERY_PANEL_REVIEW_VERIFIED', mo.id)
 """
-    log = stage / "operational-panel-copy.log"
-    assert "NURSERY_PANEL_REVIEW_VERIFIED" in odoo(config, database, user, ODOO, log, source)
+    log = stage / ("operational-panel-live.log" if live else "operational-panel-copy.log")
+    output = odoo(config, database, user, ODOO, log, source)
+    marker, = (line for line in output.splitlines() if line.startswith("NURSERY_PANEL_REVIEW_VERIFIED "))
+    if live:
+        print(marker, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("qa", "deploy", "verify"))
     parser.add_argument("commit")
     parser.add_argument("--company-id", type=int, required=True)
     args = parser.parse_args()
@@ -56,19 +74,31 @@ def main():
     validation.mkdir(mode=0o711, exist_ok=True)
     run_id = "np" + args.commit[:8]
     release_modules = (MODULE,)
+    stage = validation / ("nursery-dev_" + run_id)
+    identity = {"company_id": args.company_id, "tool_sha256": file_hash(Path(__file__))}
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         assert_idle()
-        installed, _ = assert_versions(DATABASE, HERE.parents[1], release_modules)
+        if args.action == "qa":
+            installed, _ = assert_versions(DATABASE, HERE.parents[1], release_modules)
 
-        def verify(config, db, user, work, _port):
-            review(config, db, user, work, args.company_id)
-            assert modules(DATABASE) == installed
-            return {"passed": ["panel_menu", "panel_form", "panel_filters", "panel_refresh"],
-                    "source_modules": installed, "company_id": args.company_id}
+            def verify(config, db, user, work, _port):
+                review(config, db, user, work, args.company_id, live=False)
+                assert modules(DATABASE) == installed
+                return {"passed": sorted(CHECKS), "source_modules": installed, **identity}
 
-        check(run_id, commit=args.commit, upgrade_modules=release_modules, review=verify,
-              protected_tables=TABLES, validation_root=validation)
+            check(run_id, commit=args.commit, upgrade_modules=release_modules, review=verify,
+                  protected_tables=TABLES, validation_root=validation)
+        else:
+            proof = json.loads((stage / "result.json").read_text())
+            assert proof["commit"] == args.commit
+            assert all(proof["browser"][key] == value for key, value in identity.items())
+            if args.action == "deploy":
+                BACKUP_ROOT.mkdir(mode=0o700, exist_ok=True)
+                deploy(stage, args.commit, release_modules, TABLES, review_checks=CHECKS, backup_root=BACKUP_ROOT)
+            receipt = json.loads((stage / "deployed.json").read_text())
+            assert receipt["commit"] == args.commit and modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
+            review(Path(TARGET["config"]), DATABASE, get_user(TARGET["service"]), stage, args.company_id, live=True)
 
 
 if __name__ == "__main__":

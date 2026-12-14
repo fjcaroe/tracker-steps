@@ -24,11 +24,51 @@ class RecipeOperation(models.Model):
 
     step_nursery_kpi_stage = fields.Selection(STAGES, string="Etapa del panel operacional")
 
+    def _nursery_panel_stage(self):
+        if not self:
+            return False
+        self.ensure_one()
+        if self.step_nursery_kpi_stage:
+            return self.step_nursery_kpi_stage
+        name = (self.with_context(lang="en_US").name or "").strip().casefold()
+        return {title.casefold(): key for key, title in STAGES}.get(name) or {
+            "desarrollo y registro": "grow",
+            "germinación y registro": "germination",
+            "preparación de despacho": "dispatch",
+            "siembra y preparación de bandejas": "sow",
+        }.get(name)
+
+
+class NurseryComponentConsumption(models.Model):
+    _inherit = "stock.move"
+
+    step_nursery_component_standard = fields.Float(
+        string="Cantidad estándar", related="product_uom_qty", digits="Product Unit of Measure",
+    )
+    step_nursery_component_consumed = fields.Float(
+        string="Consumido real", digits="Product Unit of Measure", compute="_compute_nursery_component_loss",
+    )
+    step_nursery_component_loss = fields.Float(
+        string="Merma o pérdida", digits="Product Unit of Measure", compute="_compute_nursery_component_loss",
+    )
+
+    @api.depends("state", "picked", "quantity", "product_uom_qty")
+    def _compute_nursery_component_loss(self):
+        for move in self:
+            recorded = move.state == "done" or (move.picked and move.state != "cancel")
+            move.step_nursery_component_consumed = move.quantity if recorded else 0
+            move.step_nursery_component_loss = move.quantity - move.product_uom_qty if recorded else 0
+
 
 class SowingWorkorder(models.Model):
     _inherit = "mrp.workorder"
 
-    step_nursery_kpi_stage = fields.Selection(related="operation_id.step_nursery_kpi_stage")
+    step_nursery_kpi_stage = fields.Selection(STAGES, compute="_compute_nursery_kpi_stage")
+
+    @api.depends("operation_id.step_nursery_kpi_stage", "operation_id.name")
+    def _compute_nursery_kpi_stage(self):
+        for workorder in self:
+            workorder.step_nursery_kpi_stage = workorder.operation_id._nursery_panel_stage()
     step_nursery_seeds_used = fields.Integer(
         string="Semillas utilizadas",
         help="Total de semillas utilizadas en esta OT de siembra para las bandejas registradas.",
@@ -119,7 +159,7 @@ class NurseryOperationalPanel(models.TransientModel):
         return {"label": label, "value": display(value), "detail": detail, "standard": display(standard)}
 
     def _sowing_metrics(self, orders, start, stop, first, last):
-        sowing = orders.workorder_ids.filtered(lambda order: order.operation_id.step_nursery_kpi_stage == "sow")
+        sowing = orders.workorder_ids.filtered(lambda order: order.step_nursery_kpi_stage == "sow")
         productivity = self.env["mrp.workcenter.productivity"].search([
             ("workorder_id", "in", sowing.ids), ("date_start", ">=", start), ("date_start", "<", stop),
             ("date_end", "!=", False), ("step_nursery_tray_qty", ">", 0),
@@ -156,22 +196,37 @@ class NurseryOperationalPanel(models.TransientModel):
         capacity = sum(locations.mapped("step_nursery_tray_capacity"))
         return ratio(occupied_days, capacity * ((last - first).days + 1))
 
-    def _planning(self, plans, start, stop):
+    def _weekly_capacity(self):
+        greenhouses = self.env["step.nursery.plan"].search([
+            ("company_id", "=", self.company_id.id), ("greenhouse_id", "!=", False),
+        ]).greenhouse_id.filtered(lambda location: location.active and location.step_nursery_tray_capacity > 0)
+        return sum(greenhouses.mapped("step_nursery_tray_capacity")) * 7
+
+    def _planning(self, plans, start, stop, first, last):
+        first_week = fields.Date.start_of(first, "week")
+        last_week = fields.Date.start_of(last, "week")
+        week_start, week_stop = self._utc_bounds(first_week, last_week + timedelta(days=6))
         committed = defaultdict(int)
-        for plan in plans.filtered(lambda row: row.promised_at and start <= row.promised_at < stop):
+        for plan in plans.filtered(lambda row: row.promised_at and week_start <= row.promised_at < week_stop):
             local_date = fields.Date.context_today(self, plan.promised_at)
             committed[fields.Date.start_of(local_date, "week")] += plan.tray_count
-        weekly = [self._row(_("Semana del %s", format_date(self.env, week)), trays, _("bandejas"))
-                  for week, trays in sorted(committed.items())]
-        if not weekly:
-            weekly.append(self._row(_("Producción comprometida por semana")))
+        capacity = self._weekly_capacity()
+        weekly = []
+        for offset in range(0, (last_week - first_week).days + 1, 7):
+            week = first_week + timedelta(days=offset)
+            label = _("Semana del %s", format_date(self.env, week))
+            planned = committed[week]
+            available = capacity - planned if capacity else None
+            weekly.extend([
+                self._row(_("Producción comprometida por semana"), planned, _("bandejas"), detail=label),
+                self._row(_("Producción disponible por semana"), available, _("bandejas"), detail=label),
+                self._row(_("Producción disponible por semana (%)"), ratio(available, capacity), "%", detail=label),
+            ])
         try:
             delivery_days = self._delivery_days(plans, start, stop)
         except AccessError:
             delivery_days = []
         return weekly + [
-            self._row(_("Producción disponible por semana"), detail=_("Capacidad semanal por confirmar.")),
-            self._row(_("Producción disponible por semana (%)"), detail=_("Capacidad semanal por confirmar.")),
             self._row(_("Días entre pedido y último despacho"), ratio(sum(delivery_days), len(delivery_days)), _("días")),
         ]
 
@@ -230,7 +285,7 @@ class NurseryOperationalPanel(models.TransientModel):
                                       standard=standard_per_tray(unique) if unique == matching else None))
         greenhouse_orders = orders.workorder_ids.filtered(
             lambda work: work.state == "done" and work.date_finished and start <= work.date_finished < stop
-            and work.operation_id.step_nursery_kpi_stage == "grow"
+            and work.step_nursery_kpi_stage == "grow"
         )
         if not greenhouse_orders:
             rows.append(self._row(_("Costo por invernadero")))
@@ -268,7 +323,56 @@ class NurseryOperationalPanel(models.TransientModel):
         except AccessError:
             return [self._row(_("Costos"), detail=_("Los documentos de origen requieren acceso de lectura."))]
 
-    def _quality(self, orders, start, stop):
+    def _return_rates(self, plans, start, stop):
+        plan_by_line = {plan.sale_line_id.id: plan for plan in plans if plan.cycle_id.cells_per_tray}
+        transfers = self.env["stock.move"].search([
+            ("company_id", "=", self.company_id.id), ("state", "=", "done"),
+            ("date", ">=", start), ("date", "<", stop),
+            "|", ("sale_line_id", "in", list(plan_by_line)),
+            ("origin_returned_move_id.sale_line_id", "in", list(plan_by_line)),
+        ])
+        customers = defaultdict(lambda: [0, set()])
+        unit = self.env.ref("uom.product_uom_unit")
+        for move in transfers:
+            returned = (move.location_id.usage == "customer" and move.location_dest_id.usage != "customer"
+                        and move.origin_returned_move_id.location_dest_id.usage == "customer")
+            delivered = move.location_dest_id.usage == "customer" and move.location_id.usage != "customer"
+            if not (returned or delivered):
+                continue
+            sale_line = (move.origin_returned_move_id.sale_line_id or move.sale_line_id) if returned else move.sale_line_id
+            plan = plan_by_line.get(sale_line.id)
+            if not plan or move.product_id != plan.product_id or move.product_uom.category_id != unit.category_id:
+                continue
+            customer = plan.partner_id.commercial_partner_id
+            customers[customer][1].add(plan.id)
+            if returned:
+                qty = move.product_uom._compute_quantity(move.quantity, unit, round=False)
+                customers[customer][0] += qty if plan.cycle_id.quantity_basis == "trays" else qty / plan.cycle_id.cells_per_tray
+        by_id = {p.id: p for p in plan_by_line.values()}
+        return {
+            customer: ratio(returned, sum(by_id[pid].promised_units / by_id[pid].cycle_id.cells_per_tray
+                                          for pid in plan_ids))
+            for customer, (returned, plan_ids) in customers.items()
+        }
+
+    def _component_losses(self, orders, start, stop):
+        results = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+        moves = orders.move_raw_ids.filtered(
+            lambda move: move.state == "done" and move.date and start <= move.date < stop
+        )
+        for move in moves:
+            operation = move.workorder_id.operation_id or move.operation_id
+            stage = operation._nursery_panel_stage()
+            if stage not in ("substrate", "fill"):
+                continue
+            item = move.product_id
+            actual = move.product_uom._compute_quantity(move.step_nursery_component_consumed, item.uom_id, round=False)
+            planned = move.product_uom._compute_quantity(move.product_uom_qty, item.uom_id, round=False)
+            results[stage][item][0] += actual - planned
+            results[stage][item][1] += actual
+        return results
+
+    def _quality(self, plans, orders, start, stop):
         rows = []
         grouped = defaultdict(lambda: [0, 0])
         events = self.env["step.nursery.event"].search([
@@ -297,15 +401,25 @@ class NurseryOperationalPanel(models.TransientModel):
             rows.append(self._row(_("Mortandad por invernadero")))
         for location, counts in sorted(mortality.items(), key=lambda item: item[0].display_name):
             rows.append(self._row(_("Mortandad · %s", location.display_name), ratio(*counts), "%"))
-        rows.append(self._row(_("Rechazo por cliente"), detail=_("Origen de devoluciones por confirmar.")))
+        returns = self._return_rates(plans, start, stop)
+        if not returns:
+            rows.append(self._row(_("Rechazo por cliente")))
+        for customer, value in sorted(returns.items(), key=lambda item: item[0].display_name):
+            rows.append(self._row(_("Rechazo · %s", customer.display_name), value, "%"))
+        component_losses = self._component_losses(orders, start, stop)
         losses["sow"] = self._sowing_losses(orders, start, stop)
         for key, title in STAGES:
-            rows.append(self._row(_("Pérdidas · %s", title), ratio(*losses[key]), "%"))
+            if component_losses[key]:
+                for item, counts in sorted(component_losses[key].items(), key=lambda pair: pair[0].display_name):
+                    rows.append(self._row(_("Pérdidas · %(stage)s · %(product)s", stage=title,
+                                            product=item.display_name), ratio(*counts), "%"))
+            else:
+                rows.append(self._row(_("Pérdidas · %s", title), ratio(*losses[key]), "%"))
         return rows
 
     def _sowing_losses(self, orders, start, stop):
         sowing = orders.workorder_ids.filtered(
-            lambda order: order.operation_id.step_nursery_kpi_stage == "sow"
+            lambda order: order.step_nursery_kpi_stage == "sow"
             and order.step_nursery_seeds_used > 0
         )
         losses = actual_cells = 0
@@ -336,7 +450,7 @@ class NurseryOperationalPanel(models.TransientModel):
         seen = set()
         for line in measurements:
             check = line.check_id
-            stage = (check.workorder_id.operation_id or check.operation_id).step_nursery_kpi_stage
+            stage = (check.workorder_id.operation_id or check.operation_id)._nursery_panel_stage()
             basis = {"germination": "plant", "grow": "plant", "sort": "plant", "dispatch": "tray"}.get(stage)
             if not basis or check.step_nursery_quality_product_mismatch or line.measurement_uom_id.step_quality_basis != basis:
                 continue
@@ -375,9 +489,9 @@ class NurseryOperationalPanel(models.TransientModel):
                 self._row(_("Utilización de cámara de germinación"),
                           self._location_rate(plans, first, last, "chamber_id"), "%"),
             ], False),
-            (_("Planificación"), self._planning(plans, start, stop), False),
+            (_("Planificación"), self._planning(plans, start, stop, first, last), False),
             (_("Costos"), self._cost_rows(plans, orders, start, stop), True),
-            (_("Calidad"), self._quality(orders, start, stop), False),
+            (_("Calidad"), self._quality(plans, orders, start, stop), False),
         ]
         self.write({"date_from": first, "date_to": last, "panel": self.env["ir.qweb"]._render(
             "step_nursery_operations.nursery_operational_panel_tables", {"sections": sections},

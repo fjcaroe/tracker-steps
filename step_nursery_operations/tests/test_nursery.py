@@ -125,6 +125,43 @@ class TestNursery(TransactionCase):
         })
         self.assertEqual(panel._sowing_losses(plan.production_id, start, end + timedelta(seconds=1)), (24, 256))
 
+    def test_panel_uses_weekly_greenhouse_capacity_component_loss_and_sale_returns(self):
+        self.company.step_nursery_company = True
+        panel = self.env["step.nursery.operational.panel"].create({})
+        capacity = panel._weekly_capacity()
+        center = self.env["mrp.workcenter"].create({"name": "QA Sustrato", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Preparación de sustrato", "workcenter_id": center.id, "bom_id": self.bom.id,
+        })
+        plan = self._plan(1024)
+        plan.greenhouse_id = self.location
+        self.assertEqual(panel._weekly_capacity(), capacity + 70)
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        start = datetime(2027, 1, 1, 9)
+        stop = start + timedelta(days=1)
+        move = mo.move_raw_ids.filtered(lambda stock: stock.product_id == self.seed)
+        move.write({"product_uom_qty": 8, "quantity": 10, "operation_id": operation.id})
+        move.write({"state": "done", "date": start})
+        self.assertEqual(move.step_nursery_component_consumed, 10)
+        self.assertEqual(move.step_nursery_component_loss, 2)
+        self.assertEqual(panel._component_losses(mo, start, stop)["substrate"][self.seed], [2, 10])
+
+        stock = self.warehouse.lot_stock_id
+        customer = self.env.ref("stock.stock_location_customers")
+        values = {"name": "QA Rechazo", "product_id": self.plant.id, "product_uom": self.unit.id,
+                  "company_id": self.company.id, "sale_line_id": plan.sale_line_id.id}
+        outgoing = self.env["stock.move"].create(dict(values, location_id=stock.id,
+                                                       location_dest_id=customer.id, product_uom_qty=1024, quantity=1024))
+        outgoing.write({"state": "done", "date": start})
+        returned = self.env["stock.move"].create(dict(
+            values, location_id=customer.id, location_dest_id=stock.id, product_uom_qty=256, quantity=256,
+            origin_returned_move_id=outgoing.id,
+        ))
+        returned.write({"state": "done", "date": start})
+        self.assertEqual(panel._return_rates(plan, start, stop)[self.customer], 0.25)
+
     def test_cycle_stages_schedule_backward_from_the_delivery_day(self):
         workcenter = self.env["mrp.workcenter"].create({"name": "QA Etapas vivero", "company_id": self.company.id})
         prepare, grow = self.env["mrp.routing.workcenter"].create([
