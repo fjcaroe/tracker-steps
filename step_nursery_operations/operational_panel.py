@@ -1,0 +1,321 @@
+from collections import defaultdict
+from datetime import datetime, time, timedelta
+
+import pytz
+
+from odoo import _, fields, models
+from odoo.exceptions import AccessError, UserError
+from odoo.tools import format_amount, format_date, formatLang
+
+
+STAGES = [
+    ("substrate", "Preparación de sustrato"), ("fill", "Llenado de bandejas"),
+    ("sow", "Siembra"), ("germination", "Germinación"), ("grow", "Desarrollo"),
+    ("sort", "Selección y clasificación"), ("dispatch", "Despacho"),
+]
+
+
+def ratio(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+class RecipeOperation(models.Model):
+    _inherit = "mrp.routing.workcenter"
+
+    step_nursery_kpi_stage = fields.Selection(STAGES, string="Etapa del panel operacional")
+
+
+class NurseryOperationalPanel(models.TransientModel):
+    _name = "step.nursery.operational.panel"
+    _description = "Panel operacional de vivero"
+
+    company_id = fields.Many2one("res.company", required=True, default=lambda self: self.env.company, readonly=True)
+    period = fields.Selection([
+        ("yesterday", "Ayer"), ("today", "Hoy"), ("week", "Semana"), ("month", "Mes"),
+        ("quarter", "Trimestre"), ("season", "Temporada"),
+    ], required=True, default="week", string="Período")
+    season_id = fields.Many2one("step.temporada", string="Temporada")
+    partner_id = fields.Many2one("res.partner", string="Cliente")
+    production_id = fields.Many2one("mrp.production", string="Orden de fabricación")
+    species_id = fields.Many2one("step.especie", string="Especie")
+    date_from = fields.Date(string="Desde", readonly=True)
+    date_to = fields.Date(string="Hasta", readonly=True)
+    panel = fields.Html(readonly=True, string="Indicadores")
+
+    def _period_dates(self):
+        self.ensure_one()
+        today = fields.Date.context_today(self)
+        if self.period == "yesterday":
+            return (today - timedelta(days=1),) * 2
+        if self.period == "today":
+            return today, today
+        if self.period == "week":
+            return fields.Date.start_of(today, "week"), fields.Date.end_of(today, "week")
+        if self.period == "month":
+            return fields.Date.start_of(today, "month"), fields.Date.end_of(today, "month")
+        if self.period == "quarter":
+            return fields.Date.start_of(today, "quarter"), fields.Date.end_of(today, "quarter")
+        season = self.season_id
+        season.check_access("read")
+        if season.company_id and season.company_id != self.company_id:
+            raise UserError(_("Seleccione una temporada de la compañía actual."))
+        if not season.start_date or not season.end_date or season.start_date > season.end_date:
+            raise UserError(_("Seleccione una temporada con fechas de inicio y término en el maestro."))
+        return season.start_date, season.end_date
+
+    def _utc_bounds(self, first, last):
+        zone = pytz.timezone(self.env.context.get("tz") or self.env.user.tz or "America/Santiago")
+        return tuple(
+            zone.localize(datetime.combine(day, time.min)).astimezone(pytz.UTC).replace(tzinfo=None)
+            for day in (first, last + timedelta(days=1))
+        )
+
+    def _plans_and_orders(self):
+        domain = [("company_id", "=", self.company_id.id),
+                  ("sale_line_id.order_id.state", "in", ["sale", "done"])]
+        if self.partner_id:
+            domain.append(("sale_line_id.order_id.partner_id.commercial_partner_id", "=",
+                           self.partner_id.commercial_partner_id.id))
+        if self.species_id:
+            domain.append(("cycle_id.species_id", "=", self.species_id.id))
+        if self.period == "season":
+            domain.append(("cycle_id.season_id", "=", self.season_id.id))
+        if self.production_id:
+            domain.append(("production_id", "=", self.production_id.id))
+        plans = self.env["step.nursery.plan"].search(domain)
+        orders = plans.production_id.filtered(lambda order: order.state != "cancel")
+        if not (self.partner_id or self.species_id or self.period == "season"):
+            mo_domain = [("company_id", "=", self.company_id.id), ("state", "!=", "cancel")]
+            if self.production_id:
+                mo_domain.append(("id", "=", self.production_id.id))
+            orders |= self.env["mrp.production"].search(mo_domain)
+        return plans, orders.filtered("step_is_nursery_manufacturing")
+
+    def _row(self, label, value=None, unit=None, *, detail=None, standard=None):
+        def display(number):
+            if number is None:
+                return "—"
+            if unit == "currency":
+                return format_amount(self.env, number, self.company_id.currency_id)
+            if unit == "%":
+                return f"{formatLang(self.env, number * 100, digits=2)} %"
+            return " ".join(part for part in (formatLang(self.env, number, digits=2), unit) if part)
+
+        return {"label": label, "value": display(value), "detail": detail, "standard": display(standard)}
+
+    def _sowing_metrics(self, orders, start, stop, first, last):
+        sowing = orders.workorder_ids.filtered(lambda order: order.operation_id.step_nursery_kpi_stage == "sow")
+        productivity = self.env["mrp.workcenter.productivity"].search([
+            ("workorder_id", "in", sowing.ids), ("date_start", ">=", start), ("date_start", "<", stop),
+            ("date_end", "!=", False), ("step_nursery_tray_qty", ">", 0),
+        ])
+        labor_trays = sum(productivity.mapped("step_nursery_tray_qty"))
+        labor_hours = sum(productivity.mapped("step_nursery_hours_worked"))
+        machining = "step.hrs.machinery.line"
+        machines_rate = None
+        if machining in self.env.registry and "step_maq_workorder_id" in self.env[machining]._fields:
+            machine_rows = self.env[machining]
+            if machine_rows.has_access("read"):
+                machines_rate = self._sowing_machine_rate(machine_rows, productivity, first, last)
+        return machines_rate, ratio(labor_trays, labor_hours / 8)
+
+    def _sowing_machine_rate(self, model, productivity, first, last):
+        rows = model.search([
+            ("step_maq_workorder_id", "in", productivity.workorder_id.ids),
+            ("company_id", "=", self.company_id.id),
+            ("date", ">=", first), ("date", "<=", last),
+            ("hrs_maquina", ">", 0),
+        ])
+        workorders = rows.step_maq_workorder_id
+        trays = sum(productivity.filtered(lambda line: line.workorder_id in workorders).mapped("step_nursery_tray_qty"))
+        return ratio(trays, sum(rows.mapped("hrs_maquina")))
+
+    def _chamber_rate(self, plans, first, last):
+        slots = self.env["step.nursery.slot"].search([
+            ("plan_id", "in", plans.ids), ("location_id", "in", plans.chamber_id.ids),
+            ("start_date", "<=", last), ("end_date", ">=", first),
+        ]).filtered(lambda slot: slot.plan_id.chamber_id == slot.location_id)
+        if not slots:
+            return None
+        occupied_days = sum(slot.trays * ((min(slot.end_date, last) - max(slot.start_date, first)).days + 1)
+                            for slot in slots)
+        capacity = sum(slots.location_id.mapped("step_nursery_tray_capacity"))
+        return ratio(occupied_days, capacity * ((last - first).days + 1))
+
+    def _planning(self, plans, start, stop):
+        committed = defaultdict(int)
+        for plan in plans.filtered(lambda row: row.promised_at and start <= row.promised_at < stop):
+            local_date = fields.Date.context_today(self, plan.promised_at)
+            committed[fields.Date.start_of(local_date, "week")] += plan.tray_count
+        weekly = [self._row(_("Semana del %s", format_date(self.env, week)), trays, _("bandejas"))
+                  for week, trays in sorted(committed.items())]
+        if not weekly:
+            weekly.append(self._row(_("Producción comprometida por semana")))
+        try:
+            delivery_days = self._delivery_days(plans, start, stop)
+        except AccessError:
+            delivery_days = []
+        return weekly + [
+            self._row(_("Producción disponible por semana"), detail=_("Capacidad semanal por confirmar.")),
+            self._row(_("Producción disponible por semana (%)"), detail=_("Capacidad semanal por confirmar.")),
+            self._row(_("Días entre pedido y último despacho"), ratio(sum(delivery_days), len(delivery_days)), _("días")),
+        ]
+
+    def _delivery_days(self, plans, start, stop):
+        delivery_days = []
+        for order in plans.order_id:
+            pickings = order.picking_ids.filtered(lambda picking: picking.picking_type_code == "outgoing")
+            if pickings.filtered(lambda picking: picking.state not in ("done", "cancel")):
+                continue
+            outgoing = pickings.filtered(lambda picking: picking.state == "done" and picking.date_done)
+            dispatched = max(outgoing.mapped("date_done"), default=None)
+            if order.date_order and dispatched and start <= dispatched < stop:
+                day = fields.Date.context_today(self, dispatched)
+                ordered = fields.Date.context_today(self, order.date_order)
+                delivery_days.append((day - ordered).days)
+        return delivery_days
+
+    def _costs(self, plans, orders, start, stop):
+        costs = {}
+        for order in orders.filtered(lambda mo: mo.state == "done" and mo.date_finished
+                                     and start <= mo.date_finished < stop):
+            try:
+                values = order._step_nursery_cost_values()
+            except (UserError, AccessError):
+                continue
+            trays, _plants = order._step_nursery_quality_totals()
+            costs[order.id] = (sum(values[k] for k in ("material_cost", "work_cost", "overhead_cost")), trays)
+
+        def per_tray(mos):
+            ids = mos.ids
+            if not ids or any(i not in costs or not costs[i][1] for i in ids):
+                return None
+            return ratio(sum(costs[i][0] for i in ids), sum(costs[i][1] for i in ids))
+
+        completed = orders.filtered(lambda mo: mo.state == "done" and mo.date_finished
+                                    and start <= mo.date_finished < stop)
+        rows = [self._row(_("Costo real por bandeja"), per_tray(completed), "currency")]
+        active_plans = plans.filtered(lambda p: p.production_id in completed)
+        for label, records, field in (
+            (_("Costo por especie"), active_plans.cycle_id.species_id, "cycle_id.species_id"),
+            (_("Costo por cliente"), active_plans.partner_id.commercial_partner_id, "partner_id.commercial_partner_id"),
+        ):
+            if not records:
+                rows.append(self._row(label))
+            for record in records:
+                matching = active_plans.filtered(lambda plan: plan.mapped(field) == record).production_id
+                unique = matching.filtered(lambda mo: mo.step_nursery_plan_ids.mapped(field) == record)
+                rows.append(self._row(f"{label} · {record.display_name}",
+                                      per_tray(unique) if unique == matching else None, "currency"))
+        rows.append(self._row(_("Costo por invernadero"), detail=_("Pendiente de costeo por orden de trabajo.")))
+        for sale in active_plans.order_id:
+            sale_plans = self.env["step.nursery.plan"].search([("sale_line_id.order_id", "=", sale.id),
+                                                               ("company_id", "=", self.company_id.id)])
+            ids = sale_plans.production_id.ids
+            margin = sales = None
+            if (sale_plans <= active_plans and ids and all(i in costs for i in ids)
+                    and all(plan.production_id for plan in sale_plans)
+                    and all(mo.step_nursery_plan_ids.order_id == sale for mo in sale_plans.production_id)):
+                sales = sale.currency_id._convert(sale.amount_untaxed, self.company_id.currency_id,
+                                                  self.company_id, sale.date_order)
+                margin = sales - sum(costs[i][0] for i in ids)
+            rows.extend([
+                self._row(_("Margen de %s", sale.display_name), margin, "currency"),
+                self._row(_("Margen de %s (%)", sale.display_name), ratio(margin, sales), "%"),
+            ])
+        if not active_plans.order_id:
+            rows.extend([self._row(_("Margen por orden de venta")), self._row(_("Margen por orden de venta (%)"))])
+        return rows
+
+    def _cost_rows(self, plans, orders, start, stop):
+        if not self.env.user.has_group("account.group_account_user"):
+            return [self._row(_("Costos"), detail=_("Disponible para el perfil de Contabilidad."))]
+        try:
+            return self._costs(plans, orders, start, stop)
+        except AccessError:
+            return [self._row(_("Costos"), detail=_("Los documentos de origen requieren acceso de lectura."))]
+
+    def _quality(self, orders, start, stop):
+        rows = []
+        grouped = defaultdict(lambda: [0, 0])
+        events = self.env["step.nursery.event"].search([
+            ("company_id", "=", self.company_id.id), ("production_id", "in", orders.ids),
+            ("kind", "=", "germination"), ("performed_at", ">=", start), ("performed_at", "<", stop),
+        ], order="performed_at desc, id desc")
+        visited = set()
+        for event in events:
+            order = event.production_id
+            if order.id in visited:
+                continue
+            _trays, plants = order._step_nursery_quality_totals()
+            seeds = order.move_raw_ids.move_line_ids.lot_id.filtered("step_nursery_seed")
+            if len(seeds) == 1 and plants and event.sample_count == plants:
+                visited.add(order.id)
+                counts = grouped[seeds]
+                counts[0] += event.germinated_count
+                counts[1] += event.sample_count
+        for lot, counts in sorted(grouped.items(), key=lambda item: (item[0].display_name, item[0].id)):
+            rows.append(self._row(_("Germinación · %s", lot.display_name), ratio(*counts), "%"))
+        if not rows:
+            rows.append(self._row(_("Germinación por lote de semilla"),
+                                  detail=_("Requiere un conteo completo y un lote de semilla identificado.")))
+        rows.extend([self._row(_("Mortandad por invernadero")), self._row(_("Rechazo por cliente"))])
+        losses = self._losses_by_stage(orders, start, stop)
+        for key, title in STAGES:
+            rows.append(self._row(_("Pérdidas · %s", title), ratio(*losses[key]), "%",
+                                  detail=_("Fórmula por confirmar.") if key == "sow" else None))
+        return rows
+
+    def _losses_by_stage(self, orders, start, stop):
+        result = defaultdict(lambda: [0, 0])
+        measurements = self.env["step.nursery.quality.measurement"]
+        if not measurements.has_access("read"):
+            return result
+        measurements = measurements.search([
+            ("company_id", "=", self.company_id.id), ("production_id", "in", orders.ids),
+            ("check_id.quality_state", "in", ("pass", "fail")),
+            ("check_id.control_date", ">=", start), ("check_id.control_date", "<", stop),
+        ], order="id desc")
+        seen = set()
+        for line in measurements:
+            check = line.check_id
+            stage = (check.workorder_id.operation_id or check.operation_id).step_nursery_kpi_stage
+            basis = {"germination": "plant", "grow": "plant", "sort": "plant", "dispatch": "tray"}.get(stage)
+            if not basis or check.step_nursery_quality_product_mismatch or line.measurement_uom_id.step_quality_basis != basis:
+                continue
+            sample, total = (line.sample_trays, line.total_trays) if basis == "tray" else (
+                line.sample_plants, line.total_plants
+            )
+            identifier = (stage, line.production_id.id)
+            if identifier in seen or not total or sample != total:
+                continue
+            seen.add(identifier)
+            result[stage][0] += line.failure_qty
+            result[stage][1] += total
+        return result
+
+    def action_refresh(self):
+        self.ensure_one()
+        if self.company_id != self.env.company or not self.company_id.step_nursery_company:
+            raise AccessError(_("Seleccione una empresa de vivero autorizada para consultar el panel."))
+        self = self.with_context(allowed_company_ids=self.company_id.ids)
+        first, last = self._period_dates()
+        start, stop = self._utc_bounds(first, last)
+        plans, orders = self._plans_and_orders()
+        tray_hours, tray_operators = self._sowing_metrics(orders, start, stop, first, last)
+        sections = [
+            (_("Producción"), [
+                self._row(_("Bandejas sembradas por hora máquina"), tray_hours),
+                self._row(_("Bandejas sembradas por jornada de operario"), tray_operators),
+                self._row(_("Ocupación de invernaderos"), detail=_("Fórmula por confirmar.")),
+                self._row(_("Utilización de cámara de germinación"), self._chamber_rate(plans, first, last), "%"),
+            ], False),
+            (_("Planificación"), self._planning(plans, start, stop), False),
+            (_("Costos"), self._cost_rows(plans, orders, start, stop), True),
+            (_("Calidad"), self._quality(orders, start, stop), False),
+        ]
+        self.write({"date_from": first, "date_to": last, "panel": self.env["ir.qweb"]._render(
+            "step_nursery_operations.nursery_operational_panel_tables", {"sections": sections},
+        )})
+        return {"type": "ir.actions.act_window", "res_model": self._name, "res_id": self.id,
+                "view_mode": "form", "target": "current", "name": _("Panel operacional de vivero")}
