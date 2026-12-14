@@ -39,6 +39,20 @@ class FleetVehicle(models.Model):
         return super().write(values)
 
 
+class FleetVehicleOdometer(models.Model):
+    _inherit = "fleet.vehicle.odometer"
+
+    @api.model_create_multi
+    def create(self, values_list):
+        if self.env.context.get("step_maq_capture") is _MOBILE_CAPTURE:
+            # The mobile operator is an employee on the machinery line. Writing the
+            # odometer's related driver field would reassign the vehicle's contact.
+            values_list = [dict(values) for values in values_list]
+            for values in values_list:
+                values.pop("driver_id", None)
+        return super().create(values_list)
+
+
 class MachineEntry(models.Model):
     _inherit = "step.hrs.machinery"
 

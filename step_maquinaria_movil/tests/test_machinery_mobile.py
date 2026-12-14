@@ -74,6 +74,10 @@ class TestStepsMaq(HttpCase):
         line = order.hrs_machinery_line
         self.assertEqual(line.step_maq_production_id, self.production)
         self.assertEqual(line.step_maq_workorder_id, self.workorder)
+        self.assertEqual(line.employee_id, self.operator)
+        self.assertEqual(self.vehicle.driver_id, self.user.partner_id)
+        odometers = self.env["fleet.vehicle.odometer"].search([("vehicle_id", "=", self.vehicle.id)])
+        self.assertEqual(odometers.mapped("value"), [payload["odometer_end"]])
         self.assertEqual(line.step_maq_fuel_expected, 6)
         self.assertEqual(line.lrts_combustible, 8)
         self.assertEqual(line.step_maq_fuel_close, 28)
@@ -121,6 +125,7 @@ class TestStepsMaq(HttpCase):
         self.assertIn(self.workorder.id, [item["id"] for item in snapshot["workorders"]])
         form = {"csrf_token": snapshot["csrf_token"], "payload": json.dumps(self.payload())}
         first = self.url_open("/steps-maq/sync", data=form, timeout=45)
+        self.assertEqual(first.status_code, 200, first.text[:500])
         retry = self.url_open("/steps-maq/sync", data=form, timeout=45)
-        self.assertEqual((first.status_code, retry.status_code), (200, 200))
+        self.assertEqual(retry.status_code, 200, retry.text[:500])
         self.assertEqual(first.json()["id"], retry.json()["id"])
