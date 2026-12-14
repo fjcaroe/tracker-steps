@@ -96,16 +96,16 @@
         <field name="view_id" ref="view_nursery_returnable_tray_list"/>
         <field name="domain">[('step_nursery_returnable_tray', '=', True)]</field>
     </record>
-    <menuitem id="menu_nursery_recipe_stages" name="Etapas de recetas" parent="menu_nursery_operations"
-              action="action_nursery_recipe_stages" sequence="35"/>
-    <menuitem id="menu_nursery_customers" name="Clientes" parent="menu_nursery_operations"
-              action="action_nursery_customers" sequence="40"/>
-    <menuitem id="menu_nursery_recipes" name="Recetas" parent="menu_nursery_operations"
-              action="action_nursery_recipes" sequence="45"/>
-    <menuitem id="menu_nursery_workcenters" name="Centros de trabajo" parent="menu_nursery_operations"
+    <menuitem id="menu_nursery_recipe_stages" name="Etapas de recetas" parent="menu_nursery_configuration"
+              action="action_nursery_recipe_stages" sequence="40"/>
+    <menuitem id="menu_nursery_customers" name="Clientes" parent="menu_nursery_masters"
+              action="action_nursery_customers" sequence="20"/>
+    <menuitem id="menu_nursery_recipes" name="Recetas" parent="menu_nursery_masters"
+              action="action_nursery_recipes" sequence="10"/>
+    <menuitem id="menu_nursery_workcenters" name="Centros de trabajo" parent="menu_nursery_configuration"
               action="action_nursery_workcenters" sequence="50"/>
-    <menuitem id="menu_nursery_growing_locations" name="Naves o mesones" parent="menu_nursery_operations"
-              action="action_nursery_growing_locations" sequence="55"/>
+    <menuitem id="menu_nursery_growing_locations" name="Naves o mesones" parent="menu_nursery_configuration"
+              action="action_nursery_growing_locations" sequence="45"/>
     <menuitem id="menu_nursery_species" name="Especies" parent="menu_nursery_configuration"
               action="action_nursery_species" sequence="10"/>
     <menuitem id="menu_nursery_seasons" name="Temporadas" parent="menu_nursery_configuration"

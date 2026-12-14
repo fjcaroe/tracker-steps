@@ -69,9 +69,20 @@
         </field>
     </record>
     <record id="action_nursery_batch_allocations" model="ir.actions.act_window">
-        <field name="name">Gastos por lote</field><field name="res_model">step.nursery.batch.allocation</field>
+        <field name="name">Gastos por lotes</field><field name="res_model">step.nursery.batch.allocation</field>
         <field name="view_mode">list,form</field>
     </record>
-    <menuitem id="menu_nursery_batch_allocations" name="Gastos por lote" parent="menu_nursery_root"
-              action="action_nursery_batch_allocations" groups="account.group_account_user" sequence="26"/>
+    <menuitem id="menu_nursery_costs" name="Costos" parent="menu_nursery_root" sequence="26"/>
+    <menuitem id="menu_nursery_batch_allocations" name="Gastos por lotes" parent="menu_nursery_costs"
+              action="action_nursery_batch_allocations" groups="account.group_account_user" sequence="10"/>
+    <menuitem id="menu_nursery_shared_costs" name="Costos compartidos" parent="menu_nursery_costs"
+              groups="account.group_account_user,account.group_account_manager" sequence="20"/>
+    <menuitem id="menu_nursery_cost_run" name="Repartos semanales" parent="menu_nursery_shared_costs"
+              action="step_nursery_shared_costs.action_cost_run" sequence="10"/>
+    <menuitem id="menu_nursery_cost_center" name="Centros de costo" parent="menu_nursery_shared_costs"
+              action="step_nursery_shared_costs.action_cost_center" sequence="20"/>
+    <menuitem id="menu_nursery_cost_driver" name="Drivers de costeo" parent="menu_nursery_shared_costs"
+              action="step_nursery_shared_costs.action_cost_driver" sequence="30"/>
+    <menuitem id="menu_nursery_cost_measure" name="Carga semanal" parent="menu_nursery_shared_costs"
+              action="step_nursery_shared_costs.action_cost_measure" sequence="40"/>
 </odoo>
