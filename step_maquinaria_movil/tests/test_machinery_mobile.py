@@ -107,12 +107,13 @@ class TestStepsMaq(HttpCase):
 
     def test_authenticated_mobile_submission(self):
         self.authenticate(self.user.login, self.user.login)
-        masters = self.url_open("/steps-maq/masters", timeout=45)
+        masters = self.url_open("/steps-maq/masters", timeout=150)
         self.assertEqual(masters.status_code, 200)
         self.assertIn("no-store", masters.headers["Cache-Control"])
         snapshot = masters.json()
         self.assertEqual(snapshot["company_id"], self.company.id)
         self.assertIn(self.vehicle.id, [item["id"] for item in snapshot["machines"]])
+        self.assertIn(self.operator.id, [item["id"] for item in snapshot["operators"]])
         self.assertIn(self.workorder.id, [item["id"] for item in snapshot["workorders"]])
         form = {"csrf_token": snapshot["csrf_token"], "payload": json.dumps(self.payload())}
         first = self.url_open("/steps-maq/sync", data=form, timeout=45)

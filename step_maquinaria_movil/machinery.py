@@ -83,6 +83,18 @@ class MachineEntry(models.Model):
         return result
 
     @api.model
+    def _step_maq_operators(self, operator_id=None):
+        company = self.env.company
+        public = self.env["hr.employee.public"].search(
+            [("company_id", "=", company.id)] + ([("id", "=", operator_id)] if operator_id else [])
+        )
+        # Eligibility is a private HR field. Return only the public records already visible in this company.
+        eligible = self.env["hr.employee"].sudo().search([
+            ("id", "in", public.ids), ("company_id", "=", company.id), ("is_tractorista", "=", True),
+        ])
+        return public.browse(eligible.ids)
+
+    @api.model
     def _step_maq_create_entry(self, payload):
         company = self.env.company
         if not company.step_maq_enabled or not self.env.user.has_group("step_maquinaria_movil.group_maq_operator"):
@@ -121,7 +133,12 @@ class MachineEntry(models.Model):
             return value
 
         vehicle = native("fleet.vehicle", "vehicle_id", [("company_id", "=", company.id), ("es_maquina", "=", True)])
-        operator = native("hr.employee", "operator_id", [("company_id", "=", company.id), ("is_tractorista", "=", True)])
+        operator_id = payload.get("operator_id")
+        if type(operator_id) is not int or operator_id <= 0:
+            raise ValidationError(_("Seleccione un operador habilitado."))
+        operator = self._step_maq_operators(operator_id)
+        if not operator:
+            raise ValidationError(_("El operador ya no está habilitado en esta empresa."))
         labor = native("step.labor", "labor_id", [("company_id", "=", company.id), ("es_maquina", "=", True)])
         production = native("mrp.production", "production_id", [("company_id", "=", company.id), ("state", "not in", ["cancel", "done"])])
         workorder = native("mrp.workorder", "workorder_id", [("production_id", "=", production.id), ("state", "!=", "cancel")])

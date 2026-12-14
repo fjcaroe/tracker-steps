@@ -35,9 +35,7 @@ class StepsMaq(http.Controller):
                           "tankLitres": vehicle.step_maq_tank_litres if vehicle.step_maq_last_tank_line_id else None,
                           "litresPerHour": vehicle.category_id.step_fuel_liters_per_hour} for vehicle in vehicles
                          if not vehicle.category_id.step_cost_by_kilometer and vehicle.category_id.step_fuel_liters_per_hour > 0],
-            "operators": self._items(env["hr.employee"].search([
-                ("company_id", "=", company.id), ("is_tractorista", "=", True),
-            ])),
+            "operators": self._items(env["step.hrs.machinery"]._step_maq_operators()),
             "labors": self._items(env["step.labor"].search([
                 ("company_id", "=", company.id), ("es_maquina", "=", True),
             ])),
