@@ -42,6 +42,7 @@ class MrpProduction(models.Model):
         help="Identifica una orden de vivero preparada sin un plan de siembra.",
     )
     step_nursery_plan_ids = fields.One2many("step.nursery.plan", "production_id", string="Planes de siembra")
+    step_is_nursery_manufacturing = fields.Boolean(compute="_compute_is_nursery_manufacturing")
     step_nursery_event_ids = fields.One2many("step.nursery.event", "production_id", string="Bitácora de vivero")
     step_nursery_input_lot_ids = fields.Many2many("stock.lot", string="Lotes de insumos consumidos",
                                                   compute="_compute_nursery_input_lots")
@@ -51,6 +52,13 @@ class MrpProduction(models.Model):
     step_nursery_produced_qty = fields.Float(
         string="Cantidad producida", digits="Product Unit of Measure", compute="_compute_nursery_output",
     )
+
+    @api.depends("step_nursery_order", "step_nursery_plan_ids")
+    def _compute_is_nursery_manufacturing(self):
+        for production in self:
+            production.step_is_nursery_manufacturing = bool(
+                production.step_nursery_order or production.step_nursery_plan_ids
+            )
 
     @api.depends(
         "product_id", "product_uom_id", "move_finished_ids.state",
@@ -72,6 +80,36 @@ class MrpProduction(models.Model):
         for production in self:
             production.step_nursery_input_lot_ids = production.move_raw_ids.filtered(
                 lambda move: move.state == "done").move_line_ids.filtered(lambda line: line.quantity > 0).lot_id
+
+
+class MrpWorkorder(models.Model):
+    _inherit = "mrp.workorder"
+
+    step_is_nursery_manufacturing = fields.Boolean(related="production_id.step_is_nursery_manufacturing")
+    step_nursery_reference = fields.Char(
+        string="Folio OT", compute="_compute_nursery_reference",
+        help="Número de fabricación seguido del correlativo nativo de la orden de trabajo.",
+    )
+    step_nursery_expected_days = fields.Float(
+        string="Duración esperada (días)", digits=(16, 4), compute="_compute_nursery_days",
+    )
+    step_nursery_actual_days = fields.Float(
+        string="Duración real (días)", digits=(16, 4), compute="_compute_nursery_days",
+    )
+
+    @api.depends("step_is_nursery_manufacturing", "production_id.name")
+    def _compute_nursery_reference(self):
+        for order in self:
+            order.step_nursery_reference = (
+                f"{order.production_id.name}-{order.id:04d}"
+                if order.step_is_nursery_manufacturing and isinstance(order.id, int) else False
+            )
+
+    @api.depends("duration_expected", "duration")
+    def _compute_nursery_days(self):
+        for order in self:
+            order.step_nursery_expected_days = order.duration_expected / (24 * 60)
+            order.step_nursery_actual_days = order.duration / (24 * 60)
 
 
 class NurseryEvent(models.Model):

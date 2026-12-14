@@ -261,6 +261,33 @@ class TestNursery(TransactionCase):
         self.assertEqual(first.get("name"), "step_nursery")
         self.assertTrue(arch.xpath("//page[@name='step_nursery_output']"))
 
+    def test_workorders_keep_their_native_identity_and_duration(self):
+        center = self.env["mrp.workcenter"].create({"name": "QA Operación", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Siembra", "workcenter_id": center.id, "bom_id": self.bom.id,
+        })
+        native = self.env["mrp.production"].create({
+            "product_id": self.plant.id, "bom_id": self.bom.id, "product_uom_id": self.unit.id,
+            "product_qty": 1, "picking_type_id": self.warehouse.manu_type_id.id,
+        })
+        order = native.workorder_ids
+        self.assertEqual(order.operation_id, operation)
+        order.duration_expected = 2160
+        self.assertFalse(order.step_nursery_reference)
+        native.step_nursery_order = True
+        original_reference = order.step_nursery_reference
+        self.assertEqual(original_reference, f"{native.name}-{order.id:04d}")
+        self.assertAlmostEqual(order.step_nursery_expected_days, 1.5)
+        self.assertEqual(order.duration_expected, 2160)
+        self.assertEqual(order.step_nursery_actual_days, order.duration / 1440)
+        order.name = "Siembra en bandejas"
+        self.assertEqual(order.step_nursery_reference, original_reference)
+        form = order.get_view(
+            view_id=self.env.ref("mrp.mrp_production_workorder_form_view_inherit").id, view_type="form",
+        )["arch"]
+        self.assertIn('name="step_nursery_reference"', form)
+        self.assertIn('name="step_nursery_expected_days"', form)
+
     def test_sales_schedule_uses_four_native_pickings(self):
         plan = self._plan(quantity=100000)
         line = plan.sale_line_id
