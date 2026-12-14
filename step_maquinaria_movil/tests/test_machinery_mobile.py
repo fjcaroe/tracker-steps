@@ -32,6 +32,7 @@ class TestStepsMaq(HttpCase):
         })
         cls.vehicle = env["fleet.vehicle"].create({
             "model_id": model.id, "company_id": cls.company.id, "es_maquina": True,
+            "driver_id": cls.user.partner_id.id,
         })
         cls.operator = env["hr.employee"].create({
             "name": "Operador Steps MAQ", "company_id": cls.company.id, "is_tractorista": True,
