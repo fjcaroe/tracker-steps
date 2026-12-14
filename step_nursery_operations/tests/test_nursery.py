@@ -64,6 +64,34 @@ class TestNursery(TransactionCase):
         self.assertEqual(plan.action_create_production()["res_id"], native.id)
         self.assertEqual(plan.sale_line_id.order_id.picking_ids.move_ids.product_uom_qty, 1000)
 
+    def test_standard_cost_uses_component_units_stage_rates_and_explicit_zero(self):
+        dozen = self.env.ref("uom.product_uom_dozen")
+        self.seed.standard_price = 2
+        self.bom.bom_line_ids.product_uom_id = dozen
+        workcenter = self.env["mrp.workcenter"].create({"name": "QA Costo estándar", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Sembrar", "workcenter_id": workcenter.id, "bom_id": self.bom.id,
+            "step_nursery_standard_tray_cost": 4,
+        })
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        component = mo.move_raw_ids.filtered(lambda move: move.product_id == self.seed)
+        workorder = mo.workorder_ids.filtered(lambda order: order.operation_id == operation)
+        self.assertEqual(len(component), 1)
+        self.assertEqual(len(workorder), 1)
+        self.assertEqual(component.step_nursery_catalog_cost, 24)
+        self.assertEqual(component.step_nursery_standard_unit_cost, 24)
+        self.assertEqual(workorder.step_nursery_standard_stage_total, plan.tray_count * 4)
+        component.step_nursery_standard_unit_cost = 3
+        self.assertEqual(component.step_nursery_standard_component_total, component.product_uom_qty * 3)
+        self.assertAlmostEqual(mo.step_nursery_standard_tray_cost, mo.step_nursery_standard_total / plan.tray_count)
+        component.step_nursery_standard_unit_cost = 0
+        self.assertEqual(component.step_nursery_standard_component_total, 0)
+        self.assertEqual(mo.step_nursery_standard_tray_cost, 4)
+        self.assertEqual(component.step_nursery_catalog_cost, 24)
+
     def test_cycle_stages_schedule_backward_from_the_delivery_day(self):
         workcenter = self.env["mrp.workcenter"].create({"name": "QA Etapas vivero", "company_id": self.company.id})
         prepare, grow = self.env["mrp.routing.workcenter"].create([

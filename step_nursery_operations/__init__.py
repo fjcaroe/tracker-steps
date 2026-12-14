@@ -8,3 +8,4 @@ from . import batch_costs
 from . import maquila
 from . import maintenance
 from . import quality
+from . import standard_cost

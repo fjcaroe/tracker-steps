@@ -1,0 +1,50 @@
+<odoo>
+    <record id="view_nursery_standard_bom_operation" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.form.nursery.standard.cost</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="inherit_id" ref="mrp.mrp_routing_workcenter_form_view"/>
+        <field name="arch" type="xml">
+            <field name="time_cycle" position="before">
+                <field name="step_nursery_standard_tray_cost" groups="step_nursery_operations.group_nursery_operator"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_manufacturing_standard_cost" model="ir.ui.view">
+        <field name="name">mrp.production.form.nursery.standard.cost</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="view_nursery_mrp_production"/>
+        <field name="arch" type="xml">
+            <xpath expr="(//field[@name='move_raw_ids']/list/field[@name='product_uom_qty'])[last()]" position="after">
+                <field name="step_nursery_component_currency_id" column_invisible="1"/>
+                <field name="step_nursery_catalog_cost" column_invisible="not parent.step_is_nursery_manufacturing"
+                       groups="step_nursery_operations.group_nursery_operator"/>
+                <field name="step_nursery_standard_unit_cost" column_invisible="not parent.step_is_nursery_manufacturing"
+                       groups="step_nursery_operations.group_nursery_operator" readonly="parent.state in ('done', 'cancel') or state in ('done', 'cancel')"/>
+                <field name="step_nursery_standard_component_total" column_invisible="not parent.step_is_nursery_manufacturing"
+                       groups="step_nursery_operations.group_nursery_operator"/>
+            </xpath>
+            <xpath expr="//page[@name='step_nursery_output']/group" position="after">
+                <group string="Costo estándar">
+                    <field name="step_nursery_standard_currency_id" invisible="1"/>
+                    <field name="step_nursery_standard_trays" string="Bandejas planificadas"/>
+                    <field name="step_nursery_standard_total"/>
+                    <field name="step_nursery_standard_tray_cost" invisible="not step_nursery_standard_trays"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_workorder_standard_cost" model="ir.ui.view">
+        <field name="name">mrp.workorder.list.nursery.standard.cost</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_manufacturing_workorder_list"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_expected_days" position="after">
+                <field name="step_nursery_stage_currency_id" column_invisible="1"/>
+                <field name="step_nursery_standard_tray_cost" column_invisible="not parent.step_is_nursery_manufacturing"
+                       groups="step_nursery_operations.group_nursery_operator"/>
+                <field name="step_nursery_standard_stage_total" column_invisible="not parent.step_is_nursery_manufacturing"
+                       groups="step_nursery_operations.group_nursery_operator"/>
+            </field>
+        </field>
+    </record>
+</odoo>
