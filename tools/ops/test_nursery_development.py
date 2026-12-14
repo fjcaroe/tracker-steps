@@ -64,7 +64,7 @@ def restore_historical_audit(database, business, audit):
 
 
 def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), review=None,
-          protected_tables=TABLES):
+          protected_tables=TABLES, install_modules=(), test_module=MODULE):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
@@ -77,9 +77,10 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     user = pwd.getpwnam(os_user)
     stage.mkdir(mode=0o750)
     os.chown(stage, 0, user.pw_gid)
-    names = upgrade_modules or (MODULE,)
+    assert not (upgrade_modules and install_modules)
+    names = upgrade_modules or install_modules or (MODULE,)
     identities = {name: package_hash(repo / name) for name in names}
-    identity = identities[MODULE]
+    identity = identities[test_module]
     stage_addons = stage / "addons"
     for name, digest in identities.items():
         shutil.copytree(repo / name, stage_addons / name, ignore=shutil.ignore_patterns("__pycache__"))
@@ -122,9 +123,11 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             assert query(db, uuid) != query(TARGET["database"], uuid)
             rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
             business, audit = historical_audit(db, {name: data for name, data in rows.items() if name in TABLES})
-            install = ",".join(upgrade_modules) if upgrade_modules else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
-            odoo(conf, db, os_user, CANONICAL_UPGRADE if upgrade_modules else ODOO, stage / "test.log",
-                 args=("-u" if upgrade_modules else "-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
+            modules = upgrade_modules or install_modules or ((MODULE, "mrp_mps", "sale_margin") if pilot_file else (MODULE,))
+            odoo(conf, db, os_user, CANONICAL_UPGRADE if upgrade_modules or install_modules else ODOO,
+                 stage / "test.log",
+                 args=("-u" if upgrade_modules else "-i", ",".join(modules), "--test-tags", "/" + test_module,
+                       "--stop-after-init"))
             logfile = (stage / "test.log").read_text()
             result = re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", logfile)
             assert result, str(stage / "test.log")
@@ -202,7 +205,13 @@ if __name__ == "__main__":
     parser.add_argument("--pilot-file", type=Path)
     parser.add_argument("--commit")
     parser.add_argument("--keep-failed-copy", action="store_true")
+    parser.add_argument("--install-maq", action="store_true", help="Test Steps MAQ as a fresh addon in the isolated copy")
     arguments = parser.parse_args()
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        check(arguments.run_id, arguments.pilot_file, arguments.commit, arguments.keep_failed_copy)
+        if arguments.install_maq:
+            assert not arguments.pilot_file
+            maq = "step_nursery_maq"
+            check(arguments.run_id, keep_failed_copy=arguments.keep_failed_copy, install_modules=(maq,), test_module=maq)
+        else:
+            check(arguments.run_id, arguments.pilot_file, arguments.commit, arguments.keep_failed_copy)
