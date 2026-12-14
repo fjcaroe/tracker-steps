@@ -22,22 +22,33 @@
         <field name="arch" type="xml">
             <xpath expr="//sheet/notebook" position="inside">
                 <page name="steps_maq" string="Steps MAQ" invisible="not step_maq_user_id">
-                    <group><field name="step_maq_user_id" readonly="1"/></group>
-                    <field name="hrs_machinery_line" readonly="1">
-                        <list create="0" edit="0" delete="0">
-                            <field name="machinery_ids"/>
-                            <field name="employee_id"/>
-                            <field name="step_maq_production_id"/>
-                            <field name="step_maq_workorder_id"/>
+                    <group><field name="step_maq_user_id" readonly="1"/><field name="step_maq_tank_posted"/></group>
+                    <field name="hrs_machinery_line" readonly="step_maq_tank_posted">
+                        <list create="0" editable="bottom" delete="0">
+                            <field name="machinery_ids" readonly="1"/>
+                            <field name="employee_id" readonly="1"/>
+                            <field name="step_maq_production_id" readonly="1"/>
+                            <field name="step_maq_workorder_id" readonly="1"/>
                             <field name="step_maq_fuel_open"/>
                             <field name="step_maq_fuel_fill"/>
                             <field name="step_maq_fuel_expected"/>
-                            <field name="step_maq_fuel_close"/>
                             <field name="step_maq_fuel_measured"/>
+                            <field name="step_maq_fuel_close" readonly="not step_maq_fuel_measured"/>
                         </list>
                     </field>
                 </page>
             </xpath>
+        </field>
+    </record>
+    <record id="view_fleet_maq_tank" model="ir.ui.view">
+        <field name="name">fleet.vehicle.form.steps.maq.tank</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="step_machinery.fleet_vehicle_radio_form"/>
+        <field name="arch" type="xml">
+            <field name="es_maquina" position="after">
+                <field name="step_maq_last_tank_line_id" invisible="not step_maq_last_tank_line_id"/>
+                <field name="step_maq_tank_litres" invisible="not step_maq_last_tank_line_id"/>
+            </field>
         </field>
     </record>
     <record id="action_steps_maq" model="ir.actions.act_url">

@@ -32,6 +32,7 @@ class StepsMaq(http.Controller):
             "csrf_token": request.csrf_token(),
             "today": str(fields.Date.context_today(env["step.hrs.machinery"])),
             "machines": [{"id": vehicle.id, "name": vehicle.display_name,
+                          "tankLitres": vehicle.step_maq_tank_litres if vehicle.step_maq_last_tank_line_id else None,
                           "litresPerHour": vehicle.category_id.step_fuel_liters_per_hour} for vehicle in vehicles
                          if not vehicle.category_id.step_cost_by_kilometer and vehicle.category_id.step_fuel_liters_per_hour > 0],
             "operators": self._items(env["hr.employee"].search([

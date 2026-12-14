@@ -6,10 +6,30 @@ from odoo.exceptions import AccessError, ValidationError
 from odoo.tools import float_compare
 
 
+_TANK_POSTING = object()
+_MOBILE_CAPTURE = object()
+
+
 class ResCompany(models.Model):
     _inherit = "res.company"
 
     step_maq_enabled = fields.Boolean(string="Habilitar Steps MAQ")
+
+
+class FleetVehicle(models.Model):
+    _inherit = "fleet.vehicle"
+
+    step_maq_last_tank_line_id = fields.Many2one(
+        "step.hrs.machinery.line", string="Último cierre de estanque", readonly=True, copy=False, ondelete="restrict",
+    )
+    step_maq_tank_litres = fields.Float(
+        related="step_maq_last_tank_line_id.step_maq_fuel_close", string="Saldo estanque (L)", readonly=True,
+    )
+
+    def write(self, values):
+        if "step_maq_last_tank_line_id" in values and self.env.context.get("step_maq_posting") is not _TANK_POSTING:
+            raise AccessError(_("El saldo de estanque se actualiza al cerrar Horas Máquina."))
+        return super().write(values)
 
 
 class MachineEntry(models.Model):
@@ -17,11 +37,50 @@ class MachineEntry(models.Model):
 
     step_maq_uuid = fields.Char(copy=False, readonly=True)
     step_maq_user_id = fields.Many2one("res.users", string="Registrado en Steps MAQ por", copy=False, readonly=True)
+    step_maq_tank_posted = fields.Boolean(string="Estanque actualizado", copy=False, readonly=True)
 
     _sql_constraints = [
         ("step_maq_uuid_unique", "UNIQUE(company_id, step_maq_uuid)",
          "El registro de Steps MAQ ya fue recibido."),
     ]
+
+    @api.model_create_multi
+    def create(self, values_list):
+        if any(values.get("step_maq_tank_posted") for values in values_list) or (
+            self.env.context.get("step_maq_capture") is not _MOBILE_CAPTURE
+            and any(values.get("step_maq_uuid") or values.get("step_maq_user_id") for values in values_list)
+        ):
+            raise AccessError(_("Los registros móviles se crean desde Steps MAQ."))
+        return super().create(values_list)
+
+    def write(self, values):
+        if {"step_maq_uuid", "step_maq_user_id"} & values.keys():
+            raise AccessError(_("No se puede cambiar el origen de un registro de Steps MAQ."))
+        if "step_maq_tank_posted" in values and self.env.context.get("step_maq_posting") is not _TANK_POSTING:
+            raise AccessError(_("Confirme el cierre del estanque desde el registro de horas."))
+        posted = self.filtered("step_maq_tank_posted")
+        if posted and (
+            {"company_id", "date"} & values.keys() or values.get("state") in ("draft", "progress", "cancel")
+        ):
+            raise ValidationError(_("El cierre de estanque ya forma parte del historial de la máquina."))
+        return super().write(values)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_posted_maq(self):
+        if any(self.mapped("step_maq_tank_posted")):
+            raise ValidationError(_("No puede eliminar un cierre de estanque confirmado."))
+
+    def action_listo(self):
+        pending = self.filtered(lambda record: not record.step_maq_tank_posted)
+        mobile = pending.filtered("step_maq_uuid")
+        for record in mobile:
+            line = record.hrs_machinery_line
+            if len(line) != 1 or not line.step_maq_workorder_id:
+                raise ValidationError(_("Un registro Steps MAQ debe conservar su máquina y su OT de Viveros."))
+            line._step_maq_post_tank_balance()
+        result = super(MachineEntry, pending).action_listo()
+        mobile.with_context(step_maq_posting=_TANK_POSTING).write({"step_maq_tank_posted": True})
+        return result
 
     @api.model
     def _step_maq_create_entry(self, payload):
@@ -80,7 +139,7 @@ class MachineEntry(models.Model):
         if float_compare(closing, 0, precision_digits=3) < 0 or float_compare(closing, opened + filled, precision_digits=3) > 0:
             raise ValidationError(_("El saldo final debe estar entre cero y los litros iniciales más la recarga."))
         closing = max(closing, 0)
-        return self.create({
+        return self.with_context(step_maq_capture=_MOBILE_CAPTURE).create({
             "company_id": company.id, "date": date,
             "step_maq_uuid": client_uuid, "step_maq_user_id": self.env.user.id,
             "hrs_machinery_line": [Command.create({
@@ -106,6 +165,51 @@ class MachineEntryLine(models.Model):
     step_maq_fuel_expected = fields.Float(string="Consumo teórico (L)", digits=(16, 3), readonly=True)
     step_maq_fuel_measured = fields.Boolean(string="Saldo medido")
     step_maq_fuel_close = fields.Float(string="Saldo de la máquina (L)", digits=(16, 3))
+
+    def _step_maq_post_tank_balance(self):
+        self.ensure_one()
+        vehicle = self.machinery_ids
+        if self.company_id != vehicle.company_id:
+            raise ValidationError(_("La máquina debe pertenecer a la empresa del registro."))
+        vehicle.check_access("write")
+        self.env.cr.execute("SELECT id FROM fleet_vehicle WHERE id = %s FOR UPDATE", [vehicle.id])
+        vehicle.invalidate_recordset(["step_maq_last_tank_line_id"])
+        last = vehicle.step_maq_last_tank_line_id
+        if last and (
+            self.date < last.date or float_compare(self.step_maq_fuel_open, last.step_maq_fuel_close, precision_digits=3)
+        ):
+            raise ValidationError(_("El saldo inicial debe coincidir con el último cierre de esta máquina. "
+                                    "Revise la fecha y el saldo de apertura antes de confirmar."))
+        opened, filled = self.step_maq_fuel_open, self.step_maq_fuel_fill
+        category = vehicle.category_id.with_company(self.company_id)
+        rate = category.step_fuel_liters_per_hour
+        theoretical = self.hrs_maquina * rate
+        closing = self.step_maq_fuel_close if self.step_maq_fuel_measured else opened + filled - theoretical
+        if not all(isfinite(value) for value in (opened, filled, closing, theoretical)) or (
+            min(opened, filled, theoretical) < 0 or self.hrs_maquina <= 0 or rate <= 0 or category.step_cost_by_kilometer
+            or float_compare(closing, 0, precision_digits=3) < 0
+            or float_compare(closing, opened + filled, precision_digits=3) > 0
+        ):
+            raise ValidationError(_("Revise las horas, los litros de apertura, la recarga y el saldo medido."))
+        self.write({
+            "step_maq_fuel_expected": theoretical, "step_maq_fuel_close": max(closing, 0),
+            "lrts_combustible": max(opened + filled - max(closing, 0), 0),
+        })
+        vehicle.with_context(step_maq_posting=_TANK_POSTING).write({"step_maq_last_tank_line_id": self.id})
+
+    def write(self, values):
+        fields_frozen = {"machinery_id", "machinery_ids", "employee_id", "labor_id", "hrs_maquina", "lrts_combustible",
+                         "odometer_init", "odometer_end", "step_maq_production_id", "step_maq_workorder_id",
+                         "step_maq_fuel_open", "step_maq_fuel_fill", "step_maq_fuel_expected",
+                         "step_maq_fuel_measured", "step_maq_fuel_close"}
+        if fields_frozen & values.keys() and any(self.machinery_id.mapped("step_maq_tank_posted")):
+            raise ValidationError(_("El cierre de estanque ya fue confirmado."))
+        return super().write(values)
+
+    @api.ondelete(at_uninstall=False)
+    def _unlink_posted_maq_line(self):
+        if any(self.machinery_id.mapped("step_maq_tank_posted")):
+            raise ValidationError(_("No puede eliminar una lectura confirmada de estanque."))
 
     @api.constrains("step_maq_workorder_id", "step_maq_production_id")
     def _check_step_maq_workorder(self):

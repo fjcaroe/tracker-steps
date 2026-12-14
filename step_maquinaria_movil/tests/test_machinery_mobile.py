@@ -75,3 +75,20 @@ class TestStepsMaq(TransactionCase):
         self.company.step_maq_enabled = False
         with self.assertRaises(AccessError):
             self.entries._step_maq_create_entry(self.payload())
+
+    def test_tank_closing_is_native_and_rejects_stale_opening(self):
+        first = self.entries._step_maq_create_entry(self.payload())
+        first.action_progress()
+        first.action_listo()
+        self.assertEqual(first.state, "done")
+        self.assertEqual(self.vehicle.step_maq_tank_litres, 28)
+        first.action_listo()
+        self.assertEqual(self.vehicle.step_maq_last_tank_line_id, first.hrs_machinery_line)
+        later = self.entries._step_maq_create_entry(self.payload())
+        later.action_progress()
+        with self.assertRaisesRegex(ValidationError, "último cierre"), self.cr.savepoint():
+            later.action_listo()
+        later.hrs_machinery_line.write({"step_maq_fuel_open": 28, "step_maq_fuel_close": 34})
+        later.action_listo()
+        self.assertEqual(self.vehicle.step_maq_tank_litres, 34)
+        self.assertEqual(later.hrs_machinery_line.lrts_combustible, 6)

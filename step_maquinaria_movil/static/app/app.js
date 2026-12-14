@@ -103,6 +103,10 @@ form.addEventListener("input", () => {
 });
 
 fields.production_id.addEventListener("change", populateWorkorders);
+fields.vehicle_id.addEventListener("change", () => {
+  const vehicle = masters?.machines.find((entry) => entry.id === Number(fields.vehicle_id.value));
+  fields.fuel_open.value = vehicle?.tankLitres ?? "";
+});
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!masters) return;
