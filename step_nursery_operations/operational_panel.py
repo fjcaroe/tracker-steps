@@ -306,13 +306,15 @@ class NurseryOperationalPanel(models.TransientModel):
     def _sowing_losses(self, orders, start, stop):
         sowing = orders.workorder_ids.filtered(
             lambda order: order.operation_id.step_nursery_kpi_stage == "sow"
-            and order.step_nursery_seeds_used > 0 and order.state == "done"
-            and order.date_finished and start <= order.date_finished < stop
+            and order.step_nursery_seeds_used > 0
         )
         losses = actual_cells = 0
         for order in sowing:
             trays = order.time_ids.filtered(lambda line: line.step_nursery_tray_qty > 0 and line.date_end)
-            if not trays or any(not line.step_nursery_tray_product_id.step_nursery_tray_cells for line in trays):
+            last_recorded = max(trays.mapped("date_end"), default=None)
+            if not last_recorded or not start <= last_recorded < stop:
+                continue
+            if any(not line.step_nursery_tray_product_id.step_nursery_tray_cells for line in trays):
                 continue
             cells = sum(line.step_nursery_tray_qty * line.step_nursery_tray_product_id.step_nursery_tray_cells
                         for line in trays)

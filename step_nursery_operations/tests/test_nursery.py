@@ -115,8 +115,7 @@ class TestNursery(TransactionCase):
         order = plan.production_id.workorder_ids
         start = datetime(2027, 1, 1, 9)
         end = start + timedelta(hours=1)
-        order.write({"state": "done", "date_start": start, "date_finished": end,
-                     "step_nursery_seeds_used": 280})
+        order.step_nursery_seeds_used = 280
         self.tray.write({"step_nursery_returnable_tray": True, "step_nursery_tray_cells": 128})
         loss = self.env["mrp.workcenter.productivity.loss"].search([("loss_type", "=", "productive")], limit=1)
         self.env["mrp.workcenter.productivity"].create({
