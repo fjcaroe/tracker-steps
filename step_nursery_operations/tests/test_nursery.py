@@ -6,6 +6,7 @@ from odoo import Command
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import Form, TransactionCase, tagged
 from odoo.tools.safe_eval import safe_eval
+from odoo.tools.safe_eval import safe_eval
 
 
 @tagged("post_install", "-at_install")
@@ -329,6 +330,15 @@ class TestNursery(TransactionCase):
         plan.sale_line_id.order_id.action_confirm()
         plan.action_create_production()
         native = plan.production_id
+        menu = self.env.ref("step_nursery_operations.menu_nursery_maquila")
+        custody_menu = self.env.ref("step_nursery_operations.menu_nursery_custody")
+        orders_menu = self.env.ref("step_nursery_operations.menu_nursery_maquila_manufacturing")
+        billing_menu = self.env.ref("step_nursery_operations.menu_nursery_service_bill")
+        self.assertEqual((custody_menu | orders_menu | billing_menu).parent_id, menu)
+        self.assertIn(self.env.ref("account.group_account_invoice"), billing_menu.groups_id)
+        domain = safe_eval(orders_menu.action.domain)
+        self.assertEqual(orders_menu.action.res_model, native._name)
+        self.assertFalse(native.filtered_domain(domain))
         owner2 = self.env["res.partner"].create({"name": "QA Segundo cliente de semilla"})
         custody_location = self.env["stock.location"].create({
             "name": "QA Semilla ajena", "company_id": self.company.id,
@@ -359,6 +369,7 @@ class TestNursery(TransactionCase):
         self.env["stock.quant"]._update_available_quantity(
             self.seed, custody_location, 200, lot_id=seed_lot, owner_id=owner2)
         native.step_nursery_custody_id = custody
+        self.assertEqual(native.filtered_domain(domain), native)
         native.action_confirm()
         native.action_assign()
         self.assertEqual(native.move_raw_ids.location_id, custody_location)
