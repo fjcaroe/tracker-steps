@@ -8,7 +8,7 @@ class NurseryStandardComponent(models.Model):
     _inherit = "stock.move"
 
     step_nursery_catalog_cost = fields.Float(
-        string="Costo", digits="Product Price", compute="_compute_step_nursery_standard_cost",
+        string="Costo", digits="Product Price", compute="_compute_step_nursery_catalog_cost",
         help="Costo del producto en la compañía de la orden, expresado en la unidad del componente.",
     )
     step_nursery_standard_unit_cost = fields.Float(
@@ -20,19 +20,29 @@ class NurseryStandardComponent(models.Model):
     step_nursery_component_currency_id = fields.Many2one(related="company_id.currency_id")
     step_nursery_standard_component_total = fields.Monetary(
         string="Costo total estándar", currency_field="step_nursery_component_currency_id",
-        compute="_compute_step_nursery_standard_cost",
+        compute="_compute_step_nursery_component_total",
     )
 
-    @api.depends("company_id", "product_id", "product_id.standard_price", "product_id.uom_id",
-                 "product_uom", "product_uom_qty", "step_nursery_cost_override", "step_nursery_manual_cost")
-    def _compute_step_nursery_standard_cost(self):
+    @api.depends("company_id", "product_id", "product_id.standard_price", "product_id.uom_id", "product_uom")
+    def _compute_step_nursery_catalog_cost(self):
         for move in self:
             product = move.product_id.with_company(move.company_id or self.env.company)
-            cost = product.uom_id._compute_price(product.standard_price, move.product_uom) if product and move.product_uom else 0
-            standard = move.step_nursery_manual_cost if move.step_nursery_cost_override else cost
-            move.step_nursery_catalog_cost = cost
-            move.step_nursery_standard_unit_cost = standard
-            move.step_nursery_standard_component_total = move.product_uom_qty * standard
+            move.step_nursery_catalog_cost = (
+                product.uom_id._compute_price(product.standard_price, move.product_uom)
+                if product and move.product_uom else 0
+            )
+
+    @api.depends("step_nursery_catalog_cost", "step_nursery_cost_override", "step_nursery_manual_cost")
+    def _compute_step_nursery_standard_cost(self):
+        for move in self:
+            move.step_nursery_standard_unit_cost = (
+                move.step_nursery_manual_cost if move.step_nursery_cost_override else move.step_nursery_catalog_cost
+            )
+
+    @api.depends("product_uom_qty", "step_nursery_standard_unit_cost")
+    def _compute_step_nursery_component_total(self):
+        for move in self:
+            move.step_nursery_standard_component_total = move.product_uom_qty * move.step_nursery_standard_unit_cost
 
     def _inverse_step_nursery_standard_cost(self):
         for move in self:
