@@ -1,12 +1,13 @@
+import json
 from uuid import uuid4
 
 from odoo import Command, fields
 from odoo.exceptions import AccessError, ValidationError
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import HttpCase, tagged
 
 
 @tagged("post_install", "-at_install")
-class TestStepsMaq(TransactionCase):
+class TestStepsMaq(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -17,6 +18,7 @@ class TestStepsMaq(TransactionCase):
         cls.user = env["res.users"].with_context(no_reset_password=True).create({
             "name": "Steps MAQ QA",
             "login": "steps-maq-test-operator",
+            "password": "steps-maq-test-operator",
             "company_id": cls.company.id,
             "company_ids": [Command.set(cls.company.ids)],
             "groups_id": [Command.set([env.ref("base.group_user").id, group.id])],
@@ -34,10 +36,20 @@ class TestStepsMaq(TransactionCase):
         cls.operator = env["hr.employee"].create({
             "name": "Operador Steps MAQ", "company_id": cls.company.id, "is_tractorista": True,
         })
-        cls.labor = env["step.labor"].create({"name": "Labor de prueba Steps MAQ", "es_maquina": True})
+        unit = env.ref("uom.product_uom_unit")
+        activity = env["step.actividad"].create({"name": "Actividad Steps MAQ", "company_id": cls.company.id})
+        cls.labor = env["step.labor"].create({
+            "name": "Labor de prueba Steps MAQ", "es_maquina": True, "company_id": cls.company.id,
+            "uom_id": unit.id, "uom_trato": unit.id, "actividad_id": activity.id,
+            "grupo_labor": "manten", "met_costeo": "udm",
+        })
         product = env["product.product"].create({"name": "Almácigo Steps MAQ"})
         workcenter = env["mrp.workcenter"].create({"name": "Preparación Steps MAQ"})
-        cls.production = env["mrp.production"].create({"product_id": product.id, "product_qty": 1})
+        warehouse = env["stock.warehouse"].search([("company_id", "=", cls.company.id)], limit=1)
+        cls.production = env["mrp.production"].create({
+            "product_id": product.id, "product_qty": 1, "product_uom_id": unit.id,
+            "picking_type_id": warehouse.manu_type_id.id, "company_id": cls.company.id,
+        })
         cls.workorder = env["mrp.workorder"].create({
             "name": "Preparación", "production_id": cls.production.id, "workcenter_id": workcenter.id,
             "product_uom_id": product.uom_id.id,
@@ -92,3 +104,18 @@ class TestStepsMaq(TransactionCase):
         later.action_listo()
         self.assertEqual(self.vehicle.step_maq_tank_litres, 34)
         self.assertEqual(later.hrs_machinery_line.lrts_combustible, 6)
+
+    def test_authenticated_mobile_submission(self):
+        self.authenticate(self.user.login, self.user.login)
+        masters = self.url_open("/steps-maq/masters", timeout=45)
+        self.assertEqual(masters.status_code, 200)
+        self.assertIn("no-store", masters.headers["Cache-Control"])
+        snapshot = masters.json()
+        self.assertEqual(snapshot["company_id"], self.company.id)
+        self.assertIn(self.vehicle.id, [item["id"] for item in snapshot["machines"]])
+        self.assertIn(self.workorder.id, [item["id"] for item in snapshot["workorders"]])
+        form = {"csrf_token": snapshot["csrf_token"], "payload": json.dumps(self.payload())}
+        first = self.url_open("/steps-maq/sync", data=form, timeout=45)
+        retry = self.url_open("/steps-maq/sync", data=form, timeout=45)
+        self.assertEqual((first.status_code, retry.status_code), (200, 200))
+        self.assertEqual(first.json()["id"], retry.json()["id"])

@@ -38,7 +38,9 @@ class StepsMaq(http.Controller):
             "operators": self._items(env["hr.employee"].search([
                 ("company_id", "=", company.id), ("is_tractorista", "=", True),
             ])),
-            "labors": self._items(env["step.labor"].search([("es_maquina", "=", True)])),
+            "labors": self._items(env["step.labor"].search([
+                ("company_id", "=", company.id), ("es_maquina", "=", True),
+            ])),
             "productions": self._items(orders),
             "workorders": [{"id": work.id, "name": work.display_name, "productionId": work.production_id.id}
                            for work in workorders],

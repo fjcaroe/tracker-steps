@@ -122,7 +122,7 @@ class MachineEntry(models.Model):
 
         vehicle = native("fleet.vehicle", "vehicle_id", [("company_id", "=", company.id), ("es_maquina", "=", True)])
         operator = native("hr.employee", "operator_id", [("company_id", "=", company.id), ("is_tractorista", "=", True)])
-        labor = native("step.labor", "labor_id", [("es_maquina", "=", True)])
+        labor = native("step.labor", "labor_id", [("company_id", "=", company.id), ("es_maquina", "=", True)])
         production = native("mrp.production", "production_id", [("company_id", "=", company.id), ("state", "not in", ["cancel", "done"])])
         workorder = native("mrp.workorder", "workorder_id", [("production_id", "=", production.id), ("state", "!=", "cancel")])
         start, end = litres_or_hours("odometer_start"), litres_or_hours("odometer_end")
