@@ -64,13 +64,13 @@ def restore_historical_audit(database, business, audit):
 
 
 def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), review=None,
-          protected_tables=TABLES):
+          protected_tables=TABLES, validation_root=Path("/opt/steps-validation")):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
     assert not query("LAB_TAREAS", "SELECT name FROM ir_module_module WHERE state IN ('to install','to remove','to upgrade')")
     repo = HERE.parents[1]
-    stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
+    stage = validation_root / ("nursery-dev_" + run_id)
     db = "ECOPLANTAS_DEV_QA_" + run_id
     assert not query("postgres", "SELECT 1 FROM pg_database WHERE datname=%s" % ("'" + db + "'"))
     os_user = get_user(TARGET["service"])

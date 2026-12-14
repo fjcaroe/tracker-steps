@@ -25,6 +25,7 @@ DATABASE = "LAB_TAREAS"
 PORTAL = "https://desarrollo.stepsapp.cl"
 SCOPE = TABLES + ("fleet_vehicle", "fleet_vehicle_odometer", "step_hrs_machinery", "step_hrs_machinery_line")
 BACKUPS = Path("/srv/odoo-data/managed-ticket-artifacts/steps-maq")
+VALIDATION_ROOT = BACKUPS.with_name("maq-validation")
 
 
 def review(conf, db, user, stage, company_id, *, commit=False, configure=True):
@@ -124,7 +125,7 @@ def main():
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
     run_id = "mq" + args.commit[:8]
-    stage = Path("/opt/steps-validation/nursery-dev_" + run_id)
+    stage = VALIDATION_ROOT / ("nursery-dev_" + run_id)
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         assert_idle()
@@ -141,7 +142,9 @@ def main():
                 return dict(report, source_modules=initial, release_tool=file_hash(Path(__file__)))
 
             qa.MODULE = MODULE
-            qa.check(run_id, commit=args.commit, keep_failed_copy=True, review=certify, protected_tables=SCOPE)
+            VALIDATION_ROOT.mkdir(mode=0o751, exist_ok=True)
+            qa.check(run_id, commit=args.commit, keep_failed_copy=True, review=certify, protected_tables=SCOPE,
+                     validation_root=VALIDATION_ROOT)
         elif args.action == "deploy":
             install(stage, args.commit, args.company_id)
         else:
