@@ -9,6 +9,16 @@
             </field>
         </field>
     </record>
+    <record id="view_nursery_cycle_standard_cost" model="ir.ui.view">
+        <field name="name">step.nursery.cycle.form.standard.cost</field>
+        <field name="model">step.nursery.cycle</field>
+        <field name="inherit_id" ref="view_nursery_cycle_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='operation_ids']/list/field[@name='workcenter_id']" position="after">
+                <field name="step_nursery_standard_tray_cost" readonly="1" sum="Total estándar por bandeja"/>
+            </xpath>
+        </field>
+    </record>
     <record id="view_nursery_manufacturing_standard_cost" model="ir.ui.view">
         <field name="name">mrp.production.form.nursery.standard.cost</field>
         <field name="model">mrp.production</field>
@@ -41,9 +51,9 @@
             <field name="step_nursery_expected_days" position="after">
                 <field name="step_nursery_stage_currency_id" column_invisible="1"/>
                 <field name="step_nursery_standard_tray_cost" column_invisible="not parent.step_is_nursery_manufacturing"
-                       groups="step_nursery_operations.group_nursery_operator"/>
+                       sum="Total estándar por bandeja" groups="step_nursery_operations.group_nursery_operator"/>
                 <field name="step_nursery_standard_stage_total" column_invisible="not parent.step_is_nursery_manufacturing"
-                       groups="step_nursery_operations.group_nursery_operator"/>
+                       sum="Costo estándar total" groups="step_nursery_operations.group_nursery_operator"/>
             </field>
         </field>
     </record>
