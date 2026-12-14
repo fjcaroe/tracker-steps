@@ -287,6 +287,22 @@ class TestNursery(TransactionCase):
         )["arch"]
         self.assertIn('name="step_nursery_reference"', form)
         self.assertIn('name="step_nursery_expected_days"', form)
+        self.assertIn('name="step_nursery_shift_count"', form)
+        self.assertIn('name="step_nursery_tray_qty"', form)
+        order.write({"step_nursery_shift_count": 2, "step_nursery_hours_per_shift": 7.5})
+        self.assertEqual(order.duration_expected, 900)
+        self.assertEqual(order.step_nursery_expected_hours, 15)
+        hours_per_day = (center.resource_calendar_id or self.company.resource_calendar_id).hours_per_day
+        self.assertAlmostEqual(order.step_nursery_expected_days, 15 / hours_per_day)
+        loss = self.env["mrp.workcenter.productivity.loss"].search([("loss_type", "=", "productive")], limit=1)
+        time = self.env["mrp.workcenter.productivity"].create({
+            "workorder_id": order.id, "workcenter_id": center.id, "loss_id": loss.id,
+            "date_start": datetime(2027, 1, 5, 8), "date_end": datetime(2027, 1, 5, 10, 30),
+            "step_nursery_shift": 2, "step_nursery_tray_product_id": self.tray.id, "step_nursery_tray_qty": 18,
+        })
+        self.assertEqual((time.step_nursery_work_hours, time.step_nursery_tray_qty), (2.5, 18))
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            time.step_nursery_shift = 3
 
     def test_weekly_costs_choose_an_explicit_labor_product_or_nearest_category_driver(self):
         env = self.env

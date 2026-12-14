@@ -259,7 +259,11 @@
                 <field name="step_nursery_reference" column_invisible="not parent.step_is_nursery_manufacturing"/>
             </xpath>
             <xpath expr="//list/field[@name='duration_expected']" position="after">
+                <field name="step_nursery_expected_hours" column_invisible="not parent.step_is_nursery_manufacturing"/>
                 <field name="step_nursery_expected_days" column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </xpath>
+            <xpath expr="//list/field[@name='duration_expected']" position="attributes">
+                <attribute name="column_invisible" add="parent.step_is_nursery_manufacturing" separator=" or "/>
             </xpath>
             <xpath expr="//list/field[@name='duration']" position="after">
                 <field name="step_nursery_actual_days" column_invisible="not parent.step_is_nursery_manufacturing"/>
@@ -276,8 +280,24 @@
                 <field name="step_nursery_reference" invisible="not step_is_nursery_manufacturing"/>
             </xpath>
             <xpath expr="//sheet/group/group/div[field[@name='duration_expected']]" position="after">
+                <field name="step_nursery_shift_count" invisible="not step_is_nursery_manufacturing" readonly="state in ('done', 'cancel')"/>
+                <field name="step_nursery_hours_per_shift" invisible="not step_is_nursery_manufacturing" readonly="state in ('done', 'cancel')"/>
+                <field name="step_nursery_expected_hours" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_expected_days" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_actual_days" invisible="not step_is_nursery_manufacturing"/>
+            </xpath>
+            <xpath expr="//label[@for='duration_expected']" position="attributes">
+                <attribute name="invisible" add="step_is_nursery_manufacturing" separator=" or "/>
+            </xpath>
+            <xpath expr="//sheet/group/group/div[field[@name='duration_expected']]" position="attributes">
+                <attribute name="invisible" add="step_is_nursery_manufacturing" separator=" or "/>
+            </xpath>
+            <xpath expr="//field[@name='time_ids']/list/field[@name='duration']" position="after">
+                <field name="step_nursery_shift" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_work_hours" column_invisible="not parent.step_is_nursery_manufacturing" sum="Horas"/>
+                <field name="step_nursery_tray_product_id" column_invisible="not parent.step_is_nursery_manufacturing"
+                       domain="[('company_id', 'in', [False, company_id])]" options="{'no_create': True}"/>
+                <field name="step_nursery_tray_qty" column_invisible="not parent.step_is_nursery_manufacturing" sum="Bandejas"/>
             </xpath>
         </field>
     </record>
