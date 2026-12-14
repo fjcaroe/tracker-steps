@@ -299,11 +299,13 @@ class StepTaskApi(http.Controller):
     def session(self, **kwargs):
         uid = request.session.uid
         user = request.env['res.users'].browse(uid).exists() if uid else request.env['res.users']
+        company = request.env.company if user else None
         return self._json({
             'ok': True,
             'connected': bool(user),
             'user': {'id': user.id, 'name': user.display_name} if user else None,
-            'company': {'id': user.company_id.id, 'name': user.company_id.display_name} if user else None,
+            'company': {'id': company.id, 'name': company.display_name} if company else None,
+            'mobile_reports': bool(company and not company.step_task_hide_mobile_reports),
             'login_url': '/web/login?redirect=/task/',
             'server_time': self._server_time(),
         })
