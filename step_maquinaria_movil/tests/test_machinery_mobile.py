@@ -85,6 +85,9 @@ class TestStepsMaq(HttpCase):
         for invalid in (dict(user_id=0), dict(fuel_close=40), dict(odometer_end=119)):
             with self.assertRaises(ValidationError):
                 self.entries._step_maq_create_entry(dict(self.payload(), **invalid))
+        self.vehicle.step_litros_hrmq = 4
+        measured = self.entries._step_maq_create_entry(self.payload()).hrs_machinery_line
+        self.assertEqual(measured.step_maq_fuel_expected, 12)
         self.company.step_maq_enabled = False
         with self.assertRaises(AccessError):
             self.entries._step_maq_create_entry(self.payload())

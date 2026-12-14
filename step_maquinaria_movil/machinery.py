@@ -26,6 +26,13 @@ class FleetVehicle(models.Model):
         related="step_maq_last_tank_line_id.step_maq_fuel_close", string="Saldo estanque (L)", readonly=True,
     )
 
+    def _step_maq_hourly_fuel(self):
+        self.ensure_one()
+        category = self.category_id.with_company(self.company_id)
+        if category.step_cost_by_kilometer:
+            return 0
+        return self.step_litros_hrmq or category.step_fuel_liters_per_hour
+
     def write(self, values):
         if "step_maq_last_tank_line_id" in values and self.env.context.get("step_maq_posting") is not _TANK_POSTING:
             raise AccessError(_("El saldo de estanque se actualiza al cerrar Horas Máquina."))
@@ -148,10 +155,10 @@ class MachineEntry(models.Model):
             raise ValidationError(_("Indique horas positivas y un horómetro final igual o mayor al inicial."))
         opened, filled = litres_or_hours("fuel_open"), litres_or_hours("fuel_fill", 0)
         measured = payload.get("fuel_close") is not None
-        category = vehicle.category_id.with_company(company)
-        if category.step_cost_by_kilometer or category.step_fuel_liters_per_hour <= 0:
-            raise ValidationError(_("Configure litros por hora en la categoría de la máquina."))
-        theoretical = hours * category.step_fuel_liters_per_hour
+        rate = vehicle._step_maq_hourly_fuel()
+        if not isfinite(rate) or rate <= 0:
+            raise ValidationError(_("Configure los litros por hora de la máquina o de su categoría."))
+        theoretical = hours * rate
         closing = litres_or_hours("fuel_close") if measured else opened + filled - theoretical
         if float_compare(closing, 0, precision_digits=3) < 0 or float_compare(closing, opened + filled, precision_digits=3) > 0:
             raise ValidationError(_("El saldo final debe estar entre cero y los litros iniciales más la recarga."))
@@ -198,12 +205,11 @@ class MachineEntryLine(models.Model):
             raise ValidationError(_("El saldo inicial debe coincidir con el último cierre de esta máquina. "
                                     "Revise la fecha y el saldo de apertura antes de confirmar."))
         opened, filled = self.step_maq_fuel_open, self.step_maq_fuel_fill
-        category = vehicle.category_id.with_company(self.company_id)
-        rate = category.step_fuel_liters_per_hour
+        rate = vehicle._step_maq_hourly_fuel()
         theoretical = self.hrs_maquina * rate
         closing = self.step_maq_fuel_close if self.step_maq_fuel_measured else opened + filled - theoretical
         if not all(isfinite(value) for value in (opened, filled, closing, theoretical)) or (
-            min(opened, filled, theoretical) < 0 or self.hrs_maquina <= 0 or rate <= 0 or category.step_cost_by_kilometer
+            min(opened, filled, theoretical) < 0 or self.hrs_maquina <= 0 or rate <= 0
             or float_compare(closing, 0, precision_digits=3) < 0
             or float_compare(closing, opened + filled, precision_digits=3) > 0
         ):

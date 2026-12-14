@@ -27,14 +27,14 @@ class StepsMaq(http.Controller):
         vehicles = env["fleet.vehicle"].search([
             ("company_id", "=", company.id), ("es_maquina", "=", True),
         ])
+        rates = {vehicle: vehicle._step_maq_hourly_fuel() for vehicle in vehicles}
         return self._json({
             "user_id": env.user.id, "company_id": company.id, "company_name": company.name,
             "csrf_token": request.csrf_token(),
             "today": str(fields.Date.context_today(env["step.hrs.machinery"])),
             "machines": [{"id": vehicle.id, "name": vehicle.display_name,
                           "tankLitres": vehicle.step_maq_tank_litres if vehicle.step_maq_last_tank_line_id else None,
-                          "litresPerHour": vehicle.category_id.step_fuel_liters_per_hour} for vehicle in vehicles
-                         if not vehicle.category_id.step_cost_by_kilometer and vehicle.category_id.step_fuel_liters_per_hour > 0],
+                          "litresPerHour": rate} for vehicle, rate in rates.items() if rate > 0],
             "operators": self._items(env["step.hrs.machinery"]._step_maq_operators()),
             "labors": self._items(env["step.labor"].search([
                 ("company_id", "=", company.id), ("es_maquina", "=", True),
