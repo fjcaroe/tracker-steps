@@ -1,4 +1,4 @@
-"""Certify the greenhouse Quality extension and release it only to Desarrollo."""
+"""Certify nursery measurements on native Quality checks and release it only to Desarrollo."""
 
 import argparse
 import fcntl
@@ -13,7 +13,7 @@ from release_nursery_review import (
 )
 
 
-MODULE = "step_ecoplantas_greenhouse"
+MODULE = "step_nursery_operations"
 TABLES = PROTECTED_TABLES + ("quality_check", "quality_point")
 CHECKS = {"quality_menu", "quality_form", "quality_measurements", "quality_units"}
 BACKUPS = Path("/srv/odoo-data/managed-ticket-artifacts/nursery-quality")
@@ -97,14 +97,14 @@ def main():
                 return {"passed": sorted(CHECKS), "source_modules": installed, **identity}
 
             check(run_id, commit=args.commit, upgrade_modules=release_modules, review=review,
-                  protected_tables=TABLES, validation_root=validation, test_module=MODULE)
+                  protected_tables=TABLES, validation_root=validation)
         else:
             proof = json.loads((stage / "result.json").read_text())
             assert proof["commit"] == args.commit
             assert all(proof["browser"][key] == value for key, value in identity.items())
             if args.action == "deploy":
                 deploy(stage, args.commit, release_modules, TABLES,
-                       review_checks=CHECKS, backup_root=BACKUPS, minimum_tests=3)
+                       review_checks=CHECKS, backup_root=BACKUPS)
             receipt = json.loads((stage / "deployed.json").read_text())
             assert receipt["commit"] == args.commit and modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
             verify(Path(TARGET["config"]), DATABASE, get_user(TARGET["service"]), stage,

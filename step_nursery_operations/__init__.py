@@ -7,3 +7,4 @@ from . import controllers
 from . import batch_costs
 from . import maquila
 from . import maintenance
+from . import quality
