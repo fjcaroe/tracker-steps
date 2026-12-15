@@ -50,6 +50,11 @@
                             <field name="step_nursery_output_shift" required="1"/>
                             <field name="step_nursery_output_hours" required="1"/>
                             <field name="step_nursery_output_kind" string="Tipo" readonly="1"/>
+                            <field name="step_nursery_output_production_id" optional="show"/>
+                            <button name="action_step_nursery_output_inventory" type="object"
+                                    string="Ingreso a inventario" icon="fa-cubes"
+                                    groups="mrp.group_mrp_user"
+                                    invisible="step_nursery_output_kind != 'raw'"/>
                         </list>
                     </field>
                 </page>

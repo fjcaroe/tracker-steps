@@ -106,6 +106,27 @@ borrador. La emisión tributaria se valida por separado en certificación.
 
 ## Ajustes de Invernadero T282 a T286 en Desarrollo
 
+### Producción intermedia de una OT (T334)
+
+En Productos → Producción se clasifica la materia prima inventariable o el
+producto en proceso y se relacionan sus especies. La etapa de receta selecciona
+Producto obtenido. La pestaña Producción de la OT registra fecha, cantidad en
+la unidad nativa del producto, turno y horas.
+
+Para materia prima, **Ingreso a inventario** prepara una fabricación nativa
+independiente con la receta del producto y las ubicaciones de la MO de origen.
+Se abre esa fabricación para revisar componentes, lotes y destino, confirmar y
+terminar. El stock ingresa al terminarla y usa la valoración nativa de Inventario.
+El vivero configura su receta real antes del primer ingreso. La MO de plantines
+conserva sus componentes y costos: cuando utiliza esta materia prima registra
+su consumo normal. El reintento abre la misma fabricación y el registro de
+producción queda protegido. Los productos en proceso solo cuantifican la etapa.
+
+La certificación se ejecuta con `release_nursery_stage_output.py qa <commit>
+--company-id <id>` y la publicación con `deploy`, usando el mismo paquete.
+La copia debe producir 500 y 1.100 kg con consumos nativos, verificar stock y
+valoración, y conservar los documentos de la MO original.
+
 - Invernadero muestra el recorrido de la orden y abre los movimientos de
   semilla, bandejas, gastos por lote y el comparativo de Gestión y Costos
   cuando el perfil tiene acceso a esos módulos. Para conciliar el presupuesto

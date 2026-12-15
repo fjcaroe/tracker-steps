@@ -14,7 +14,8 @@ from release_nursery_review import (
 
 
 TABLES = PROTECTED_TABLES + ("product_template", "step_nursery_event", "stock_valuation_layer")
-CHECKS = {"manufacturing_menu", "product_form", "recipe_form", "workorder_form", "stage_output_capture"}
+CHECKS = {"manufacturing_menu", "product_form", "recipe_form", "workorder_form", "stage_output_capture",
+          "stage_output_inventory"}
 
 
 def verify(config, database, user, stage, company_id, *, live):
@@ -45,6 +46,7 @@ assert recipe_form.xpath("//field[@name='step_nursery_output_product_id']")
 view_id = review.ref('mrp.mrp_production_workorder_form_view_inherit').id
 work_form = etree.fromstring(order.get_view(view_id=view_id, view_type='form')['arch'])
 assert work_form.xpath("//page[@name='nursery_stage_output']//field[@name='step_nursery_stage_output_ids']")
+assert work_form.xpath("//page[@name='nursery_stage_output']//button[@name='action_step_nursery_output_inventory']")
 if not {live!r}:
     operation = operation.sudo().with_company(company)
     cycles = operation.step_nursery_cycle_ids
@@ -67,6 +69,30 @@ if not {live!r}:
     ]}})
     output = order.step_nursery_stage_output_ids.filtered(lambda line: line.material_id == product)
     assert output.uom_id == kg and sum(output.mapped('quantity')) == 1600
+    assert not order.production_id.move_finished_ids.filtered(lambda move: move.product_id == product)
+    component = review['product.product'].sudo().create({{
+        'name': 'Componente de verificación de sustrato', 'company_id': company.id, 'is_storable': True,
+        'uom_id': kg.id, 'uom_po_id': kg.id, 'standard_price': 2,
+    }})
+    review['mrp.bom'].sudo().create({{
+        'product_tmpl_id': product.product_tmpl_id.id, 'company_id': company.id,
+        'product_qty': 1, 'product_uom_id': kg.id,
+        'bom_line_ids': [Command.create({{'product_id': component.id, 'product_qty': 1}})],
+    }})
+    for event in output:
+        action = event.action_step_nursery_output_inventory()
+        native = review['mrp.production'].browse(action['res_id'])
+        assert event.action_step_nursery_output_inventory()['res_id'] == native.id
+        assert native.location_dest_id == order.production_id.location_dest_id
+        review['stock.quant'].sudo()._update_available_quantity(component, native.location_src_id, event.quantity)
+        native.action_confirm()
+        native.action_assign()
+        native.qty_producing = event.quantity
+        native.move_raw_ids.picked = True
+        native.button_mark_done()
+        assert native.state == 'done'
+        assert sum(native.move_finished_ids.stock_valuation_layer_ids.mapped('quantity')) == event.quantity
+    assert review['stock.quant']._get_available_quantity(product, order.production_id.location_dest_id) == 1600
     assert not order.production_id.move_finished_ids.filtered(lambda move: move.product_id == product)
 env.cr.rollback()
 print('NURSERY_STAGE_OUTPUT_VERIFIED', order.id)

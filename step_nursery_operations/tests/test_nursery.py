@@ -167,6 +167,41 @@ class TestNursery(TransactionCase):
         self.assertEqual(line.material_id, substrate)
         self.assertEqual(line.uom_id, kg)
         self.assertFalse(plan.production_id.move_finished_ids.filtered(lambda move: move.product_id == substrate))
+        with self.assertRaises(UserError), self.cr.savepoint():
+            line.action_step_nursery_output_inventory()
+        component = self.env["product.product"].create({
+            "name": "QA Componente sustrato", "is_storable": True, "uom_id": kg.id,
+            "uom_po_id": kg.id, "standard_price": 2,
+        })
+        substrate.standard_price = 2
+        self.env["mrp.bom"].create({
+            "product_tmpl_id": substrate.product_tmpl_id.id, "product_qty": 1,
+            "product_uom_id": kg.id, "company_id": self.company.id,
+            "bom_line_ids": [Command.create({"product_id": component.id, "product_qty": 1})],
+        })
+        action = line.action_step_nursery_output_inventory()
+        generated = self.env["mrp.production"].browse(action["res_id"])
+        self.assertEqual(line.action_step_nursery_output_inventory()["res_id"], generated.id)
+        self.assertEqual(line.step_nursery_output_production_id, generated)
+        self.assertEqual((generated.product_id, generated.product_qty, generated.product_uom_id), (substrate, 500, kg))
+        self.assertEqual(generated.location_dest_id, plan.production_id.location_dest_id)
+        self.env["stock.quant"]._update_available_quantity(component, generated.location_src_id, 500)
+        generated.action_confirm()
+        generated.action_assign()
+        generated.qty_producing = 500
+        generated.move_raw_ids.picked = True
+        generated.button_mark_done()
+        self.assertEqual(generated.state, "done")
+        self.assertEqual(sum(generated.move_finished_ids.stock_valuation_layer_ids.mapped("quantity")), 500)
+        self.assertEqual(sum(generated.move_raw_ids.stock_valuation_layer_ids.mapped("quantity")), -500)
+        self.assertEqual(self.env["stock.quant"]._get_available_quantity(substrate, generated.location_dest_id), 500)
+        self.assertFalse(plan.production_id.move_finished_ids.filtered(lambda move: move.product_id == substrate))
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            line.quantity = 501
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            line.step_nursery_output_production_id = False
+        with self.assertRaises(UserError), self.cr.savepoint():
+            line2.action_step_nursery_output_inventory()
 
     def test_panel_uses_weekly_greenhouse_capacity_component_loss_and_sale_returns(self):
         self.company.step_nursery_company = True
