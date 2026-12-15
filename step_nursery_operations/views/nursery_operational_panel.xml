@@ -63,30 +63,54 @@
         <field name="name">step.nursery.operational.panel.form</field>
         <field name="model">step.nursery.operational.panel</field>
         <field name="arch" type="xml">
-            <form string="Panel operacional de vivero" duplicate="0" delete="0">
-                <header>
-                    <button name="action_refresh" type="object" string="Aplicar filtros" class="oe_highlight"/>
-                </header>
+            <form string="Panel operacional de vivero" class="o_step_nursery_panel" duplicate="0" delete="0">
                 <sheet>
-                    <group>
-                        <group>
-                            <field name="company_id"/>
-                            <field name="period"/>
-                            <field name="season_id" invisible="period != 'season'" required="period == 'season'"
-                                   domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]"
-                                   options="{'no_create': True}"/>
-                        </group>
-                        <group>
-                            <field name="partner_id" options="{'no_create': True}"/>
-                            <field name="production_id" domain="[('company_id', '=', company_id), ('state', '!=', 'cancel')]"
-                                   options="{'no_create': True}"/>
-                            <field name="species_id" options="{'no_create': True}"/>
-                        </group>
-                    </group>
-                    <group invisible="not date_from">
-                        <field name="date_from"/>
-                        <field name="date_to"/>
-                    </group>
+                    <field name="company_id" invisible="1"/>
+                    <field name="period" invisible="1"/>
+                    <field name="available_greenhouse_ids" invisible="1"/>
+                    <div class="o_step_nursery_panel_banner">
+                        <h1>Panel operacional de vivero</h1>
+                        <div class="o_step_nursery_panel_filters">
+                            <div class="o_step_nursery_panel_filter">
+                                <label for="greenhouse_id"/>
+                                <field name="greenhouse_id" domain="[('id', 'in', available_greenhouse_ids)]"
+                                       placeholder="Todos los invernaderos" options="{'no_create': True, 'no_open': True}"/>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button name="action_select_week" type="object" string="Semana" class="btn btn-outline-light"/>
+                                <button name="action_select_month" type="object" string="Mes" class="btn btn-outline-light"/>
+                                <button name="action_select_season" type="object" string="Temporada" class="btn btn-outline-light"/>
+                            </div>
+                            <div class="o_step_nursery_panel_filter" invisible="period != 'season'">
+                                <label for="season_id"/>
+                                <field name="season_id" domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]"
+                                       options="{'no_create': True, 'no_open': True}"/>
+                            </div>
+                            <div class="o_step_nursery_panel_filter">
+                                <label for="filter_date_from"/>
+                                <field name="filter_date_from"/>
+                            </div>
+                            <div class="o_step_nursery_panel_filter">
+                                <label for="filter_date_to"/>
+                                <field name="filter_date_to"/>
+                            </div>
+                            <div class="o_step_nursery_panel_filter">
+                                <label for="species_id"/>
+                                <field name="species_id" placeholder="Todas las especies" options="{'no_create': True, 'no_open': True}"/>
+                            </div>
+                            <div class="o_step_nursery_panel_filter">
+                                <label for="partner_id"/>
+                                <field name="partner_id" placeholder="Todos los clientes" options="{'no_create': True, 'no_open': True}"/>
+                            </div>
+                            <div class="o_step_nursery_panel_filter">
+                                <label for="production_id"/>
+                                <field name="production_id" options="{'no_create': True, 'no_open': True}"
+                                       domain="[('company_id', '=', company_id), ('state', '!=', 'cancel'),
+                                                '|', ('step_nursery_order', '=', True), ('step_nursery_plan_ids', '!=', False)]"/>
+                            </div>
+                            <button name="action_refresh" type="object" string="Aplicar" class="btn btn-light"/>
+                        </div>
+                    </div>
                     <field name="panel" nolabel="1" readonly="1"/>
                 </sheet>
             </form>
@@ -103,24 +127,26 @@
               groups="step_nursery_operations.group_nursery_operator" sequence="6"/>
     <template id="nursery_operational_panel_tables">
         <div class="row g-3">
-            <section t-foreach="sections" t-as="section" class="col-12 col-xl-6">
-                <h3 t-out="section[0]"/>
-                <table class="table table-sm align-middle">
-                    <thead>
-                        <tr><th scope="col">Indicador</th><th scope="col" class="text-end">Real</th>
-                            <th t-if="section[2]" scope="col" class="text-end">Estándar</th></tr>
-                    </thead>
-                    <tbody>
-                        <tr t-foreach="section[1]" t-as="row">
-                            <th scope="row" class="fw-normal">
-                                <span t-out="row['label']"/>
-                                <small t-if="row['detail']" class="text-muted d-block" t-out="row['detail']"/>
-                            </th>
-                            <td class="text-end" t-out="row['value']"/>
-                            <td t-if="section[2]" class="text-end" t-out="row['standard']"/>
-                        </tr>
-                    </tbody>
-                </table>
+            <section t-foreach="sections" t-as="section" class="col-12 col-lg-6">
+                <div class="border rounded-3 p-3 h-100">
+                    <h3 t-out="section[0]"/>
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr><th scope="col">Indicador</th><th scope="col" class="text-end">Real</th>
+                                <th t-if="section[2]" scope="col" class="text-end">Estándar</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="section[1]" t-as="row">
+                                <th scope="row" class="fw-normal">
+                                    <span t-out="row['label']"/>
+                                    <small t-if="row['detail']" class="text-muted d-block" t-out="row['detail']"/>
+                                </th>
+                                <td class="text-end" t-out="row['value']"/>
+                                <td t-if="section[2]" class="text-end" t-out="row['standard']"/>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </section>
         </div>
     </template>

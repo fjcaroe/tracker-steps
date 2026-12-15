@@ -15,12 +15,16 @@ from release_nursery_review import (
 
 
 TABLES = NAVIGATION_TABLES + ("quality_check", "step_nursery_quality_measurement")
-CHECKS = {"panel_menu", "panel_form", "panel_filters", "panel_refresh", "component_form", "mortality_form"}
+CHECKS = {"panel_menu", "panel_form", "panel_filters", "panel_refresh", "component_form", "mortality_form",
+          "panel_layout", "panel_period_presets", "panel_greenhouse_filter"}
 
 
 def review(config, database, user, stage, company_id, *, live, cost_totals_order_id=None):
     source = f"""
-from lxml import etree
+from datetime import timedelta
+from lxml import etree, html
+from odoo import fields
+from odoo.exceptions import UserError
 from odoo.tools import float_compare
 
 company = env['res.company'].browse({company_id}).exists()
@@ -46,6 +50,57 @@ assert panel.action_refresh()['res_id'] == panel.id
 for title in ('Producción', 'Planificación', 'Costos', 'Calidad', 'Ocupación de invernaderos',
               'Costo por bandeja', 'Pérdidas · Siembra', 'Estándar', 'Producción disponible', 'Rechazo'):
     assert title in panel.panel, title
+layout = etree.fromstring(form)
+assert layout.xpath("//div[@class='o_step_nursery_panel_filters']")
+for control in ('greenhouse_id', 'filter_date_from', 'filter_date_to'):
+    assert layout.xpath("//field[@name=$control]", control=control)
+for preset in ("week", "month", "season"):
+    button = "action_select_" + preset
+    assert layout.xpath("//button[@name=$button]", button=button)
+rendered = html.fragment_fromstring(panel.panel)
+assert [
+    (section.xpath("string(.//h3)"), section.xpath(".//thead//th/text()"))
+    for section in rendered.xpath(".//section")
+] == [
+    ("Producción", ["Indicador", "Real", "Estándar"]),
+    ("Planificación", ["Indicador", "Real"]),
+    ("Costos", ["Indicador", "Real", "Estándar"]),
+    ("Calidad", ["Indicador", "Real", "Estándar"]),
+]
+today = fields.Date.context_today(panel)
+assert panel.action_select_month()["res_id"] == panel.id
+assert panel.filter_date_from == fields.Date.start_of(today, "month")
+assert panel.filter_date_to == fields.Date.end_of(today, "month")
+panel.action_select_week()
+assert (panel.filter_date_from, panel.filter_date_to) == (
+    fields.Date.start_of(today, "week"), fields.Date.end_of(today, "week"),
+)
+season = review["step.temporada"].search([
+    ("company_id", "in", [False, company.id]), ("start_date", "!=", False), ("end_date", "!=", False),
+], limit=1)
+assert season, "A real season is required for the panel check"
+panel.season_id = season
+panel.action_select_season()
+assert (panel.filter_date_from, panel.filter_date_to) == (season.start_date, season.end_date)
+panel.action_select_week()
+panel.production_id = False
+greenhouse = panel.available_greenhouse_ids[:1]
+assert greenhouse, "A real greenhouse is required for the panel check"
+panel.greenhouse_id = greenhouse
+selected, selected_orders = panel._plans_and_orders()
+assert all(plan.greenhouse_id == greenhouse for plan in selected)
+assert set(selected_orders.ids) <= set(selected.production_id.ids)
+assert panel._weekly_capacity() == 7 * greenhouse.step_nursery_tray_capacity
+panel.write({{"filter_date_from": today - timedelta(days=2), "filter_date_to": today}})
+panel.action_refresh()
+assert (panel.date_from, panel.date_to) == (today - timedelta(days=2), today)
+panel.filter_date_from = today + timedelta(days=1)
+try:
+    panel.action_refresh()
+except UserError:
+    pass
+else:
+    raise AssertionError("Inverted filter dates were accepted")
 workorders = review['mrp.workorder']
 work_form = etree.fromstring(workorders.get_view(view_id=review.ref(
     'mrp.mrp_production_workorder_form_view_inherit').id, view_type='form')['arch'])

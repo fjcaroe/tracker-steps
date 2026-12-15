@@ -1,0 +1,45 @@
+.o_step_nursery_panel {
+    .o_form_sheet {
+        max-width: 1520px;
+    }
+
+    .o_step_nursery_panel_banner {
+        margin-bottom: 1.25rem;
+        padding: clamp(1rem, 2vw, 1.75rem);
+        border-radius: 1rem;
+        background: linear-gradient(115deg, #123c31, #225d47);
+        color: #fff;
+
+        h1 {
+            margin-bottom: .9rem;
+            font-size: clamp(1.45rem, 3vw, 2.1rem);
+        }
+    }
+
+    .o_step_nursery_panel_filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: .65rem;
+    }
+
+    .o_step_nursery_panel_filter {
+        flex: 1 1 9.5rem;
+        min-width: 0;
+
+        label {
+            display: block;
+            margin-bottom: .25rem;
+        }
+
+        .o_field_widget {
+            width: 100%;
+            min-height: 2.25rem;
+            margin: 0;
+            padding: .25rem .55rem;
+            border-radius: .35rem;
+            color: var(--body-color, #26323b);
+            background: var(--body-bg, #fff);
+        }
+    }
+}

@@ -125,6 +125,10 @@ class NurseryOperationalPanel(models.TransientModel):
     partner_id = fields.Many2one("res.partner", string="Cliente")
     production_id = fields.Many2one("mrp.production", string="Orden de fabricación")
     species_id = fields.Many2one("step.especie", string="Especie")
+    greenhouse_id = fields.Many2one("stock.location", string="Invernadero")
+    available_greenhouse_ids = fields.Many2many("stock.location", compute="_compute_available_greenhouses")
+    filter_date_from = fields.Date(string="Desde")
+    filter_date_to = fields.Date(string="Hasta")
     date_from = fields.Date(string="Desde", readonly=True)
     date_to = fields.Date(string="Hasta", readonly=True)
     panel = fields.Html(readonly=True, string="Indicadores")
@@ -150,6 +154,38 @@ class NurseryOperationalPanel(models.TransientModel):
             raise UserError(_("Seleccione una temporada con fechas de inicio y término en el maestro."))
         return season.start_date, season.end_date
 
+    def _filter_dates(self):
+        first, last = self._period_dates()
+        first, last = self.filter_date_from or first, self.filter_date_to or last
+        if first > last:
+            raise UserError(_("La fecha Desde debe ser anterior o igual a Hasta."))
+        return first, last
+
+    @api.onchange("season_id")
+    def _onchange_panel_season(self):
+        if self.period == "season":
+            self.filter_date_from = self.season_id.start_date
+            self.filter_date_to = self.season_id.end_date
+
+    def _select_panel_period(self, period):
+        self.ensure_one()
+        self.period = period
+        if period == "season" and not self.season_id:
+            first, last = False, False
+        else:
+            first, last = self._period_dates()
+        self.write({"filter_date_from": first, "filter_date_to": last, "panel": False})
+        return self._panel_action()
+
+    def action_select_week(self):
+        return self._select_panel_period("week")
+
+    def action_select_month(self):
+        return self._select_panel_period("month")
+
+    def action_select_season(self):
+        return self._select_panel_period("season")
+
     def _utc_bounds(self, first, last):
         zone = pytz.timezone(self.env.context.get("tz") or self.env.user.tz or "America/Santiago")
         return tuple(
@@ -160,6 +196,8 @@ class NurseryOperationalPanel(models.TransientModel):
     def _plans_and_orders(self):
         domain = [("company_id", "=", self.company_id.id),
                   ("sale_line_id.order_id.state", "in", ["sale", "done"])]
+        if self.greenhouse_id:
+            domain.append(("greenhouse_id", "=", self.greenhouse_id.id))
         if self.partner_id:
             domain.append(("sale_line_id.order_id.partner_id.commercial_partner_id", "=",
                            self.partner_id.commercial_partner_id.id))
@@ -171,7 +209,7 @@ class NurseryOperationalPanel(models.TransientModel):
             domain.append(("production_id", "=", self.production_id.id))
         plans = self.env["step.nursery.plan"].search(domain)
         orders = plans.production_id.filtered(lambda order: order.state != "cancel")
-        if not (self.partner_id or self.species_id or self.period == "season"):
+        if not (self.greenhouse_id or self.partner_id or self.species_id or self.period == "season"):
             mo_domain = [("company_id", "=", self.company_id.id), ("state", "!=", "cancel")]
             if self.production_id:
                 mo_domain.append(("id", "=", self.production_id.id))
@@ -228,10 +266,17 @@ class NurseryOperationalPanel(models.TransientModel):
         capacity = sum(locations.mapped("step_nursery_tray_capacity"))
         return ratio(occupied_days, capacity * ((last - first).days + 1))
 
-    def _weekly_capacity(self):
-        greenhouses = self.env["step.nursery.plan"].search([
+    def _greenhouses(self):
+        return self.env["step.nursery.plan"].search([
             ("company_id", "=", self.company_id.id), ("greenhouse_id", "!=", False),
         ]).greenhouse_id.filtered(lambda location: location.active and location.step_nursery_tray_capacity > 0)
+    @api.depends("company_id")
+    def _compute_available_greenhouses(self):
+        for panel in self:
+            panel.available_greenhouse_ids = panel._greenhouses()
+
+    def _weekly_capacity(self):
+        greenhouses = self.greenhouse_id or self._greenhouses()
         return sum(greenhouses.mapped("step_nursery_tray_capacity")) * 7
 
     def _planning(self, plans, start, stop, first, last):
@@ -510,7 +555,9 @@ class NurseryOperationalPanel(models.TransientModel):
         if self.company_id != self.env.company or not self.company_id.step_nursery_company:
             raise AccessError(_("Seleccione una empresa de vivero autorizada para consultar el panel."))
         self = self.with_context(allowed_company_ids=self.company_id.ids)
-        first, last = self._period_dates()
+        if self.greenhouse_id and self.greenhouse_id not in self._greenhouses():
+            raise UserError(_("Seleccione un invernadero de los planes de la compañía actual."))
+        first, last = self._filter_dates()
         start, stop = self._utc_bounds(first, last)
         plans, orders = self._plans_and_orders()
         tray_hours, tray_operators = self._sowing_metrics(orders, start, stop, first, last)
@@ -523,13 +570,16 @@ class NurseryOperationalPanel(models.TransientModel):
                           detail=_("Bandejas registradas en Ocupación respecto de la capacidad por día.")),
                 self._row(_("Utilización de cámara de germinación"),
                           self._location_rate(plans, first, last, "chamber_id"), "%"),
-            ], False),
+            ], True),
             (_("Planificación"), self._planning(plans, start, stop, first, last), False),
             (_("Costos"), self._cost_rows(plans, orders, start, stop), True),
-            (_("Calidad"), self._quality(plans, orders, start, stop), False),
+            (_("Calidad"), self._quality(plans, orders, start, stop), True),
         ]
         self.write({"date_from": first, "date_to": last, "panel": self.env["ir.qweb"]._render(
             "step_nursery_operations.nursery_operational_panel_tables", {"sections": sections},
         )})
+        return self._panel_action()
+
+    def _panel_action(self):
         return {"type": "ir.actions.act_window", "res_model": self._name, "res_id": self.id,
                 "view_mode": "form", "target": "current", "name": _("Panel operacional de vivero")}

@@ -1,7 +1,7 @@
 {
     "name": "Steps - Operación de vivero",
     "summary": "Planificación de siembra, ocupación y trazabilidad de lotes",
-    "version": "18.0.1.12.0",
+    "version": "18.0.1.13.0",
     "license": "LGPL-3",
     "author": "Steps Consulting",
     "category": "Operations/Agriculture",
@@ -30,6 +30,7 @@
             "step_nursery_operations/static/src/plans/plans.js",
             "step_nursery_operations/static/src/plans/plans.xml",
             "step_nursery_operations/static/src/plans/plans.scss",
+            "step_nursery_operations/static/src/plans/panel.scss",
         ],
     },
     "application": True,
