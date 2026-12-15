@@ -1,4 +1,4 @@
-"""Certify the consolidated nursery forecast in a copy of Desarrollo."""
+"""Certify Forecast and occupancy reporting in a copy of Desarrollo."""
 
 import argparse
 import fcntl
@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 
+from check_nursery_occupancy import CHECKS as OCCUPANCY_CHECKS, verify as verify_occupancy
 from release_nursery_review import (
     BACKUP_ROOT, DATABASE, HERE, MODULE, ODOO, PORTAL, PROTECTED_TABLES, TARGET,
     assert_idle, assert_versions, check, deploy, file_hash, get_user, modules, odoo,
@@ -15,13 +16,13 @@ from release_nursery_review import (
 
 TABLES = PROTECTED_TABLES + ("step_nursery_plan_stage", "stock_valuation_layer")
 CHECKS = {"forecast_menu", "forecast_form", "consolidated_order", "posted_revenue",
-          "standard_results", "native_materials", "native_reservation", "purchase_draft"}
+          "standard_results", "native_materials", "native_reservation", "purchase_draft"} | OCCUPANCY_CHECKS
 
 
 def verify(config, database, user, stage, company_id, order_id, *, live):
     source = f"""
 from lxml import etree
-from odoo import Command
+from odoo import Command, fields
 
 company = env["res.company"].browse({company_id}).exists()
 assert company and company.step_nursery_company
@@ -76,7 +77,7 @@ else:
     ledger = {{
         "move_type": "out_invoice", "company_id": company.id, "journal_id": journal.id,
         "currency_id": sale.currency_id.id, "partner_id": sale.partner_invoice_id.id,
-        "invoice_date": __import__("datetime").date.today(),
+        "invoice_date": fields.Date.context_today(sale),
         "invoice_line_ids": [Command.create({{
             "name": line.name, "product_id": line.product_id.id, "account_id": journal.default_account_id.id,
             "price_unit": 2500, "quantity": 1,
@@ -112,8 +113,9 @@ else:
     action = material.action_open_purchase()
     assert action["res_model"] == "purchase.order" and action["context"]["default_origin"] == sale.name
     new_order = review["purchase.order"].with_context(action["context"]).default_get(["company_id", "order_line", "origin"])
-    product_line, = new_order["order_line"]
-    assert product_line[2]["product_id"] == material.product_id.id and product_line[2]["product_qty"] > 0
+    product_line, = [values for operation, _, values in new_order["order_line"]
+                     if operation == Command.CREATE and values.get("product_id") == material.product_id.id]
+    assert product_line["product_qty"] > 0
     forecast.action_validate()
     assert forecast.state == "valued" and forecast.material_ids
     print("NURSERY_FORECAST_VERIFIED", sale.id, len(forecast.production_ids), len(forecast.material_ids))
@@ -141,7 +143,8 @@ def main():
     run_id = "nf" + args.commit[:8]
     stage = validation / ("nursery-dev_" + run_id)
     release_modules = (MODULE,)
-    identity = {"company_id": args.company_id, "order_id": args.order_id, "tool_sha256": file_hash(Path(__file__))}
+    identity = {"company_id": args.company_id, "order_id": args.order_id, "tool_sha256": file_hash(Path(__file__)),
+                "occupancy_check_sha256": file_hash(Path(__file__).with_name("check_nursery_occupancy.py"))}
 
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -151,6 +154,7 @@ def main():
 
             def review(config, database, user, work, _port):
                 verify(config, database, user, work, args.company_id, args.order_id, live=False)
+                verify_occupancy(config, database, user, work, args.company_id, live=False)
                 assert modules(DATABASE) == installed
                 return {"passed": sorted(CHECKS), "source_modules": installed, **identity}
 
@@ -166,7 +170,10 @@ def main():
             deploy(stage, args.commit, release_modules, TABLES, review_checks=CHECKS, backup_root=BACKUP_ROOT)
         receipt = json.loads((stage / "deployed.json").read_text())
         assert receipt["commit"] == args.commit and modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
-        verify(Path(TARGET["config"]), DATABASE, get_user(TARGET["service"]), stage, args.company_id, args.order_id, live=True)
+        config = Path(TARGET["config"])
+        user = get_user(TARGET["service"])
+        verify(config, DATABASE, user, stage, args.company_id, args.order_id, live=True)
+        verify_occupancy(config, DATABASE, user, stage, args.company_id, live=True)
 
 
 if __name__ == "__main__":
