@@ -1,0 +1,173 @@
+"""Certify the consolidated nursery forecast in a copy of Desarrollo."""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+
+from release_nursery_review import (
+    BACKUP_ROOT, DATABASE, HERE, MODULE, ODOO, PORTAL, PROTECTED_TABLES, TARGET,
+    assert_idle, assert_versions, check, deploy, file_hash, get_user, modules, odoo,
+)
+
+
+TABLES = PROTECTED_TABLES + ("step_nursery_plan_stage", "stock_valuation_layer")
+CHECKS = {"forecast_menu", "forecast_form", "consolidated_order", "posted_revenue",
+          "standard_results", "native_materials", "native_reservation", "purchase_draft"}
+
+
+def verify(config, database, user, stage, company_id, order_id, *, live):
+    source = f"""
+from lxml import etree
+from odoo import Command
+
+company = env["res.company"].browse({company_id}).exists()
+assert company and company.step_nursery_company
+users = company.user_ids & env.ref("{MODULE}.group_nursery_operator").users
+users &= env.ref("account.group_account_manager").users
+reviewer = users.filtered(lambda user: user.active and not user.share)[:1]
+assert reviewer, "An existing Accounting and Nursery reviewer is required"
+review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+menu = review.ref("{MODULE}.menu_nursery_forecast")
+planning = review.ref("{MODULE}.menu_nursery_planning")
+assert menu.id in review["ir.ui.menu"].load_menus(False)[planning.id]["children"]
+forecasts = review[menu.action.res_model]
+views = forecasts.get_views(menu.action.views, options={{"action_id": menu.action.id}})["views"]
+assert "list" in views
+form = etree.fromstring(views["form"]["arch"])
+for button in ("action_validate", "action_value", "action_reserve", "action_open_purchase"):
+    assert form.xpath("//button[@name=$name]", name=button), button
+assert form.xpath("//page[@name='result']") and form.xpath("//page[@name='materials']")
+
+sale = review["sale.order"].browse({order_id}).exists()
+assert sale and sale.company_id == company and sale.state == "sale"
+existing = forecasts.search([("sale_id", "=", sale.id)], limit=1)
+forecast = existing or forecasts.create({{"sale_id": sale.id}})
+native = forecast._orders()
+assert native
+
+if {live!r}:
+    assert forecast._result_rows(native) and forecast._material_rows(native)
+    print("NURSERY_FORECAST_LIVE", sale.id, len(native))
+else:
+    base_revenue = forecast._posted_revenue()
+    example = native.filtered(lambda mo: mo.sale_line_id or mo.step_nursery_plan_ids)[:1]
+    assert example
+    line = example.sale_line_id or example.step_nursery_plan_ids.sale_line_id[:1]
+    extra = example.copy({{
+        "sale_line_id": line.id, "product_qty": 50, "step_nursery_order": True, "state": "draft",
+    }})
+    extra.action_confirm()
+    assert extra in forecast._orders()
+    accounting = review["account.move"]
+    native_journal = review["account.journal"].search([
+        ("company_id", "=", company.id), ("type", "=", "sale"), ("default_account_id", "!=", False),
+    ], limit=1)
+    assert native_journal
+    journal_values = {{
+        "name": "Verificación Forecast", "code": "FQ330",
+        "type": "sale", "company_id": company.id, "default_account_id": native_journal.default_account_id.id,
+    }}
+    if "l10n_latam_use_documents" in review["account.journal"]._fields:
+        journal_values["l10n_latam_use_documents"] = False
+    journal = review["account.journal"].create(journal_values)
+    ledger = {{
+        "move_type": "out_invoice", "company_id": company.id, "journal_id": journal.id,
+        "currency_id": sale.currency_id.id, "partner_id": sale.partner_invoice_id.id,
+        "invoice_date": __import__("datetime").date.today(),
+        "invoice_line_ids": [Command.create({{
+            "name": line.name, "product_id": line.product_id.id, "account_id": journal.default_account_id.id,
+            "price_unit": 2500, "quantity": 1,
+            "sale_line_ids": [Command.set(line.ids)], "tax_ids": [Command.clear()],
+        }})],
+    }}
+    invoice = accounting.create(ledger)
+    assert sale.currency_id.compare_amounts(forecast._posted_revenue(), base_revenue) == 0
+    invoice.action_post()
+    assert invoice.state == "posted"
+    assert forecast.state == "draft"
+    forecast.action_validate()
+    assert forecast.state == "validated" and set(forecast.production_ids.ids) == set((native | extra).ids)
+    assert sale.currency_id.compare_amounts(forecast.result_ids[0].actual_amount, base_revenue + 2500) == 0
+    assert sale.currency_id.compare_amounts(forecast.result_ids[0].standard_amount, sale.amount_untaxed) == 0
+    standard_cost_row = forecast.result_ids.filtered(lambda line: line.sequence == 40)
+    native_cost = sum(forecast.production_ids.mapped("step_nursery_standard_total"))
+    assert company.currency_id.compare_amounts(standard_cost_row.standard_amount, forecast._company_amount(native_cost)) == 0
+    forecast.action_value()
+    assert forecast.state == "valued" and forecast.material_ids
+    forecast.action_reserve()
+    first = {{
+        (row.product_id.id, row.location_id.id): (row.standard_qty, row.reserved_qty, row.available_qty, row.shortage_qty)
+        for row in forecast.material_ids
+    }}
+    forecast.action_reserve()
+    assert first == {{
+        (row.product_id.id, row.location_id.id): (row.standard_qty, row.reserved_qty, row.available_qty, row.shortage_qty)
+        for row in forecast.material_ids
+    }}
+    material = forecast.material_ids.filtered(lambda row: row.shortage_qty > row.uom_id.rounding)[:1]
+    assert material, "A material with a shortage is needed for the purchase workflow"
+    action = material.action_open_purchase()
+    assert action["res_model"] == "purchase.order" and action["context"]["default_origin"] == sale.name
+    new_order = review["purchase.order"].with_context(action["context"]).default_get(["company_id", "order_line", "origin"])
+    product_line, = new_order["order_line"]
+    assert product_line[2]["product_id"] == material.product_id.id and product_line[2]["product_qty"] > 0
+    forecast.action_validate()
+    assert forecast.state == "valued" and forecast.material_ids
+    print("NURSERY_FORECAST_VERIFIED", sale.id, len(forecast.production_ids), len(forecast.material_ids))
+env.cr.rollback()
+"""
+    log = stage / ("forecast-live.log" if live else "forecast-copy.log")
+    output = odoo(config, database, user, ODOO, log, source)
+    marker = "NURSERY_FORECAST_LIVE " if live else "NURSERY_FORECAST_VERIFIED "
+    line, = (line for line in output.splitlines() if line.startswith(marker))
+    print(line, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("qa", "deploy", "verify"))
+    parser.add_argument("commit")
+    parser.add_argument("--company-id", type=int, required=True)
+    parser.add_argument("--order-id", type=int, required=True)
+    args = parser.parse_args()
+    assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
+    assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
+    assert os.path.ismount("/srv/odoo-data")
+    validation = BACKUP_ROOT.with_name("nursery-forecast-validation")
+    validation.mkdir(mode=0o711, exist_ok=True)
+    run_id = "nf" + args.commit[:8]
+    stage = validation / ("nursery-dev_" + run_id)
+    release_modules = (MODULE,)
+    identity = {"company_id": args.company_id, "order_id": args.order_id, "tool_sha256": file_hash(Path(__file__))}
+
+    with open("/run/lock/steps-environments.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert_idle()
+        if args.action == "qa":
+            installed, _ = assert_versions(DATABASE, HERE.parents[1], release_modules)
+
+            def review(config, database, user, work, _port):
+                verify(config, database, user, work, args.company_id, args.order_id, live=False)
+                assert modules(DATABASE) == installed
+                return {"passed": sorted(CHECKS), "source_modules": installed, **identity}
+
+            check(run_id, commit=args.commit, upgrade_modules=release_modules, review=review,
+                  protected_tables=TABLES, validation_root=validation)
+            return
+
+        proof = json.loads((stage / "result.json").read_text())
+        assert proof["commit"] == args.commit
+        assert all(proof["browser"][key] == value for key, value in identity.items())
+        if args.action == "deploy":
+            BACKUP_ROOT.mkdir(mode=0o700, exist_ok=True)
+            deploy(stage, args.commit, release_modules, TABLES, review_checks=CHECKS, backup_root=BACKUP_ROOT)
+        receipt = json.loads((stage / "deployed.json").read_text())
+        assert receipt["commit"] == args.commit and modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
+        verify(Path(TARGET["config"]), DATABASE, get_user(TARGET["service"]), stage, args.company_id, args.order_id, live=True)
+
+
+if __name__ == "__main__":
+    main()
