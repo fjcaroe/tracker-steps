@@ -91,6 +91,8 @@ env.cr.rollback()
                     return
                 if self.command == "POST":
                     allowed = is_read_request(self.path, body)
+                    allowed |= args.environment == "steps" and path in (
+                        "/mail/chatter_fetch", "/portal/chatter_init", "/portal/chatter_fetch")
                     try:
                         params = json.loads(body).get("params", {})
                         method, model = params.get("method"), params.get("model")
@@ -106,9 +108,10 @@ env.cr.rollback()
                         return
                 if self.command == "GET" and not (
                     path in ("/web", "/odoo", "/web/manifest.webmanifest", "/web/service-worker.js", "/my")
-                    or path.startswith(("/odoo/", "/helpdesk/ticket/", "/web/assets/", "/web/image", "/web/content/",
-                                        "/web/webclient/", "/bus/websocket_worker_bundle")) or "/static/" in path
+                    or path.startswith(("/odoo/", "/helpdesk/ticket/", "/web/assets/", "/web/bundle/", "/web/image", "/web/content/",
+                                        "/web/webclient/", "/website/translations/", "/bus/websocket_worker_bundle")) or "/static/" in path
                 ):
+                    print("REVIEW_BLOCKED_GET " + path, flush=True)
                     self.send_error(403)
                     return
                 headers = {k: v for k, v in self.headers.items()
