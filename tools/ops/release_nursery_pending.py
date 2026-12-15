@@ -21,8 +21,14 @@ def verify(config, database, user, stage, company_id, *, live):
     verify_output(config, database, user, stage, company_id, live=live)
     verify_panel(config, database, user, stage, company_id, live=live)
     verify_maquila(config, database, user, stage, company_id, live=live)
-    source = """
+    source = f"""
 from lxml import etree
+company = env['res.company'].browse({company_id})
+users = (company.user_ids & env.ref('step_nursery_operations.group_nursery_operator').users
+         & env.ref('mrp.group_mrp_manager').users & env.ref('account.group_account_manager').users)
+reviewer = users.filtered(lambda user: user.active and not user.share)[:1]
+assert reviewer
+env = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
 form = etree.fromstring(env['step.nursery.service.bill'].get_view(view_type='form')['arch'])
 for name in ('workorder_id', 'sale_line_id', 'stage_quantity', 'material_ids'):
     assert form.xpath('//field[@name=$name]', name=name), name
