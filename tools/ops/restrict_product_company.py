@@ -79,12 +79,25 @@ def fingerprint():
 
 assert_no_foreign_usage()
 before = fingerprint()
+env.cr.execute('SELECT id,to_jsonb(t) FROM product_template t WHERE id=ANY(%s)', [ids])
+template_before = dict(env.cr.fetchall())
+env.cr.execute('SELECT id,to_jsonb(t) FROM product_product t WHERE id=ANY(%s)', [variants.ids])
+variant_before = dict(env.cr.fetchall())
 pending = products.filtered(lambda product: product.company_id != company)
 pending.with_context(tracking_disable=True, mail_notrack=True).write({'company_id': company.id})
 env.flush_all()
 env.invalidate_all()
 assert products.company_id == company
-assert fingerprint() == before, 'Unexpected business or product-field change'
+after = fingerprint()
+if after != before:
+    changes = {}
+    for table, previous, selected in (('product_template', template_before, ids), ('product_product', variant_before, variants.ids)):
+        env.cr.execute('SELECT id,to_jsonb(t) FROM ' + table + ' t WHERE id=ANY(%s)', [selected])
+        changed_fields = set()
+        for record_id, values in env.cr.fetchall():
+            changed_fields.update(key for key, value in values.items() if previous[record_id].get(key) != value)
+        changes[table] = sorted(changed_fields)
+    raise AssertionError('Unexpected changes: ' + json.dumps({'tables': [name for name in before if before[name] != after[name]], 'fields': changes}))
 assert_no_foreign_usage()
 
 other = env['res.company'].browse(PLAN['other_company_id'])
