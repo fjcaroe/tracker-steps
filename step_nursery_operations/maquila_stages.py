@@ -204,6 +204,9 @@ class SaleOrder(models.Model):
     step_nursery_maquila_margin = fields.Monetary(string="Margen de maquila", compute="_compute_maquila_cost",
                                                  groups="account.group_account_user")
 
+    @api.depends("amount_untaxed", "currency_id", "date_order",
+                 "step_nursery_maquila_production_ids.move_raw_ids.stock_valuation_layer_ids.value",
+                 "step_nursery_maquila_production_ids.workorder_ids.time_ids.duration")
     def _compute_maquila_cost(self):
         for order in self:
             domain = [("step_nursery_maquila_sale_id", "=", order.id)]

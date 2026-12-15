@@ -725,6 +725,9 @@ class TestNursery(TransactionCase):
         self.env["mrp.routing.workcenter"].create({
             "name": "QA Siembra maquila", "workcenter_id": center.id, "bom_id": self.bom.id,
         })
+        self.env["mrp.routing.workcenter"].create({
+            "name": "QA Desarrollo maquila", "workcenter_id": center.id, "bom_id": self.bom.id, "sequence": 20,
+        })
         plan = self._plan(quantity=100)
         plan.order_id.action_confirm()
         plan.action_create_production()
@@ -762,7 +765,7 @@ class TestNursery(TransactionCase):
         self.assertEqual(client.move_line_ids.owner_id, self.customer)
         self.assertFalse(own.move_line_ids.owner_id)
         self.assertEqual((client.quantity, own.quantity), (96, 32))
-        wo = mo.workorder_ids
+        wo = mo.workorder_ids[:1]
         wo.button_start()
         wo.button_finish()
         service = self.env["product.product"].create({"name": "QA Etapa vendida", "type": "service"})
@@ -780,6 +783,9 @@ class TestNursery(TransactionCase):
         self.assertEqual(bill.invoice_id.invoice_line_ids.price_subtotal, 900)
         self.assertEqual(bill.action_create_invoice()["res_id"], bill.invoice_id.id)
         self.assertNotEqual(mo.state, "done")
+        second_stage = mo.workorder_ids - wo
+        second_stage.button_start()
+        second_stage.button_finish()
         mo.lot_producing_id = self.env["stock.lot"].create({
             "name": "QA-MIX-PLANT", "product_id": self.plant.id, "company_id": self.company.id,
         })
@@ -794,6 +800,20 @@ class TestNursery(TransactionCase):
         self.assertEqual(custody.available, 0)
         self.assertEqual(self.env["stock.quant"]._get_available_quantity(
             self.seed, mo.location_src_id, lot_id=lot, owner_id=other, strict=True), 200)
+        second_bill = self.env["step.nursery.service.bill"].create({
+            "production_id": mo.id, "basis": "stage", "workorder_id": second_stage.id,
+            "sale_line_id": sale_line.id, "stage_quantity": 1, "material_ids": [Command.set(client.ids)],
+        })
+        with self.assertRaises(UserError), self.cr.savepoint():
+            second_bill.action_create_invoice()
+        self.seed.list_price = 3
+        second_bill.material_ids = own
+        second_bill.action_create_invoice()
+        material_line = second_bill.invoice_id.invoice_line_ids.filtered(lambda row: row.product_id == self.seed)
+        self.assertEqual((material_line.quantity, material_line.price_unit), (32, 3))
+        self.assertEqual(material_line.sale_line_ids.order_id, plan.order_id)
+        self.assertEqual(sale_line.qty_invoiced, 2)
+        self.assertEqual(second_bill.action_create_invoice()["res_id"], second_bill.invoice_id.id)
 
     def test_combined_dispatch_uses_actual_plant_and_tray_movements(self):
         plan = self._plan(quantity=25)
