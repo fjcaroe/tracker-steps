@@ -2128,3 +2128,19 @@ faltantes mediante overlay privado, incluida la adopción del catálogo de
 drivers de Aserradero sin pérdida de identidad. Valida los cargos, el reparto,
 los borradores y el flujo de lote en una copia privada fresca de Desarrollo.
 Operación en `tools/ops/move_ecoplantas_to_development.py`.
+
+### T337 — Política de inventario en Desarrollo
+
+El ticket autoriza instalar el módulo existente step_inventory_policy en
+Desarrollo. Conserva las reglas nativas, sus registros y los permisos. No
+instala menús de Minería ni copia los ejemplos ficticios del piloto.
+
+tools/ops/release_inventory_policy_development.py qa <commit> instala el
+mismo paquete en una copia fresca neutralizada. Comprueba vistas y menú
+con el perfil interno existente, edición de umbrales y criticidad, aislamiento
+entre empresas, reposición manual, solicitud de cotización y recepción.
+Revierte el flujo y contrasta los datos históricos y permisos. publish <commit>
+exige ese certificado, las mismas versiones y configuración, publica mediante
+overlay privado, respaldo y bloqueo compartido y verifica la instalación activa.
+La revisión en navegador del menú y formulario se realiza antes de cerrar el
+ticket. No se crean reglas, compras o movimientos de prueba en Desarrollo.

@@ -1,0 +1,153 @@
+"""Certify and publish the existing mining inventory policy in Desarrollo (T337)."""
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import subprocess
+
+from deploy_ecoplantas_pilot import assert_idle
+from manage_ecoplantas_greenhouse import TABLES, credentials, deliveries, preserve, snapshot
+from move_ecoplantas_to_development import (
+    HERE, TARGET, config, dump, file_hash, get_user, modules, odoo, package_hash,
+    private_db, put_overlay, query, run, store_copy, write_config,
+)
+from test_nursery_development import _neutralize, historical_audit, restore_historical_audit
+
+MODULE = 'step_inventory_policy'
+ODOO = '/opt/odoo18/odoo-bin'
+TABLES = TABLES + ('stock_warehouse_orderpoint', 'stock_valuation_layer', 'mrp_workorder',
+    'mrp_bom', 'mrp_bom_line', 'res_company', 'res_users',
+    'product_supplierinfo', 'product_pricelist', 'product_pricelist_item')
+FLOW = HERE / 'inventory_policy_flow.py'
+
+
+def verify(conf, db, user, folder, exercise):
+    output = odoo(conf, db, user, ODOO, folder / ('flow.log' if exercise else 'live.log'),
+        'EXERCISE = ' + repr(exercise) + '\n' + FLOW.read_text())
+    return json.loads(next(line.split(' ', 1)[1] for line in output.splitlines()
+                          if line.startswith('INVENTORY_POLICY_VERIFIED ')))
+
+
+def install(conf, db, user, folder):
+    before = modules(db)
+    assert MODULE not in before and 'stock' in before and 'purchase_stock' in before
+    assert not query(db, "SELECT name FROM ir_module_module WHERE state IN ('to install','to upgrade','to remove')")
+    rows, passwords, mail = snapshot(db, tables=TABLES), credentials(db), deliveries(db)
+    memberships = query(db, 'SELECT cid,user_id FROM res_company_users_rel ORDER BY cid,user_id')
+    business, audit = historical_audit(db, snapshot(db))
+    odoo(conf, db, user, str(HERE / 'run_canonical_fruit_upgrade.py'), folder / 'install.log',
+         args=('-i', MODULE, '--stop-after-init'))
+    assert modules(db) == dict(before, **{MODULE: '18.0.1.0.0'}), 'Unexpected module change'
+    restore_historical_audit(db, business, audit)
+    preserve(db, rows, passwords, mail, tables=TABLES)
+    assert query(db, 'SELECT cid,user_id FROM res_company_users_rel ORDER BY cid,user_id') == memberships
+    return rows, passwords, mail
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=('qa', 'publish', 'verify'))
+    parser.add_argument('commit')
+    args = parser.parse_args()
+    assert os.geteuid() == 0 and re.fullmatch('[a-f0-9]{40}', args.commit)
+    assert (TARGET['database'], TARGET['role'], TARGET['url']) == (
+        'LAB_TAREAS', 'qa', 'https://desarrollo.stepsapp.cl')
+    token = 'ip' + args.commit[:10]
+    stage = Path('/srv/odoo-data/managed-ticket-artifacts/t337-policy') / token
+    db = 'ECOPLANTAS_DEV_QA_' + token
+    conf = Path(TARGET['config'])
+    user = get_user(TARGET['service'])
+    account = pwd.getpwnam(user)
+    source = HERE.parents[1] / MODULE
+    identity = {'commit': args.commit, 'package_sha256': package_hash(source),
+        'tools': {name: file_hash(HERE / name) for name in (
+            Path(__file__).name, FLOW.name, 'run_canonical_fruit_upgrade.py', 'preserve_fruit_constraints.py')}}
+    with open('/run/lock/steps-environments.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert_idle()
+        if args.action == 'qa':
+            current = {'modules': modules(TARGET['database']), 'config_sha256': file_hash(conf)}
+            assert MODULE not in current['modules']
+            stage.mkdir(mode=0o750, parents=True)
+            os.chown(stage, 0, account.pw_gid)
+            overlay = stage / 'addons'
+            shutil.copytree(source, overlay / MODULE, ignore=shutil.ignore_patterns('__pycache__'))
+            assert package_hash(overlay / MODULE) == identity['package_sha256']
+            cfg = config(conf)
+            data = stage / 'data'
+            data.mkdir(mode=0o700)
+            store_copy(cfg, TARGET['database'], data / 'filestore' / db)
+            for path in (data, *data.rglob('*')):
+                os.chown(path, account.pw_uid, account.pw_gid)
+            cfg['options'].update(db_name=db, dbfilter='^' + db + '$', db_host='127.0.0.1',
+                data_dir=str(data), workers='0', max_cron_threads='0', list_db='False',
+                http_interface='127.0.0.1')
+            put_overlay(cfg, overlay)
+            copy_conf = stage / 'copy.conf'
+            write_config(cfg, copy_conf)
+            os.chown(copy_conf, 0, account.pw_gid)
+            copy_conf.chmod(0o640)
+            dump(TARGET['database'], stage / 'source.dump')
+            with private_db(db, cfg['options']['db_user'], stage):
+                run('sudo', '-u', 'postgres', 'createdb', '-O', cfg['options']['db_user'], db)
+                try:
+                    query(db, 'CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;')
+                    with (stage / 'source.dump').open('rb') as stream:
+                        run('sudo', '-u', 'postgres', 'pg_restore', '--no-owner', '--no-acl', '--no-comments',
+                            '--role', cfg['options']['db_user'], '-d', db, stdin=stream)
+                    query(db, 'UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;')
+                    _neutralize(copy_conf, db, user, stage)
+                    rows, passwords, mail = install(copy_conf, db, user, stage)
+                    report = verify(copy_conf, db, user, stage, True)
+                    preserve(db, rows, passwords, mail, tables=TABLES)
+                    assert not query(db, "SELECT id FROM product_product WHERE default_code='QA-T337'")
+                finally:
+                    run('sudo', '-u', 'postgres', 'dropdb', '--if-exists', db)
+                    copy_conf.unlink()
+            assert file_hash(conf) == current['config_sha256'] and modules(TARGET['database']) == current['modules']
+            (stage / 'qa.json').write_text(json.dumps(dict(identity, **current, report=report)))
+            print('INVENTORY_POLICY_QA_OK', stage, flush=True)
+        else:
+            proof = json.loads((stage / 'qa.json').read_text())
+            assert all(proof[key] == value for key, value in identity.items())
+            assert proof['report']['exercised'] and proof['report']['receipt_done'] and proof['report']['foreign_hidden']
+            assert package_hash(stage / 'addons' / MODULE) == proof['package_sha256']
+            if args.action == 'publish':
+                assert file_hash(conf) == proof['config_sha256'] and modules(TARGET['database']) == proof['modules']
+                release = Path('/opt/steps-managed/releases/development') / (args.commit + '-inventory-policy')
+                assert not release.exists()
+                shutil.copytree(stage / 'addons', release, ignore=shutil.ignore_patterns('__pycache__'))
+                assert package_hash(release / MODULE) == proof['package_sha256']
+                backup = stage / datetime.now(timezone.utc).strftime('publish-%Y%m%dT%H%M%SZ')
+                backup.mkdir(mode=0o700)
+                shutil.copy2(conf, backup / 'development.conf')
+                cfg = config(conf)
+                run('systemctl', 'stop', TARGET['service'])
+                try:
+                    dump(TARGET['database'], backup / 'development.dump')
+                    with (backup / 'development.dump').open('rb') as stream:
+                        run('sudo', '-u', 'postgres', 'pg_restore', '--list', stdin=stream, stdout=subprocess.DEVNULL)
+                    store_copy(cfg, TARGET['database'], backup / 'filestore')
+                    put_overlay(cfg, release)
+                    write_config(cfg, conf)
+                    install(conf, TARGET['database'], user, backup)
+                except Exception:
+                    if modules(TARGET['database']) == proof['modules']:
+                        conf.write_bytes((backup / 'development.conf').read_bytes())
+                    raise
+                finally:
+                    run('systemctl', 'start', TARGET['service'])
+                receipt = dict(identity, backup=str(backup))
+                (stage / 'published.json').write_text(json.dumps(receipt))
+            run('systemctl', 'is-active', '--quiet', TARGET['service'])
+            report = verify(conf, TARGET['database'], user, stage, False)
+            print('INVENTORY_POLICY_PUBLISHED', json.dumps(report), stage, flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -96,7 +96,7 @@ env.cr.rollback()
                     try:
                         params = json.loads(body).get("params", {})
                         method, model = params.get("method"), params.get("model")
-                        allowed |= model in ("step.nursery.service.bill", "step.nursery.output.consume", "mrp.production", "step.nursery.operational.panel") and method in ("default_get", "onchange")
+                        allowed |= model in ("step.nursery.service.bill", "step.nursery.output.consume", "mrp.production", "step.nursery.operational.panel", "stock.warehouse.orderpoint") and method in ("default_get", "onchange")
                         # Only this owner-scoped transient may persist during live review.
                         allowed |= model == "step.nursery.operational.panel" and method in (
                             "web_save", "action_refresh", "action_select_week", "action_select_month", "action_select_season")
