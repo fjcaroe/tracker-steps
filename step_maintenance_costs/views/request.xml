@@ -1,0 +1,53 @@
+<odoo>
+    <record id="maintenance_request_form_costs" model="ir.ui.view">
+        <field name="name">maintenance.request.form.costs</field>
+        <field name="model">maintenance.request</field>
+        <field name="inherit_id" ref="maintenance.hr_equipment_request_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="step_maintenance_labor" string="Operarios" groups="maintenance.group_equipment_manager">
+                    <field name="step_labor_ids" nolabel="1" context="{'default_date': request_date}">
+                        <list editable="bottom">
+                            <field name="company_id" column_invisible="1"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="employee_id" domain="[('company_id', '=', parent.company_id)]"
+                                   options="{'no_create': True, 'no_open': True}"/>
+                            <field name="date"/>
+                            <field name="task_id"
+                                   domain="[('is_labor', '=', True), ('company_id', 'in', [False, parent.company_id])]"
+                                   options="{'no_create': True}"/>
+                            <field name="hours" sum="Horas"/>
+                            <field name="hourly_rate" readonly="1"/>
+                            <field name="amount" sum="Costo total"/>
+                        </list>
+                    </field>
+                </page>
+                <page name="step_maintenance_expenses" string="Otros gastos" groups="maintenance.group_equipment_manager">
+                    <field name="step_expense_ids" nolabel="1" context="{'default_date': request_date}">
+                        <list editable="bottom">
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="has_bill" column_invisible="1"/>
+                            <field name="partner_id" readonly="has_bill" options="{'no_create': True}"/>
+                            <field name="date" readonly="has_bill"/>
+                            <field name="document_type" readonly="has_bill"/>
+                            <field name="reference" readonly="has_bill" required="document_type == 'invoice'"/>
+                            <field name="product_id" readonly="has_bill" required="document_type == 'invoice'"
+                                   domain="[('purchase_ok', '=', True), ('company_id', 'in', [False, parent.company_id])]"
+                                   options="{'no_create': True}"/>
+                            <field name="detail" readonly="has_bill"/>
+                            <field name="quantity" readonly="has_bill"/>
+                            <field name="price_unit" readonly="has_bill"/>
+                            <field name="amount" sum="Total"/>
+                            <button name="action_open_vendor_bill" type="object" string="Abrir factura"
+                                    groups="account.group_account_invoice" invisible="document_type != 'invoice'"/>
+                        </list>
+                    </field>
+                    <group>
+                        <field name="step_cost_currency_id" invisible="1"/>
+                        <field name="step_extra_cost"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

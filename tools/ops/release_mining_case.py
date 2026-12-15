@@ -31,6 +31,7 @@ CASES = {
     "T306": ("step_mining_ppe_catalog", "mining_ppe_catalog", 8146),
     "T304": ("step_mining_project_budget", "mining_project_budget", 8144),
     "T303": ("step_stock_count_policy", "stock_count_policy", 8143),
+    "T338": ("step_maintenance_costs", "maintenance_costs", 8154),
 }
 
 PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304", "T306", "T309", "T310"}
@@ -192,6 +193,9 @@ env.cr.commit()
         verify_native_data(database, ("fleet_vehicle", "fleet_vehicle_model_category", "fleet_vehicle_odometer",
                                       "step_hrs_machinery", "step_hrs_machinery_line", "project_project",
                                       "account_move", "account_move_line"))
+    if module == CASES["T338"][0]:
+        verify_native_data(database, ("maintenance_request", "maintenance_equipment", "hr_contract",
+                                      "hr_employee", "account_move", "account_move_line", "stock_picking"))
     if company:
         assert re.search(r"0 failed, 0 error\(s\) of 3 tests", (work / "install.log").read_text())
         configure_job_cost_company(work, cfg, database, unit, company)
@@ -205,14 +209,17 @@ env.cr.commit()
 
 def exercise(work, cfg, database, scenario, case, overlay=None, *, live=False):
     log = work / ("live-flow.log" if live else "flow.log")
-    source = HERE / (f"verify_{scenario}.py" if case in TESTED_CASES else
+    source = HERE / (f"verify_{scenario}.py" if case in TESTED_CASES or case == "T338" else
                      "verify_machinery_dashboard.py" if case == "T296" else scenario + "_flow.py")
     payload = source.read_text(encoding="utf-8")
     if case in TESTED_CASES:
         payload = f"ROOT={str(overlay)!r}\n" + payload
+    if case == "T338":
+        payload = f"EXERCISE={not live!r}\n" + payload
     isolated(COMMUNITY, cfg, database.lower()+"-flow", log, "shell", "-d", database,
              "--no-http", "--log-level=error", payload=payload)
-    assert f"CASE_FLOW_OK {case}" in log.read_text(encoding="utf-8")
+    marker = "MAINTENANCE_COSTS_VERIFIED" if case == "T338" else f"CASE_FLOW_OK {case}"
+    assert marker in log.read_text(encoding="utf-8")
 
 
 def certify(stage, case, commit, module, scenario, port, release, companion=None, company=None):
@@ -295,7 +302,7 @@ def publish(stage, case, commit, module, scenario, port, release, companion=None
         run("systemctl", "start", SERVICE)
         wait_for_login(8108)
         assert installed(LIVE) == versions
-        if case in TESTED_CASES:
+        if case in TESTED_CASES or case == "T338":
             exercise(work, LIVE_CONFIG, LIVE, scenario, case, stage / "addons", live=True)
     except Exception:
         run("systemctl", "stop", SERVICE)
@@ -339,6 +346,14 @@ def main():
         proof = json.loads((qa / "qa_passed.json").read_text())
         assert proof["commit"] == args.commit and proof["business_preserved"]
         assert proof["release_sha256"] == hashlib.sha256(args.release.read_bytes()).hexdigest()
+    if args.case == "T338":
+        from move_ecoplantas_to_development import package_hash
+        stage = Path("/srv/odoo-data/managed-ticket-artifacts/t338-maintenance") / ("mt" + args.commit[:10])
+        proof = json.loads((stage / "qa.json").read_text(encoding="utf8"))
+        assert proof["commit"] == args.commit and proof["report"]["exercised"]
+        assert proof["package_sha256"] == package_hash(HERE.parents[1] / CASES["T338"][0])
+        if args.mode == "publish":
+            assert (stage / "published.json").is_file(), "Verify the release in Desarrollo first"
     assert run("git", "-C", COMMUNITY, "rev-parse", "HEAD",
                capture_output=True, text=True).stdout.strip() == PIN
     assert str(COMMUNITY/"odoo-bin") in run(
