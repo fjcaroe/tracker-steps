@@ -14,7 +14,7 @@ from release_nursery_review import (
 
 
 TABLES = PROTECTED_TABLES + ("step_nursery_plan_stage",)
-CHECKS = {"planning_menu", "existing_plan_form", "order_report_pivot", "report_totals"}
+CHECKS = {"planning_menu", "existing_plan_form", "order_report_pivot", "stage_report_pivot", "report_totals"}
 
 
 def verify(config, database, user, stage, company_id, *, live):
@@ -34,9 +34,11 @@ planning = review.ref("{MODULE}.menu_nursery_planning")
 plans_menu = review.ref("{MODULE}.menu_nursery_plan")
 reports = review.ref("{MODULE}.menu_nursery_planning_reports")
 report = review.ref("{MODULE}.menu_nursery_plan_report")
+stage_report = review.ref("{MODULE}.menu_nursery_plan_stage_report")
 assert plans_menu.id in menus[planning.id]["children"]
 assert reports.id in menus[planning.id]["children"]
 assert report.id in menus[reports.id]["children"]
+assert stage_report.id in menus[reports.id]["children"]
 
 plans = review["step.nursery.plan"]
 form = etree.fromstring(plans.get_view(view_type="form")["arch"])
@@ -63,7 +65,29 @@ for groupby in ("species_id", "partner_id", "promised_at:week", "sowing_at:week"
     assert sum(row[1] for row in groups) == len(orders), groupby
     assert sum(row[2] for row in groups) == sum(orders.mapped("tray_count")), groupby
     assert sum(row[3] for row in groups) == sum(orders.mapped("promised_units")), groupby
-print("NURSERY_PLANNING_VERIFIED", len(orders), sum(orders.mapped("tray_count")), sum(orders.mapped("promised_units")))
+phases = review["step.nursery.plan.stage"]
+phase_action = stage_report.action
+phase_views = phases.get_views(phase_action.views, options={{"action_id": phase_action.id}})["views"]
+phase_pivot = etree.fromstring(phase_views["pivot"]["arch"])
+assert "list" in phase_views and phase_pivot.xpath("//field[@name='start_date']")
+phase_domain = safe_eval(phase_action.domain)
+phase_rows = phases.search(phase_domain)
+assert set(phase_rows.ids) == set(orders.mapped("stage_ids").ids)
+phase_expected = {{}}
+for phase in phase_rows:
+    trays, plants = phase_expected.get(phase.operation_id.id, (0, 0))
+    phase_expected[phase.operation_id.id] = (trays + phase.plan_id.tray_count, plants + phase.plan_id.promised_units)
+phase_totals = {{
+    operation.id: (trays, plants)
+    for operation, trays, plants in phases._read_group(phase_domain, ["operation_id"], aggregates)
+}}
+assert phase_totals == phase_expected
+for groupby in ("start_date:week", "promised_at:week", "species_id", "partner_id"):
+    groups = phases._read_group(phase_domain, groupby=[groupby], aggregates=["__count", *aggregates])
+    assert sum(row[1] for row in groups) == len(phase_rows), groupby
+    assert sum(row[2] for row in groups) == sum(totals[0] for totals in phase_expected.values()), groupby
+    assert sum(row[3] for row in groups) == sum(totals[1] for totals in phase_expected.values()), groupby
+print("NURSERY_PLANNING_VERIFIED", len(orders), sum(orders.mapped("tray_count")), sum(orders.mapped("promised_units")), len(phase_rows))
 env.cr.rollback()
 """
     log = stage / ("planning-live.log" if live else "planning-copy.log")
