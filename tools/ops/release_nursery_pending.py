@@ -49,6 +49,7 @@ def main():
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
     parser.add_argument("commit")
     parser.add_argument("--company-id", type=int, required=True)
+    parser.add_argument("--keep-failed-copy", action="store_true", help="Keep a neutralized failed QA copy for diagnosis")
     args = parser.parse_args()
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     validation = BACKUP_ROOT.with_name("nursery-pending-validation")
@@ -69,7 +70,7 @@ def main():
                 return {"passed": sorted(CHECKS), "source_modules": installed, **identity}
 
             check(run_id, commit=args.commit, upgrade_modules=(MODULE,), review=review,
-                  protected_tables=tables, validation_root=validation)
+                  protected_tables=tables, validation_root=validation, keep_failed_copy=args.keep_failed_copy)
             proof = json.loads((stage / "result.json").read_text())
             assert proof["test_count"] >= 35
         else:

@@ -226,6 +226,7 @@ class TestNursery(TransactionCase):
         plan.order_id.action_confirm()
         plan.action_create_production()
         parent = plan.production_id
+        parent.action_confirm()
         order = parent.workorder_ids.filtered(lambda row: row.operation_id == operation)
         event = self.env["step.nursery.event"].create({
             "kind": "stage_output", "workorder_id": order.id, "quantity": 500,

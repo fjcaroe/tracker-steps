@@ -17,6 +17,9 @@ generador Simple Digital instalado todavía entrega la estructura anterior.
 En Desarrollo no se encontraron campos explícitos para la condición 1123 ni
 la fecha original 1124. La documentación pública consultada no contiene la
 plantilla CSV nueva descargable sin entrar al perfil del empleador de Mi DT.
+La respuesta humana 11584 confirma que la plantilla se actualizará el
+16-12-2026 en el portal de la DT. Al 15-12 no corresponde reiterar la solicitud
+de descarga ni tratar esa disponibilidad futura como una respuesta faltante.
 
 `tools/payroll/check_lre_reform.py` contrasta una exportación privada con esa
 plantilla real de solo encabezados. Comprueba su orden, los seis códigos,
