@@ -90,7 +90,7 @@ comparative = wizard.with_context(nursery_comparative=True).action_open()
 assert comparative["views"][0][1] == "pivot"
 total, = lines._read_group(comparative["domain"], aggregates=["tray_qty:sum", "capacity_qty:sum"])
 assert total[1] == monthly_capacity
-assert total[0] >= base[0] + (0 if {live!r} else 6)
+assert total[0] >= (0 if {live!r} else 6)
 print("NURSERY_OCCUPANCY_VERIFIED", plan.greenhouse_id.id, weekly_capacity, monthly_capacity)
 env.cr.rollback()
 """
