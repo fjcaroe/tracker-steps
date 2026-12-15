@@ -92,11 +92,11 @@ env.cr.rollback()
                 if self.command == "POST":
                     allowed = is_read_request(self.path, body)
                     allowed |= args.environment == "steps" and path in (
-                        "/mail/chatter_fetch", "/portal/chatter_init", "/portal/chatter_fetch")
+                        "/mail/chatter_fetch", "/mail/thread/data", "/portal/chatter_init", "/portal/chatter_fetch")
                     try:
                         params = json.loads(body).get("params", {})
                         method, model = params.get("method"), params.get("model")
-                        allowed |= model in ("step.nursery.service.bill", "mrp.production", "step.nursery.operational.panel") and method in ("default_get", "onchange")
+                        allowed |= model in ("step.nursery.service.bill", "step.nursery.output.consume", "mrp.production", "step.nursery.operational.panel") and method in ("default_get", "onchange")
                         # Only this owner-scoped transient may persist during live review.
                         allowed |= model == "step.nursery.operational.panel" and method in (
                             "web_save", "action_refresh", "action_select_week", "action_select_month", "action_select_season")
@@ -109,7 +109,7 @@ env.cr.rollback()
                 if self.command == "GET" and not (
                     path in ("/web", "/odoo", "/web/manifest.webmanifest", "/web/service-worker.js", "/my")
                     or path.startswith(("/odoo/", "/helpdesk/ticket/", "/web/assets/", "/web/bundle/", "/web/image", "/web/content/",
-                                        "/web/webclient/", "/website/translations/", "/bus/websocket_worker_bundle")) or "/static/" in path
+                                        "/web/webclient/", "/website/translations/", "/mail/avatar/", "/bus/websocket_worker_bundle")) or "/static/" in path
                 ):
                     print("REVIEW_BLOCKED_GET " + path, flush=True)
                     self.send_error(403)

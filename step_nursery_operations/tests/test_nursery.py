@@ -218,6 +218,7 @@ class TestNursery(TransactionCase):
         center = self.env["mrp.workcenter"].create({"name": "QA Mezclado", "company_id": self.company.id})
         operation = self.env["mrp.routing.workcenter"].create({
             "name": "Mezcla", "workcenter_id": center.id, "bom_id": self.bom.id,
+            "step_nursery_days": 1,
         })
         self.cycle.operation_ids = operation
         operation.step_nursery_output_product_id = substrate
