@@ -119,7 +119,9 @@ class MrpProduction(models.Model):
         for order in self.filtered(lambda mo: mo.step_nursery_custody_id and mo.state == "draft"):
             custody = order.step_nursery_custody_id
             custody._check_receipt()
-            seed = order.move_raw_ids.filtered(lambda move: move.product_id == custody.product_id and move.state == "draft")
+            seed = order.move_raw_ids.filtered(lambda move: move.product_id == custody.product_id and move.state == "draft"
+                and not move.step_nursery_use_own_seed
+                and (not move.step_nursery_component_custody_id or move.step_nursery_component_custody_id == custody))
             if len(seed) != 1 or seed.product_uom_qty <= 0:
                 raise UserError(_("La receta debe incluir una única línea del producto recibido en custodia."))
             seed.write({"location_id": custody.location_id.id, "procure_method": "make_to_stock"})
@@ -188,7 +190,8 @@ class StockMove(models.Model):
         return super()._action_assign(*args, **kwargs)
 
     def _check_consigned_seed_lines(self):
-        selected = self.filtered(lambda move: move.product_id.categ_id.step_nursery_consigned_seed
+        selected = self.filtered(lambda move: (move.product_id.categ_id.step_nursery_consigned_seed
+                                 or move.raw_material_production_id.step_nursery_custody_id)
                                  and move.state not in ("done", "cancel") and move.picked)
         outgoing = defaultdict(float)
         for move in selected:
@@ -196,7 +199,11 @@ class StockMove(models.Model):
             owner = move.picking_id.owner_id or move.restrict_partner_id
             for line in lines:
                 inbound = line.location_id.usage in ("supplier", "customer")
-                if (not line.owner_id or line.owner_id == move.company_id.partner_id
+                own = move.raw_material_production_id.step_nursery_custody_id and not move._step_seed_custody()
+                if own:
+                    if line.owner_id:
+                        raise UserError(_("El aporte propio de la maquila debe consumir existencias sin propietario externo."))
+                elif (not line.owner_id or line.owner_id == move.company_id.partner_id
                         or not (line.lot_id or (inbound and line.lot_name))
                         or (owner and line.owner_id != owner)):
                     raise UserError(_("Indique lote y propietario externo para cada línea de semilla en custodia."))
@@ -395,6 +402,11 @@ class NurseryServiceBill(models.Model):
         if not self.invoice_id:
             self._check_billing()
             qty = self._get_service_qty()
+            if self.search_count([
+                ("production_id", "=", self.production_id.id), ("invoice_id", "!=", False),
+                ("basis", "!=", "stage" if self.basis == "stage" else self.basis),
+            ]):
+                raise UserError(_("No combine el cobro completo de la orden con otra modalidad de maquila."))
             if not qty:
                 raise UserError(_("Confirme las bandejas sembradas o registre el despacho del lote antes de facturar."))
             if self.basis == "plants" and self.search_count([

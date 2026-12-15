@@ -1,5 +1,30 @@
 # Operación y publicación de Odoo
 
+### T323, T332 y T334 — Completar operación de vivero
+
+El paquete de Vivero conserva las entregas de Forecast y ocupación y completa
+las salidas intermedias y el cobro de maquila en Desarrollo, compañía de vivero
+ya habilitada. La materia prima usa una fabricación nativa independiente con
+su receta y las ubicaciones de la MO de origen. No se valoriza como subproducto
+de la MO de plantines ni se cambian los costos de esa MO al registrar la etapa.
+
+La maquila conserva semilla y materiales con sus propietarios nativos, permite
+aportes propios separados y cobra servicios de las etapas terminadas mediante
+líneas de la nota de venta nativa. Los materiales propios pueden incluirse en
+la tarifa o cobrarse por separado desde sus consumos. El margen del pedido usa
+las salidas valorizadas, los tiempos de OT y gastos repartidos confirmados.
+No cargar tarifas ficticias ni operar órdenes reales al publicar.
+
+T332 solicita el nuevo formato y las columnas Estándar. Verificar el formato
+entregado y conservar vacío un objetivo que la empresa aún no ha establecido;
+el requerimiento no establece metas numéricas para Producción o Calidad.
+
+`release_nursery_pending.py` certifica y publica el mismo paquete con copia
+fresca, al menos 32 pruebas funcionales, conservación de registros, respaldo
+decodificado y bloqueo compartido. Comprueba menús, formularios y flujos de los
+tres tickets, incluida la producción de 500 y 1.100 kg en la copia. Ver
+`OPERACION_VIVERO.md` para la configuración y los pasos del operador.
+
 ### T318 — Corregir recepciones a fruta embalada
 
 La respuesta 11417 autoriza corregir las tarjas y fuentes de compra afectadas

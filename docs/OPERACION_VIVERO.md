@@ -127,6 +127,37 @@ La certificación se ejecuta con `release_nursery_stage_output.py qa <commit>
 La copia debe producir 500 y 1.100 kg con consumos nativos, verificar stock y
 valoración, y conservar los documentos de la MO original.
 
+### Maquila por etapas y aportes mixtos (T323)
+
+La MO vincula **Nota de venta de maquila** al pedido nativo del cliente. Sus
+servicios, unidades, cantidades, tarifas, descuentos e impuestos se acuerdan en
+las líneas de ese pedido. En Cobros de maquila, **Etapa terminada** selecciona
+la OT, la línea de servicio y la cantidad. Se prepara una factura en borrador
+por esa cantidad, aunque otras OT sigan abiertas. Una etapa se cobra una sola
+vez. Se conserva el control de cantidades ya facturadas de Ventas y no se mezcla
+esta modalidad con el cobro completo por bandejas o plantines.
+
+En Componentes, **Custodia del componente** selecciona otra recepción del mismo
+producto y cliente. La semilla principal conserva la custodia de la cabecera.
+Para completar esa misma semilla con existencias del vivero, dividir su cantidad
+entre dos líneas antes de confirmar y marcar **Aporte propio** en la segunda.
+La reserva y consumo conservan los lotes y propietarios nativos. Los aportes
+propios solo consumen existencias sin propietario externo; no utilizan el saldo
+de otro cliente. El inventario de terceros no genera costo de material propio.
+
+Los materiales propios incluidos en la tarifa quedan sin seleccionar en el
+cobro. Para cobrarlos aparte, seleccionar sus movimientos consumidos en
+**Materiales propios a cobrar por separado**. Se toma el precio de la lista
+nativa del pedido, se agrega su línea comercial y se factura su cantidad real.
+Una misma salida no se cobra en dos preparaciones. Nunca se cobra como propio
+un aporte del cliente.
+
+La pestaña **Maquila** del pedido muestra sus fabricaciones, costo registrado y
+margen sobre el importe comercial sin impuestos. Suma una vez las salidas
+valorizadas de material propio, los costos de tiempo de las OT y los repartos
+confirmados de gastos. Los permisos contables y de las órdenes se conservan.
+Revisar el margen definitivo después de terminar todas las fabricaciones.
+
 - Invernadero muestra el recorrido de la orden y abre los movimientos de
   semilla, bandejas, gastos por lote y el comparativo de Gestión y Costos
   cuando el perfil tiene acceso a esos módulos. Para conciliar el presupuesto

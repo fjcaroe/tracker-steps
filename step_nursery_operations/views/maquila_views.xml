@@ -34,6 +34,8 @@
             <xpath expr="//page[@name='step_nursery']/group" position="inside">
                 <field name="step_nursery_custody_id" readonly="state != 'draft'"/>
                 <field name="step_nursery_customer_id" invisible="not step_nursery_custody_id"/>
+                <field name="step_nursery_maquila_sale_id" invisible="not step_nursery_custody_id"
+                       domain="[('partner_id', '=', step_nursery_customer_id)]"/>
             </xpath>
             <xpath expr="//page[@name='step_nursery']" position="inside">
                 <separator string="Bandejas y etiquetas"/>
@@ -72,11 +74,47 @@
                     <field name="tray_loan_id" readonly="invoice_id"/>
                 </group><group string="Servicio">
                     <field name="basis" readonly="invoice_id"/><field name="service_id" readonly="invoice_id"/>
-                    <field name="currency_id" invisible="1"/><field name="price" readonly="invoice_id"/>
-                    <field name="extra_product_id" readonly="invoice_id"/><field name="extra_price" readonly="invoice_id"/>
+                    <field name="workorder_id" invisible="basis != 'stage'" required="basis == 'stage'"
+                           readonly="invoice_id" domain="[('production_id', '=', production_id)]"/>
+                    <field name="sale_line_id" invisible="basis != 'stage'" required="basis == 'stage'" readonly="invoice_id"/>
+                    <field name="stage_quantity" invisible="basis != 'stage'" required="basis == 'stage'" readonly="invoice_id"/>
+                    <field name="stage_uom_id" invisible="basis != 'stage'"/>
+                    <field name="material_ids" invisible="basis != 'stage'" readonly="invoice_id" widget="many2many_tags"
+                           domain="[('raw_material_production_id', '=', production_id), ('state', '=', 'done')]"/>
+                    <field name="currency_id" invisible="1"/><field name="price" readonly="invoice_id" invisible="basis == 'stage'"/>
+                    <field name="extra_product_id" readonly="invoice_id" invisible="basis == 'stage'"/>
+                    <field name="extra_price" readonly="invoice_id" invisible="basis == 'stage'"/>
                     <field name="invoice_id"/>
                 </group></group></sheet>
             </form>
+        </field>
+    </record>
+    <record id="view_nursery_maquila_components" model="ir.ui.view">
+        <field name="name">mrp.production.maquila.components</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="mrp.mrp_production_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='move_raw_ids']/list/field[@name='product_id']" position="after">
+                <field name="step_nursery_component_custody_id" optional="hide" readonly="state != 'draft'"/>
+                <field name="step_nursery_use_own_seed" optional="hide" readonly="state != 'draft'"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_maquila_sale_costs" model="ir.ui.view">
+        <field name="name">sale.order.maquila.costs</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="nursery_maquila_margin" string="Maquila" groups="account.group_account_user"
+                      invisible="not step_nursery_maquila_production_ids">
+                    <group><field name="step_nursery_maquila_cost"/><field name="step_nursery_maquila_margin"/></group>
+                    <p>El costo reúne consumos valorizados, tiempo registrado de las OT y gastos repartidos.
+                       El margen compara esos costos con el importe sin impuestos de esta nota de venta.
+                       Revisar el costo definitivo cuando todas las órdenes estén terminadas.</p>
+                    <field name="step_nursery_maquila_production_ids" readonly="1"/>
+                </page>
+            </xpath>
         </field>
     </record>
     <record id="view_seed_stock_move_list" model="ir.ui.view">

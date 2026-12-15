@@ -720,6 +720,81 @@ class TestNursery(TransactionCase):
         self.assertEqual(bill.invoice_id.invoice_line_ids.quantity, 1)
         self.assertEqual(bill.action_create_invoice()["res_id"], bill.invoice_id.id)
 
+    def test_maquila_mixed_seed_stage_invoice_and_sales_margin(self):
+        center = self.env["mrp.workcenter"].create({"name": "QA Etapa maquila", "company_id": self.company.id})
+        self.env["mrp.routing.workcenter"].create({
+            "name": "QA Siembra maquila", "workcenter_id": center.id, "bom_id": self.bom.id,
+        })
+        plan = self._plan(quantity=100)
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        lot = self.env["stock.lot"].create({
+            "name": "QA-MIX-SEED", "product_id": self.seed.id, "company_id": self.company.id,
+        })
+        receipt = self.env["stock.move"].create({
+            "name": "QA Semilla cliente", "product_id": self.seed.id, "product_uom": self.unit.id,
+            "product_uom_qty": 96, "company_id": self.company.id,
+            "location_id": self.env.ref("stock.stock_location_suppliers").id,
+            "location_dest_id": mo.location_src_id.id,
+        })
+        receipt._action_confirm()
+        receipt.move_line_ids.unlink()
+        line = self.env["stock.move.line"].create({
+            "move_id": receipt.id, "product_id": self.seed.id, "product_uom_id": self.unit.id,
+            "quantity": 96, "lot_id": lot.id, "owner_id": self.customer.id,
+            "location_id": receipt.location_id.id, "location_dest_id": receipt.location_dest_id.id, "picked": True,
+        })
+        receipt.picked = True
+        receipt._action_done()
+        custody = self.env["step.nursery.custody"].create({"receipt_line_id": line.id})
+        mo.write({"step_nursery_custody_id": custody.id, "step_nursery_maquila_sale_id": plan.order_id.id})
+        client = mo.move_raw_ids
+        client.product_uom_qty = 96
+        own = client.copy({"product_uom_qty": 32, "step_nursery_use_own_seed": True,
+                           "raw_material_production_id": mo.id})
+        self.seed.standard_price = 2
+        self.env["stock.quant"]._update_available_quantity(self.seed, mo.location_src_id, 32, lot_id=lot)
+        other = self.env["res.partner"].create({"name": "QA Otro propietario"})
+        self.env["stock.quant"]._update_available_quantity(self.seed, mo.location_src_id, 200, lot_id=lot, owner_id=other)
+        mo.action_confirm()
+        mo.action_assign()
+        self.assertEqual(client.move_line_ids.owner_id, self.customer)
+        self.assertFalse(own.move_line_ids.owner_id)
+        self.assertEqual((client.quantity, own.quantity), (96, 32))
+        wo = mo.workorder_ids
+        wo.button_start()
+        wo.button_finish()
+        service = self.env["product.product"].create({"name": "QA Etapa vendida", "type": "service"})
+        sale_line = self.env["sale.order.line"].create({
+            "order_id": plan.order_id.id, "product_id": service.id, "product_uom_qty": 2,
+            "price_unit": 1000, "discount": 10,
+        })
+        bill = self.env["step.nursery.service.bill"].create({
+            "production_id": mo.id, "basis": "stage", "workorder_id": wo.id,
+            "sale_line_id": sale_line.id, "stage_quantity": 1,
+        })
+        bill.action_create_invoice()
+        self.assertEqual(bill.invoice_id.state, "draft")
+        self.assertEqual(bill.invoice_id.invoice_line_ids.sale_line_ids, sale_line)
+        self.assertEqual(bill.invoice_id.invoice_line_ids.price_subtotal, 900)
+        self.assertEqual(bill.action_create_invoice()["res_id"], bill.invoice_id.id)
+        self.assertNotEqual(mo.state, "done")
+        mo.lot_producing_id = self.env["stock.lot"].create({
+            "name": "QA-MIX-PLANT", "product_id": self.plant.id, "company_id": self.company.id,
+        })
+        mo.qty_producing = 128
+        mo.move_raw_ids.picked = True
+        mo.button_mark_done()
+        self.assertEqual(mo.state, "done")
+        self.assertFalse(client.stock_valuation_layer_ids)
+        self.assertEqual(-sum(own.stock_valuation_layer_ids.mapped("value")), 64)
+        self.assertEqual(plan.order_id.step_nursery_maquila_cost, 64)
+        self.assertEqual(plan.order_id.step_nursery_maquila_margin, plan.order_id.amount_untaxed - 64)
+        self.assertEqual(custody.available, 0)
+        self.assertEqual(self.env["stock.quant"]._get_available_quantity(
+            self.seed, mo.location_src_id, lot_id=lot, owner_id=other, strict=True), 200)
+
     def test_combined_dispatch_uses_actual_plant_and_tray_movements(self):
         plan = self._plan(quantity=25)
         plan.sale_line_id.order_id.action_confirm()
