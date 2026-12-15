@@ -1,5 +1,29 @@
 # Operación y publicación de Odoo
 
+### T336 — Compañía del maestro de productos
+
+Usar el campo nativo `product.template.company_id`; no crear otro maestro ni
+duplicar el campo de compañía. El listado privado se identifica por referencia,
+nombre y, ante nombres duplicados, la categoría nativa del archivo. Separar los
+productos ausentes y los que tienen relaciones con otras compañías antes de
+generar el plan privado. No modificar proyectos ajenos para forzar una asignación.
+
+`tools/ops/audit_product_company_scope.py` lee las referencias nativas.
+`tools/ops/restrict_product_company.py qa <plan-privado>` certifica la asignación
+en una copia fresca y neutralizada de Desarrollo. Verifica los demás campos del
+producto, impuestos, precios, movimientos, cantidades, valoración y proyectos,
+así como la visibilidad y el uso comercial con perfiles existentes. Odoo calcula
+la compañía del lote desde su producto: permitir únicamente ese vínculo y sus
+marcas de auditoría para los lotes afectados, conservando nombres, productos,
+fechas y demás datos. No parchear los lotes ni mover existencias.
+
+`apply` requiere el mismo script y plan certificados y las versiones y
+configuración verificadas. Detiene Desarrollo dentro del bloqueo compartido,
+toma y decodifica un respaldo nuevo, aplica por ORM y vuelve a iniciar el
+servicio. El formulario y la compañía se verifican en Desarrollo activo antes
+de entregar. Las excepciones y respuestas humanas permanecen en el ticket y
+los anexos privados.
+
 ### T323, T332 y T334 — Completar operación de vivero
 
 El paquete de Vivero conserva las entregas de Forecast y ocupación y completa
