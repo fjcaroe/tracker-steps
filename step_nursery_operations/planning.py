@@ -99,11 +99,6 @@ class NurseryPlanStage(models.Model):
 
     plan_id = fields.Many2one("step.nursery.plan", required=True, ondelete="cascade", index=True)
     company_id = fields.Many2one(related="plan_id.company_id", store=True, index=True)
-    partner_id = fields.Many2one(related="plan_id.partner_id", string="Cliente", store=True)
-    species_id = fields.Many2one(related="plan_id.species_id", string="Especie", store=True)
-    promised_at = fields.Datetime(related="plan_id.promised_at", string="Entrega comprometida", store=True)
-    tray_count = fields.Integer(related="plan_id.tray_count", string="Bandejas por etapa", store=True)
-    promised_units = fields.Integer(related="plan_id.promised_units", string="Plantas del pedido por etapa", store=True)
     operation_id = fields.Many2one("mrp.routing.workcenter", string="Etapa de la receta", required=True,
                                    check_company=True, ondelete="restrict")
     workcenter_id = fields.Many2one(related="operation_id.workcenter_id", string="Centro de trabajo")
@@ -150,8 +145,7 @@ class NurseryPlan(models.Model):
     order_state = fields.Selection(related="sale_line_id.order_id.state", string="Estado del pedido")
     order_ref = fields.Char(related="sale_line_id.order_id.client_order_ref", string="Referencia del cliente")
     product_id = fields.Many2one(related="sale_line_id.product_id")
-    partner_id = fields.Many2one(related="sale_line_id.order_id.partner_id", string="Cliente", store=True)
-    species_id = fields.Many2one(related="cycle_id.species_id", string="Especie", store=True)
+    partner_id = fields.Many2one(related="sale_line_id.order_id.partner_id")
     cycle_id = fields.Many2one("step.nursery.cycle", string="Ciclo de siembra", required=True,
                                check_company=True, ondelete="restrict")
     promised_at = fields.Datetime(string="Entrega comprometida", required=True)

@@ -1,4 +1,5 @@
 from . import planning
+from . import planning_reports
 from . import traceability
 from . import deliveries
 from . import trays

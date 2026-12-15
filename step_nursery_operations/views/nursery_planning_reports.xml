@@ -1,7 +1,7 @@
 <odoo>
     <record id="view_nursery_plan_report_pivot" model="ir.ui.view">
         <field name="name">step.nursery.plan.report.pivot</field>
-        <field name="model">step.nursery.plan</field>
+        <field name="model">step.nursery.plan.report</field>
         <field name="arch" type="xml">
             <pivot string="Informe de planes de siembra">
                 <field name="species_id" type="row"/>
@@ -12,9 +12,26 @@
         </field>
     </record>
 
+    <record id="view_nursery_plan_report_list" model="ir.ui.view">
+        <field name="name">step.nursery.plan.report.list</field>
+        <field name="model">step.nursery.plan.report</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="plan_id"/>
+                <field name="species_id"/>
+                <field name="partner_id"/>
+                <field name="promised_at"/>
+                <field name="sowing_at"/>
+                <field name="tray_count"/>
+                <field name="promised_units"/>
+                <button name="action_open_plan" type="object" string="Abrir plan"/>
+            </list>
+        </field>
+    </record>
+
     <record id="view_nursery_plan_report_search" model="ir.ui.view">
         <field name="name">step.nursery.plan.report.search</field>
-        <field name="model">step.nursery.plan</field>
+        <field name="model">step.nursery.plan.report</field>
         <field name="arch" type="xml">
             <search>
                 <field name="partner_id"/>
@@ -33,11 +50,10 @@
 
     <record id="action_nursery_plan_report" model="ir.actions.act_window">
         <field name="name">Informe de planes de siembra</field>
-        <field name="res_model">step.nursery.plan</field>
-        <field name="view_mode">pivot,list,form</field>
+        <field name="res_model">step.nursery.plan.report</field>
+        <field name="view_mode">pivot,list</field>
         <field name="view_id" ref="view_nursery_plan_report_pivot"/>
         <field name="search_view_id" ref="view_nursery_plan_report_search"/>
-        <field name="domain">[('sale_line_id.order_id.state', '!=', 'cancel')]</field>
     </record>
 
     <menuitem id="menu_nursery_planning_reports" name="Informes de programas" parent="menu_nursery_planning" sequence="30"/>
@@ -46,7 +62,7 @@
 
     <record id="view_nursery_plan_stage_report_pivot" model="ir.ui.view">
         <field name="name">step.nursery.plan.stage.report.pivot</field>
-        <field name="model">step.nursery.plan.stage</field>
+        <field name="model">step.nursery.plan.stage.report</field>
         <field name="arch" type="xml">
             <pivot string="Planes de siembra por etapa">
                 <field name="operation_id" type="row"/>
@@ -59,7 +75,7 @@
 
     <record id="view_nursery_plan_stage_report_list" model="ir.ui.view">
         <field name="name">step.nursery.plan.stage.report.list</field>
-        <field name="model">step.nursery.plan.stage</field>
+        <field name="model">step.nursery.plan.stage.report</field>
         <field name="arch" type="xml">
             <list create="0" edit="0" delete="0">
                 <field name="plan_id"/>
@@ -71,13 +87,14 @@
                 <field name="promised_at"/>
                 <field name="tray_count"/>
                 <field name="promised_units"/>
+                <button name="action_open_plan" type="object" string="Abrir plan"/>
             </list>
         </field>
     </record>
 
     <record id="view_nursery_plan_stage_report_search" model="ir.ui.view">
         <field name="name">step.nursery.plan.stage.report.search</field>
-        <field name="model">step.nursery.plan.stage</field>
+        <field name="model">step.nursery.plan.stage.report</field>
         <field name="arch" type="xml">
             <search>
                 <field name="operation_id"/>
@@ -98,11 +115,10 @@
 
     <record id="action_nursery_plan_stage_report" model="ir.actions.act_window">
         <field name="name">Planes de siembra por etapa</field>
-        <field name="res_model">step.nursery.plan.stage</field>
+        <field name="res_model">step.nursery.plan.stage.report</field>
         <field name="view_mode">pivot,list</field>
         <field name="view_id" ref="view_nursery_plan_stage_report_pivot"/>
         <field name="search_view_id" ref="view_nursery_plan_stage_report_search"/>
-        <field name="domain">[('plan_id.sale_line_id.order_id.state', '!=', 'cancel')]</field>
     </record>
 
     <menuitem id="menu_nursery_plan_stage_report" name="Planes de siembra por etapa" parent="menu_nursery_planning_reports"
