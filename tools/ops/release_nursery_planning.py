@@ -20,7 +20,6 @@ CHECKS = {"planning_menu", "existing_plan_form", "order_report_pivot", "stage_re
 def verify(config, database, user, stage, company_id, *, live):
     source = f"""
 from lxml import etree
-from odoo.tools.safe_eval import safe_eval
 
 company = env["res.company"].browse({company_id}).exists()
 assert company and company.step_nursery_company
@@ -45,33 +44,38 @@ form = etree.fromstring(plans.get_view(view_type="form")["arch"])
 assert form.xpath("//field[@name='stage_ids']")
 assert plans_menu.action == review.ref("{MODULE}.action_nursery_plan")
 action = report.action
-assert action.res_model == plans._name
+orders_report = review["step.nursery.plan.report"]
+assert action.res_model == orders_report._name
 assert action.search_view_id == review.ref("{MODULE}.view_nursery_plan_report_search")
-views = plans.get_views(action.views, options={{"action_id": action.id}})["views"]
-assert all(kind in views for kind in ("pivot", "list", "form"))
+views = orders_report.get_views(action.views, options={{"action_id": action.id}})["views"]
+assert all(kind in views for kind in ("pivot", "list"))
 pivot = etree.fromstring(views["pivot"]["arch"])
 for name in ("species_id", "promised_at", "tray_count", "promised_units"):
     assert pivot.xpath("//field[@name=$name]", name=name), name
 
-domain = safe_eval(action.domain)
+domain = [("sale_line_id.order_id.state", "!=", "cancel")]
 orders = plans.search(domain)
-assert orders and orders.mapped("stage_ids") and orders.mapped("partner_id") and orders.mapped("species_id")
+order_rows = orders_report.search([])
+assert orders and orders.mapped("stage_ids") and orders.mapped("partner_id") and order_rows.mapped("species_id")
+assert set(order_rows.mapped("plan_id").ids) == set(orders.ids)
+assert order_rows[0].action_open_plan()["res_id"] == order_rows[0].plan_id.id
+assert not orders_report.has_access("write")
 aggregates = ["tray_count:sum", "promised_units:sum"]
-assert plans._read_group(domain, aggregates=aggregates) == [
+assert orders_report._read_group([], aggregates=aggregates) == [
     (sum(orders.mapped("tray_count")), sum(orders.mapped("promised_units")))
 ]
 for groupby in ("species_id", "partner_id", "promised_at:week", "sowing_at:week"):
-    groups = plans._read_group(domain, groupby=[groupby], aggregates=["__count", *aggregates])
+    groups = orders_report._read_group([], groupby=[groupby], aggregates=["__count", *aggregates])
     assert sum(row[1] for row in groups) == len(orders), groupby
     assert sum(row[2] for row in groups) == sum(orders.mapped("tray_count")), groupby
     assert sum(row[3] for row in groups) == sum(orders.mapped("promised_units")), groupby
-phases = review["step.nursery.plan.stage"]
+phases = review["step.nursery.plan.stage.report"]
 phase_action = stage_report.action
 phase_views = phases.get_views(phase_action.views, options={{"action_id": phase_action.id}})["views"]
 phase_pivot = etree.fromstring(phase_views["pivot"]["arch"])
 assert "list" in phase_views and phase_pivot.xpath("//field[@name='start_date']")
-phase_domain = safe_eval(phase_action.domain)
-phase_rows = phases.search(phase_domain)
+phase_rows = phases.search([])
+assert not phases.has_access("write")
 assert set(phase_rows.ids) == set(orders.mapped("stage_ids").ids)
 phase_expected = {{}}
 for phase in phase_rows:
@@ -79,11 +83,11 @@ for phase in phase_rows:
     phase_expected[phase.operation_id.id] = (trays + phase.plan_id.tray_count, plants + phase.plan_id.promised_units)
 phase_totals = {{
     operation.id: (trays, plants)
-    for operation, trays, plants in phases._read_group(phase_domain, ["operation_id"], aggregates)
+    for operation, trays, plants in phases._read_group([], ["operation_id"], aggregates)
 }}
 assert phase_totals == phase_expected
 for groupby in ("start_date:week", "promised_at:week", "species_id", "partner_id"):
-    groups = phases._read_group(phase_domain, groupby=[groupby], aggregates=["__count", *aggregates])
+    groups = phases._read_group([], groupby=[groupby], aggregates=["__count", *aggregates])
     assert sum(row[1] for row in groups) == len(phase_rows), groupby
     assert sum(row[2] for row in groups) == sum(totals[0] for totals in phase_expected.values()), groupby
     assert sum(row[3] for row in groups) == sum(totals[1] for totals in phase_expected.values()), groupby
