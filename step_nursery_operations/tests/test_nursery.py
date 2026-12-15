@@ -300,8 +300,9 @@ class TestNursery(TransactionCase):
 
     def test_stage_output_immediate_consumption_rejects_invalid_or_unavailable_quantities(self):
         event, parent, pending = self._stage_output_consumption()
-        for quantity in (-1, float("nan"), 501):
-            with self.assertRaises(ValidationError), self.cr.savepoint():
+        # Odoo's numeric field rejects NaN before model validation or SQL insert.
+        for quantity, error in ((-1, ValidationError), (float("nan"), ValueError), (501, ValidationError)):
+            with self.assertRaises(error), self.cr.savepoint():
                 self.env["step.nursery.output.consume"].create({"event_id": event.id, "quantity": quantity}).action_consume()
         with self.assertRaises(ValidationError), self.cr.savepoint():
             self.env["step.nursery.output.consume"].create({"event_id": event.id, "quantity": 500,
