@@ -129,18 +129,19 @@ if EXERCISE:
             warehouse = env['stock.warehouse'].search([('company_id', '=', company.id)], limit=1)
             foreign_warehouse = env['stock.warehouse'].search([('company_id', '=', other.id)], limit=1)
             assert warehouse and foreign_warehouse
-            order = env['sale.order'].with_company(company).create({
+            order = own['sale.order'].create({
                 'company_id': company.id, 'partner_id': partner.id, 'warehouse_id': warehouse.id,
                 'order_line': [Command.create({'product_id': products[0].product_variant_id.id,
                     'product_uom_qty': 1, 'price_unit': 1})],
             })
             order.order_line._check_company()
-            foreign_order = env['sale.order'].with_company(other).create({
+            foreign_order = foreign['sale.order'].create({
                 'company_id': other.id, 'partner_id': partner.id, 'warehouse_id': foreign_warehouse.id,
+                'user_id': reviewer.id,
             })
             try:
                 with env.cr.savepoint():
-                    env['sale.order.line'].with_company(other).create({
+                    foreign['sale.order.line'].create({
                         'order_id': foreign_order.id, 'product_id': products[0].product_variant_id.id,
                         'product_uom_qty': 1, 'price_unit': 1,
                     })
@@ -171,6 +172,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('qa', 'apply'))
     parser.add_argument('plan', type=Path)
+    parser.add_argument('--keep-failed-copy', action='store_true')
     args = parser.parse_args()
     assert os.geteuid() == 0 and TARGET['database'] == 'LAB_TAREAS' and TARGET['role'] == 'qa'
     plan = json.loads(args.plan.read_text())
@@ -203,6 +205,7 @@ def main():
             dump(TARGET['database'], stage / 'source.dump')
             with private_db(db, cfg['options']['db_user'], stage):
                 run('sudo', '-u', 'postgres', 'createdb', '-O', cfg['options']['db_user'], db)
+                passed = False
                 try:
                     query(db, 'CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;')
                     with (stage / 'source.dump').open('rb') as stream:
@@ -211,9 +214,13 @@ def main():
                     query(db, 'UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;')
                     _neutralize(copy_conf, db, user, stage)
                     report = execute(copy_conf, db, user, stage, plan, True)
+                    passed = True
                 finally:
-                    run('sudo', '-u', 'postgres', 'dropdb', '--if-exists', db)
-                    copy_conf.unlink()
+                    if passed or not args.keep_failed_copy:
+                        run('sudo', '-u', 'postgres', 'dropdb', '--if-exists', db)
+                        copy_conf.unlink()
+                    else:
+                        print('PRODUCT_COMPANY_DIAGNOSTIC_COPY', db, flush=True)
             proof = dict(identity, **current, **report)
             (stage / 'qa.json').write_text(json.dumps(proof))
             (stage / 'qa.json').chmod(0o600)
