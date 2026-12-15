@@ -1,0 +1,59 @@
+<odoo>
+    <record id="view_nursery_product_stage_output" model="ir.ui.view">
+        <field name="name">product.template.nursery.stage.output</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="nursery_stage_output" string="Producción" groups="step_nursery_operations.group_nursery_operator">
+                    <group>
+                        <field name="step_nursery_raw_output"/>
+                        <field name="step_nursery_wip_output"/>
+                        <field name="step_nursery_output_species_ids" widget="many2many_tags"
+                               invisible="not step_nursery_raw_output and not step_nursery_wip_output"
+                               options="{'no_create': True}"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_recipe_stage_output" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.nursery.stage.output</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="inherit_id" ref="mrp.mrp_routing_workcenter_form_view"/>
+        <field name="arch" type="xml">
+            <field name="time_cycle" position="before">
+                <field name="step_nursery_output_species_ids" invisible="1"/>
+                <field name="step_nursery_output_product_id" groups="step_nursery_operations.group_nursery_operator"
+                       invisible="not step_nursery_output_species_ids"
+                       domain="[('step_nursery_output_species_ids', 'in', step_nursery_output_species_ids), '|', ('step_nursery_raw_output', '=', True), ('step_nursery_wip_output', '=', True)]"
+                       options="{'no_create': True}"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_workorder_stage_output" model="ir.ui.view">
+        <field name="name">mrp.workorder.nursery.stage.output</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_manufacturing_workorder_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='time_tracking']" position="after">
+                <page name="nursery_stage_output" string="Producción" invisible="not step_is_nursery_manufacturing"
+                      groups="step_nursery_operations.group_nursery_operator">
+                    <group><field name="step_nursery_output_product_id" readonly="1"/></group>
+                    <field name="step_nursery_stage_output_ids" context="{'default_kind': 'stage_output'}"
+                           readonly="not step_nursery_output_product_id or state in ('done', 'cancel')">
+                        <list editable="bottom" delete="0">
+                            <field name="performed_at" string="Fecha" widget="date" required="1"/>
+                            <field name="material_id" string="Producto" readonly="1"/>
+                            <field name="uom_id" readonly="1"/>
+                            <field name="quantity" string="Total UdM" required="1"/>
+                            <field name="step_nursery_output_shift" required="1"/>
+                            <field name="step_nursery_output_hours" required="1"/>
+                            <field name="step_nursery_output_kind" string="Tipo" readonly="1"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

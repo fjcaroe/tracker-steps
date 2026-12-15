@@ -125,6 +125,48 @@ class TestNursery(TransactionCase):
         })
         self.assertEqual(panel._sowing_losses(plan.production_id, start, end + timedelta(seconds=1)), (24, 256))
 
+    def test_stage_output_records_native_product_and_preserves_its_unit(self):
+        center = self.env["mrp.workcenter"].create({"name": "QA Sustrato", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Preparación de sustrato", "workcenter_id": center.id, "bom_id": self.bom.id,
+        })
+        self.cycle.operation_ids = operation
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            operation.step_nursery_output_product_id = self.seed
+        kg = self.env.ref("uom.product_uom_kgm")
+        substrate = self.env["product.product"].create({
+            "name": "QA Sustrato obtenido", "is_storable": True, "uom_id": kg.id, "uom_po_id": kg.id,
+            "step_nursery_raw_output": True, "step_nursery_output_species_ids": [Command.link(self.species.id)],
+        })
+        operation.step_nursery_output_product_id = substrate
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        order = plan.production_id.workorder_ids.filtered(lambda record: record.operation_id == operation)
+        values = {"quantity": 500, "step_nursery_output_shift": 1, "step_nursery_output_hours": 4}
+        order.with_context(default_kind="stage_output").write({
+            "step_nursery_stage_output_ids": [Command.create(values)],
+        })
+        line = order.step_nursery_stage_output_ids
+        self.assertEqual(line.production_id, plan.production_id)
+        self.assertEqual(line.material_id, substrate)
+        self.assertEqual(line.uom_id, kg)
+        self.assertEqual(line.step_nursery_output_kind, "raw")
+        self.assertEqual(line.quantity, 500)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            line.quantity = -1
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            line.material_id = self.seed
+        self.seed.write({
+            "step_nursery_wip_output": True, "step_nursery_output_species_ids": [Command.link(self.species.id)],
+        })
+        operation.step_nursery_output_product_id = self.seed
+        line2 = self.env["step.nursery.event"].create(dict(values, kind="stage_output", workorder_id=order.id))
+        self.assertEqual(line2.step_nursery_output_kind, "wip")
+        self.assertEqual(line.material_id, substrate)
+        self.assertEqual(line.uom_id, kg)
+        self.assertFalse(plan.production_id.move_finished_ids.filtered(lambda move: move.product_id == substrate))
+
     def test_panel_uses_weekly_greenhouse_capacity_component_loss_and_sale_returns(self):
         self.company.step_nursery_company = True
         panel = self.env["step.nursery.operational.panel"].create({})
