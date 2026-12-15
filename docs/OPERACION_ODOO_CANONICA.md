@@ -1,5 +1,38 @@
 # Operación y publicación de Odoo
 
+### T338 — Costos de la OT de mantenimiento
+
+En Mantenimiento, abra una solicitud existente con el perfil Administrador de
+Mantenimiento. Operarios registra trabajador, fecha, tarea del maestro de
+labores y horas. El costo unitario proviene de Costo Empresa → Costo Hora del
+único contrato vigente en la fecha del trabajo. La línea conserva la tarifa
+aplicada y presenta el costo total de las horas.
+
+Otros gastos registra proveedor, fecha, documento, folio, producto, detalle,
+cantidad y precio. Abrir factura reúne las líneas del mismo proveedor, fecha y
+folio de una OT en un borrador de proveedor y lo vuelve a abrir al repetir la
+acción. El registro y la contabilización de la factura usan el formulario y
+los permisos de Contabilidad. Los importes capturados en la OT se expresan en
+la moneda de la compañía y corresponden a cantidades por precios unitarios.
+
+Certificar el módulo `step_maintenance_costs` con
+`release_inventory_policy_development.py qa <commit> --maintenance-costs`
+y luego con `release_mining_case.py certify T338 <commit>`. Publicar la misma
+versión con respaldo bajo el bloqueo común, primero en Desarrollo y luego
+en el piloto aislado de Minería. La verificación funcional crea un contrato y
+una factura de ensayo en copia y revierte las pruebas. En el piloto activo,
+cada trabajador debe tener su contrato vigente y su costo horario configurado.
+
+Publicado el 15-12-2026 en Desarrollo y el piloto de Minería, versión
+**18.0.1.0.0**, commit certificado 67f400b9fd77dad0884c4562c31cd0b9f3ce43dd,
+SHA-256 del módulo 50e927cabd33341eec3354613c34c99c76544cb5ebc7e51151464d29ee327a46.
+Menús y formularios comprobados en ambos entornos activos. En cada copia se
+verificaron tres horas con tarifa del contrato, un gasto y un borrador de
+proveedor para dos líneas del mismo folio. Respaldos de la publicación en
+t338-maintenance/mt67f400b9fd/publish-20261215T201606Z y
+t288-mining/t338-67f400b9fd77/publish-20261215T201912Z. La base previa del piloto
+se conservó como MINERIA_T338_BEFORE_20261215T201912Z.
+
 ### T322 — Acceso multicompañía a Steps MAQ
 
 Una petición web puede iniciarse en la empresa principal del usuario aunque
