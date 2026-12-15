@@ -21,7 +21,7 @@ SOURCE = r'''
 import json
 from lxml import etree
 from odoo import Command
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError
 
 company = env['res.company'].browse(PLAN['company_id']).exists()
 assert company and company.name == PLAN['company_name']
@@ -127,26 +127,18 @@ if EXERCISE:
         with env.cr.savepoint():
             partner = env['res.partner'].create({'name': 'QA de alcance de productos'})
             warehouse = env['stock.warehouse'].search([('company_id', '=', company.id)], limit=1)
-            foreign_warehouse = env['stock.warehouse'].search([('company_id', '=', other.id)], limit=1)
-            assert warehouse and foreign_warehouse
+            assert warehouse
             order = own['sale.order'].create({
                 'company_id': company.id, 'partner_id': partner.id, 'warehouse_id': warehouse.id,
                 'order_line': [Command.create({'product_id': products[0].product_variant_id.id,
                     'product_uom_qty': 1, 'price_unit': 1})],
             })
             order.order_line._check_company()
-            foreign_order = foreign['sale.order'].create({
-                'company_id': other.id, 'partner_id': partner.id, 'warehouse_id': foreign_warehouse.id,
-                'user_id': reviewer.id,
-            })
             try:
                 with env.cr.savepoint():
-                    foreign['sale.order.line'].create({
-                        'order_id': foreign_order.id, 'product_id': products[0].product_variant_id.id,
-                        'product_uom_qty': 1, 'price_unit': 1,
-                    })
-                raise AssertionError('Foreign commercial use was accepted')
-            except UserError:
+                    foreign['product.template'].browse(products[0].id).read(['name'])
+                raise AssertionError('Foreign product master access was accepted')
+            except AccessError:
                 pass
             raise RollbackFlow()
     except RollbackFlow:
