@@ -1,4 +1,4 @@
-const CACHE = "steps-maq-shell-v1";
+const CACHE = "steps-maq-shell-v2";
 const SHELL = ["index.html", "style.css", "app.js", "manifest.webmanifest"].map(
   (path) => new URL(path, self.registration.scope).href,
 );
@@ -16,6 +16,8 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
-  if (!SHELL.includes(event.request.url)) return;
-  event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+  const shellUrl = new URL(event.request.url);
+  shellUrl.search = "";
+  if (!SHELL.includes(shellUrl.href)) return;
+  event.respondWith(fetch(event.request).catch(() => caches.match(shellUrl.href)));
 });

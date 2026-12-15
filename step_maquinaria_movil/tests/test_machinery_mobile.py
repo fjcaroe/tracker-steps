@@ -129,3 +129,37 @@ class TestStepsMaq(HttpCase):
         retry = self.url_open("/steps-maq/sync", data=form, timeout=45)
         self.assertEqual(retry.status_code, 200, retry.text[:500])
         self.assertEqual(first.json()["id"], retry.json()["id"])
+
+    def test_http_access_when_main_company_is_not_enabled(self):
+        other = self.env['res.company'].create({'name': 'QA MAQ principal sin habilitar'})
+        self.user.write({'company_ids': [Command.link(other.id)], 'company_id': other.id})
+        self.authenticate(self.user.login, self.user.login)
+        app = self.url_open('/steps-maq', timeout=150)
+        self.assertEqual(app.status_code, 200)
+        self.assertIn('index.html?company_id=%s' % self.company.id, app.url)
+        snapshot = self.url_open('/steps-maq/masters', timeout=150).json()
+        self.assertEqual(snapshot['company_id'], self.company.id)
+        self.assertIn(self.vehicle.id, [machine['id'] for machine in snapshot['machines']])
+        form = {'csrf_token': snapshot['csrf_token'], 'payload': json.dumps(self.payload())}
+        first = self.url_open('/steps-maq/sync', data=form, timeout=45)
+        retry = self.url_open('/steps-maq/sync', data=form, timeout=45)
+        self.assertEqual(first.status_code, 200, first.text[:500])
+        self.assertEqual(first.json()['id'], retry.json()['id'])
+        self.assertEqual(self.user.company_id, other)
+        self.assertFalse(other.step_maq_enabled)
+
+    def test_http_rejects_unassigned_or_disabled_company(self):
+        foreign = self.env['res.company'].create({'name': 'QA MAQ ajena', 'step_maq_enabled': True})
+        self.authenticate(self.user.login, self.user.login)
+        snapshot = self.url_open('/steps-maq/masters', timeout=150).json()
+        for company_id in (foreign.id, 0, 'invalid'):
+            response = self.url_open('/steps-maq/masters?company_id=%s' % company_id, timeout=45)
+            self.assertEqual(response.status_code, 403)
+        form = {'csrf_token': snapshot['csrf_token'],
+                'payload': json.dumps(dict(self.payload(), company_id=foreign.id))}
+        self.assertEqual(self.url_open('/steps-maq/sync', data=form, timeout=45).status_code, 403)
+        self.company.step_maq_enabled = False
+        self.assertEqual(self.url_open('/steps-maq/masters', timeout=45).status_code, 403)
+        self.company.step_maq_enabled = True
+        self.user.write({'groups_id': [Command.unlink(self.env.ref('step_maquinaria_movil.group_maq_operator').id)]})
+        self.assertEqual(self.url_open('/steps-maq/masters', timeout=45).status_code, 403)

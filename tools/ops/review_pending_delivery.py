@@ -107,7 +107,8 @@ env.cr.rollback()
                         self.send_error(403, "Read-only delivery review")
                         return
                 if self.command == "GET" and not (
-                    path in ("/web", "/odoo", "/web/manifest.webmanifest", "/web/service-worker.js", "/my")
+                    path in ("/web", "/odoo", "/web/manifest.webmanifest", "/web/service-worker.js", "/my",
+                             "/steps-maq", "/steps-maq/masters")
                     or path.startswith(("/odoo/", "/helpdesk/ticket/", "/web/assets/", "/web/bundle/", "/web/image", "/web/content/",
                                         "/web/webclient/", "/website/translations/", "/mail/avatar/", "/bus/websocket_worker_bundle")) or "/static/" in path
                 ):

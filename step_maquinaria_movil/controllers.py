@@ -9,13 +9,13 @@ from odoo.http import request
 
 class StepsMaq(http.Controller):
     @http.route("/steps-maq", type="http", auth="user", methods=["GET"])
-    def app(self):
-        self._require_operator()
-        return request.redirect("/step_maquinaria_movil/static/app/index.html")
+    def app(self, company_id=None):
+        company = self._require_operator(company_id)
+        return request.redirect("/step_maquinaria_movil/static/app/index.html?company_id=%s" % company.id)
 
     @http.route("/steps-maq/masters", type="http", auth="user", methods=["GET"])
-    def masters(self):
-        self._require_operator()
+    def masters(self, company_id=None):
+        self._require_operator(company_id)
         env = request.env
         company = env.company
         orders = env["mrp.production"].search([
@@ -46,13 +46,15 @@ class StepsMaq(http.Controller):
 
     @http.route("/steps-maq/sync", type="http", auth="user", methods=["POST"])
     def sync(self, payload=""):
-        self._require_operator()
         if len(payload) > 4096:
             return self._json({"error": "El registro supera el tamaño permitido."}, 400)
         try:
             data = json.loads(payload)
+            self._require_operator(data.get("company_id") if isinstance(data, dict) else None)
             with request.env.cr.savepoint():
                 order = request.env["step.hrs.machinery"]._step_maq_create_entry(data)
+        except AccessError as exc:
+            return self._json({"error": str(exc)}, 403)
         except (UserError, ValueError) as exc:
             return self._json({"error": str(exc)}, 422)
         except errors.UniqueViolation as exc:
@@ -70,8 +72,28 @@ class StepsMaq(http.Controller):
         return request.make_json_response(payload, status=status, headers=[("Cache-Control", "no-store")])
 
     @staticmethod
-    def _require_operator():
-        if not request.env.company.step_maq_enabled or not request.env.user.has_group(
-            "step_maquinaria_movil.group_maq_operator"
-        ):
+    def _require_operator(company_id=None):
+        user = request.env.user
+        if not user.has_group("step_maquinaria_movil.group_maq_operator"):
             raise AccessError("Steps MAQ no está habilitado para este usuario y empresa.")
+        # A website request starts in the user's main company, which can differ
+        # from the company already authorized for the machinery application.
+        companies = user.company_ids.filtered("step_maq_enabled")
+        if company_id is not None:
+            try:
+                ident = int(company_id)
+                if isinstance(company_id, bool) or str(ident) != str(company_id):
+                    raise ValueError()
+            except (TypeError, ValueError):
+                raise AccessError("Seleccione una compañía habilitada para Steps MAQ.") from None
+            company = companies.filtered(lambda candidate: candidate.id == ident)
+        elif request.env.company in companies:
+            company = request.env.company
+        elif len(companies) == 1:
+            company = companies
+        else:
+            raise AccessError("Seleccione una compañía habilitada para Steps MAQ desde su enlace de acceso.")
+        if not company:
+            raise AccessError("Steps MAQ no está habilitado para este usuario y empresa.")
+        request.update_context(allowed_company_ids=company.ids)
+        return company

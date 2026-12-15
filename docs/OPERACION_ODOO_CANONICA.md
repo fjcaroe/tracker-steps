@@ -1,5 +1,29 @@
 # Operación y publicación de Odoo
 
+### T322 — Acceso multicompañía a Steps MAQ
+
+Una petición web puede iniciarse en la empresa principal del usuario aunque
+Steps MAQ esté habilitado en otra de sus empresas autorizadas. La entrada y
+la descarga de maestros seleccionan la compañía indicada en el enlace; si no
+se indica, usan la actual cuando está habilitada o la única habilitada entre
+las compañías del usuario. Nunca se amplían sus membresías ni el grupo Operador
+Steps MAQ. La sincronización verifica la compañía del registro y conserva el
+aislamiento de maestros y la idempotencia de los registros pendientes.
+
+El enlace /steps-maq conserva la compañía en la aplicación y en su retorno del
+login. El caché de la aplicación admite ese parámetro sin almacenar las APIs;
+los registros locales pendientes se conservan. No cambiar la empresa principal
+ni habilitar la aplicación en una compañía ajena para resolver este error.
+
+`release_steps_maq_access.py qa <commit> --company-id <id>` actualiza sólo el
+módulo móvil en una copia fresca y neutralizada de Desarrollo. Exige las pruebas
+de captura, reenvío, estanque, sesión multicompañía y rechazos, y comprueba los
+grupos, membresías, compañías principales y maestros existentes. `deploy`
+publica el mismo paquete certificado con respaldo, overlay privado y bloqueo
+compartido. Comprobar en el navegador el enlace original con el perfil existente
+y su empresa principal antes de entregar. El piloto operativo sigue sujeto a
+operador y labor reales, registrados en la compañía correspondiente.
+
 ### T336 — Compañía del maestro de productos
 
 Usar el campo nativo `product.template.company_id`; no crear otro maestro ni

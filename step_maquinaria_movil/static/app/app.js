@@ -2,6 +2,9 @@ const storageKey = "steps-maq-v1";
 const status = document.querySelector("#status");
 const form = document.querySelector("form");
 const login = document.querySelector("#login");
+const companyId = new URLSearchParams(location.search).get("company_id");
+const companyQuery = companyId ? `?company_id=${encodeURIComponent(companyId)}` : "";
+login.href = `/web/login?redirect=${encodeURIComponent(`/steps-maq${companyQuery}`)}`;
 const sync = document.querySelector("#sync");
 const refresh = document.querySelector("#refresh");
 const fields = form.elements;
@@ -68,7 +71,7 @@ function renderMasters() {
 }
 
 async function requestMasters() {
-  const result = await fetch("/steps-maq/masters", { cache: "no-store", credentials: "same-origin" });
+  const result = await fetch(`/steps-maq/masters${companyQuery}`, { cache: "no-store", credentials: "same-origin" });
   if (!result.ok || result.redirected || !result.headers.get("content-type")?.includes("application/json")) {
     masters = null;
     login.hidden = false;
