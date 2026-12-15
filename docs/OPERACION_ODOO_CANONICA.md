@@ -24,6 +24,17 @@ compartido. Comprobar en el navegador el enlace original con el perfil existente
 y su empresa principal antes de entregar. El piloto operativo sigue sujeto a
 operador y labor reales, registrados en la compañía correspondiente.
 
+Publicado en Desarrollo el 15-12-2026: **18.0.1.0.1**, commit certificado
+`9994b9d44fc754848c03a679063e2579366b31cb`, paquete SHA-256
+`bdc701dac7a0544d63c9fe91e8047ef2ffb1060aa2fd2cb986e92d5437948aa1`.
+Pasaron seis pruebas de Odoo y la comprobación del worker sin conexión.
+Se verificó en navegador el enlace original con el perfil existente y su
+empresa principal original: abrió la compañía autorizada, cargó maestros,
+máquina y órdenes de fabricación. Acta privada en T322, mensaje 11611.
+Certificado en `steps-maq-access/nursery-dev_ma9994b9d4` y respaldo en
+`steps-maq-access/ecoplantas-ui-20261215T175533Z`, ambos bajo
+`/srv/odoo-data/managed-ticket-artifacts/`.
+
 ### T336 — Compañía del maestro de productos
 
 Usar el campo nativo `product.template.company_id`; no crear otro maestro ni
