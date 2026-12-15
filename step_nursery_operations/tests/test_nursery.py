@@ -203,6 +203,115 @@ class TestNursery(TransactionCase):
         with self.assertRaises(UserError), self.cr.savepoint():
             line2.action_step_nursery_output_inventory()
 
+    def _stage_output_consumption(self, demand=400):
+        kg = self.env.ref("uom.product_uom_kgm")
+        category = self.env["product.category"].create({"name": "QA FIFO intermedio", "property_cost_method": "fifo"})
+        self.plant.write({"tracking": "none", "categ_id": category.id})
+        self.seed.tracking = "none"
+        substrate, component = self.env["product.product"].create([
+            {"name": "QA Mezcla", "is_storable": True, "tracking": "lot", "categ_id": category.id,
+             "uom_id": kg.id, "uom_po_id": kg.id, "step_nursery_raw_output": True,
+             "step_nursery_output_species_ids": [Command.link(self.species.id)]},
+            {"name": "QA Base mezcla", "is_storable": True, "standard_price": 2,
+             "uom_id": kg.id, "uom_po_id": kg.id},
+        ])
+        center = self.env["mrp.workcenter"].create({"name": "QA Mezclado", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Mezcla", "workcenter_id": center.id, "bom_id": self.bom.id,
+        })
+        self.cycle.operation_ids = operation
+        operation.step_nursery_output_product_id = substrate
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        parent = plan.production_id
+        order = parent.workorder_ids.filtered(lambda row: row.operation_id == operation)
+        event = self.env["step.nursery.event"].create({
+            "kind": "stage_output", "workorder_id": order.id, "quantity": 500,
+            "step_nursery_output_shift": 1, "step_nursery_output_hours": 4,
+        })
+        self.env["mrp.bom"].create({
+            "product_tmpl_id": substrate.product_tmpl_id.id, "company_id": self.company.id,
+            "product_qty": 1, "product_uom_id": kg.id,
+            "bom_line_ids": [Command.create({"product_id": component.id, "product_qty": 1})],
+        })
+        event.action_step_nursery_output_inventory()
+        native = event.step_nursery_output_production_id
+        self.env["stock.quant"]._update_available_quantity(component, native.location_src_id, 500)
+        native.action_confirm()
+        native.action_assign()
+        native.qty_producing = 500
+        native.lot_producing_id = self.env["stock.lot"].create({
+            "name": "QA Mezcla obtenida", "product_id": substrate.id, "company_id": self.company.id,
+        })
+        native.move_raw_ids.picked = True
+        native.button_mark_done()
+        self.assertEqual(native.state, "done")
+        pending = self.env["stock.move"].create({
+            "name": parent.name, "product_id": substrate.id, "product_uom": kg.id,
+            "product_uom_qty": demand, "raw_material_production_id": parent.id,
+            "company_id": self.company.id, "operation_id": operation.id, "workorder_id": order.id,
+            "location_id": parent.location_src_id.id, "location_dest_id": parent.production_location_id.id,
+        })
+        pending._action_confirm(merge=False)
+        return event, parent, pending
+
+    def _finish_stage_output_parent(self, parent):
+        self.env["stock.quant"]._update_available_quantity(self.seed, parent.location_src_id, parent.product_qty)
+        parent.action_assign()
+        parent.qty_producing = parent.product_qty
+        parent.move_raw_ids.filtered(lambda move: move.state not in ("done", "cancel")).picked = True
+        parent.with_context(skip_consumption=True).button_mark_done()
+        self.assertEqual(parent.state, "done")
+
+    def test_stage_output_partial_immediate_consumption_preserves_stock_and_final_cost(self):
+        event, parent, pending = self._stage_output_consumption()
+        action = event.action_step_nursery_output_consume()
+        wizard = self.env[action["res_model"]].with_context(**action["context"]).create({"quantity": 400})
+        self.assertEqual(wizard.component_id, pending)
+        wizard.action_consume()
+        movement = wizard.consumption_move_id
+        self.assertEqual((movement.state, movement.quantity, movement.workorder_id), ("done", 400, event.workorder_id))
+        self.assertEqual(event.step_nursery_output_consumed_qty, 400)
+        self.assertEqual(movement.move_line_ids.lot_id, event.step_nursery_output_production_id.lot_producing_id)
+        self.assertEqual(self.env["stock.quant"]._get_available_quantity(event.material_id, parent.location_src_id), 100)
+        self.assertEqual(sum(movement.stock_valuation_layer_ids.mapped("value")), -800)
+        wizard.action_consume()
+        self.assertEqual(len(event.step_nursery_output_consumption_ids), 1)
+        self._finish_stage_output_parent(parent)
+        self.assertEqual(sum(parent.move_finished_ids.stock_valuation_layer_ids.mapped("value")), 800)
+        self.assertEqual(sum(parent.move_raw_ids.filtered(lambda m: m.product_id == event.material_id).mapped("quantity")), 400)
+        self.assertTrue(movement.move_line_ids.produce_line_ids)
+        self.assertEqual(self.env["stock.quant"]._get_available_quantity(event.material_id, parent.location_src_id), 100)
+
+    def test_stage_output_full_immediate_consumption_leaves_no_stock(self):
+        event, parent, pending = self._stage_output_consumption(demand=500)
+        wizard = self.env["step.nursery.output.consume"].create({"event_id": event.id, "quantity": 500,
+                                                                "component_id": pending.id})
+        wizard.action_consume()
+        self.assertEqual(event.step_nursery_output_consumed_qty, 500)
+        self.assertEqual(self.env["stock.quant"]._get_available_quantity(event.material_id, parent.location_src_id), 0)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.env["step.nursery.output.consume"].create({"event_id": event.id, "quantity": 1}).action_consume()
+        self._finish_stage_output_parent(parent)
+        self.assertEqual(sum(parent.move_finished_ids.stock_valuation_layer_ids.mapped("value")), 1000)
+
+    def test_stage_output_immediate_consumption_rejects_invalid_or_unavailable_quantities(self):
+        event, parent, pending = self._stage_output_consumption()
+        for quantity in (-1, float("nan"), 501):
+            with self.assertRaises(ValidationError), self.cr.savepoint():
+                self.env["step.nursery.output.consume"].create({"event_id": event.id, "quantity": quantity}).action_consume()
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            self.env["step.nursery.output.consume"].create({"event_id": event.id, "quantity": 500,
+                                                          "component_id": pending.id}).action_consume()
+        self.env["stock.quant"]._update_available_quantity(event.material_id, parent.location_src_id, -500,
+            lot_id=event.step_nursery_output_production_id.lot_producing_id)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            self.env["step.nursery.output.consume"].create({"event_id": event.id, "quantity": 400,
+                                                          "component_id": pending.id}).action_consume()
+        self.assertEqual(pending.product_uom_qty, 400)
+        self.assertFalse(event.step_nursery_output_consumption_ids)
+
     def test_panel_uses_weekly_greenhouse_capacity_component_loss_and_sale_returns(self):
         self.company.step_nursery_company = True
         panel = self.env["step.nursery.operational.panel"].create({})

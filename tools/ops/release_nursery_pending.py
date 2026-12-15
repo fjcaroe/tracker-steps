@@ -71,10 +71,10 @@ def main():
             check(run_id, commit=args.commit, upgrade_modules=(MODULE,), review=review,
                   protected_tables=tables, validation_root=validation)
             proof = json.loads((stage / "result.json").read_text())
-            assert proof["test_count"] >= 32
+            assert proof["test_count"] >= 35
         else:
             proof = json.loads((stage / "result.json").read_text())
-            assert proof["commit"] == args.commit and proof["test_count"] >= 32
+            assert proof["commit"] == args.commit and proof["test_count"] >= 35
             assert all(proof["browser"][key] == value for key, value in identity.items())
             if args.action == "deploy":
                 BACKUP_ROOT.mkdir(mode=0o700, exist_ok=True)

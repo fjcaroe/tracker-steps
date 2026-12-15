@@ -15,7 +15,7 @@ from release_nursery_review import (
 
 TABLES = PROTECTED_TABLES + ("product_template", "step_nursery_event", "stock_valuation_layer")
 CHECKS = {"manufacturing_menu", "product_form", "recipe_form", "workorder_form", "stage_output_capture",
-          "stage_output_inventory"}
+          "stage_output_inventory", "stage_output_immediate_consumption"}
 
 
 def verify(config, database, user, stage, company_id, *, live):
@@ -47,6 +47,10 @@ view_id = review.ref('mrp.mrp_production_workorder_form_view_inherit').id
 work_form = etree.fromstring(order.get_view(view_id=view_id, view_type='form')['arch'])
 assert work_form.xpath("//page[@name='nursery_stage_output']//field[@name='step_nursery_stage_output_ids']")
 assert work_form.xpath("//page[@name='nursery_stage_output']//button[@name='action_step_nursery_output_inventory']")
+assert work_form.xpath("//page[@name='nursery_stage_output']//button[@name='action_step_nursery_output_consume']")
+consume_form = etree.fromstring(review['step.nursery.output.consume'].get_view(view_type='form')['arch'])
+assert consume_form.xpath("//field[@name='quantity']")
+assert consume_form.xpath("//button[@name='action_consume']")
 if not {live!r}:
     operation = operation.sudo().with_company(company)
     cycles = operation.step_nursery_cycle_ids
@@ -93,6 +97,18 @@ if not {live!r}:
         assert native.state == 'done'
         assert sum(native.move_finished_ids.stock_valuation_layer_ids.mapped('quantity')) == event.quantity
     assert review['stock.quant']._get_available_quantity(product, order.production_id.location_dest_id) == 1600
+    for event in output:
+        consume_action = event.action_step_nursery_output_consume()
+        wizard = review[consume_action['res_model']].with_context(**consume_action['context']).create({{
+            'quantity': event.quantity - 200 if event.quantity == 500 else event.quantity,
+        }})
+        wizard.action_consume()
+        wizard.action_consume()
+        assert len(event.step_nursery_output_consumption_ids) == 1
+        assert wizard.consumption_move_id.state == 'done'
+        assert wizard.consumption_move_id.workorder_id == order
+    assert sum(output.mapped('step_nursery_output_consumed_qty')) == 1400
+    assert review['stock.quant']._get_available_quantity(product, order.production_id.location_dest_id) == 200
     assert not order.production_id.move_finished_ids.filtered(lambda move: move.product_id == product)
 env.cr.rollback()
 print('NURSERY_STAGE_OUTPUT_VERIFIED', order.id)

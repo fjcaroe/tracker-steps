@@ -51,14 +51,42 @@
                             <field name="step_nursery_output_hours" required="1"/>
                             <field name="step_nursery_output_kind" string="Tipo" readonly="1"/>
                             <field name="step_nursery_output_production_id" optional="show"/>
+                            <field name="step_nursery_output_consumed_qty" optional="show"/>
                             <button name="action_step_nursery_output_inventory" type="object"
                                     string="Ingreso a inventario" icon="fa-cubes"
                                     groups="mrp.group_mrp_user"
                                     invisible="step_nursery_output_kind != 'raw'"/>
+                            <button name="action_step_nursery_output_consume" type="object"
+                                    string="Consumir en OT" icon="fa-sign-in" groups="mrp.group_mrp_user"
+                                    invisible="step_nursery_output_kind != 'raw' or not step_nursery_output_production_id"/>
                         </list>
                     </field>
                 </page>
             </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_output_consume_form" model="ir.ui.view">
+        <field name="name">step.nursery.output.consume.form</field>
+        <field name="model">step.nursery.output.consume</field>
+        <field name="arch" type="xml">
+            <form string="Consumo inmediato en la OT">
+                <group>
+                    <field name="event_id"/>
+                    <field name="production_id"/>
+                    <field name="workorder_id"/>
+                    <field name="product_id"/>
+                    <field name="quantity"/>
+                    <field name="uom_id"/>
+                    <field name="component_id" options="{'no_create': True}"
+                           domain="[('raw_material_production_id', '=', production_id), ('product_id', '=', product_id), ('state', 'not in', ['done', 'cancel']), ('picked', '=', False)]"/>
+                </group>
+                <p>El consumo descuenta existencias ahora y conserva el saldo en inventario.
+                   Se registra en la MO y la OT indicadas y mantiene los lotes y la valoración.</p>
+                <footer>
+                    <button name="action_consume" type="object" string="Registrar consumo" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
         </field>
     </record>
 </odoo>

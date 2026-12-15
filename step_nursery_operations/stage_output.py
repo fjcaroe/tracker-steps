@@ -1,6 +1,6 @@
 from math import isfinite
 
-from odoo import _, api, fields, models
+from odoo import _, api, Command, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_compare
 
@@ -84,6 +84,29 @@ class NurseryStageOutput(models.Model):
         check_company=True, ondelete="restrict",
         help="Fabricación nativa con receta propia. El ingreso y su valoración se realizan al terminarla.",
     )
+    step_nursery_output_consumption_ids = fields.One2many(
+        "stock.move", "step_nursery_output_event_id", string="Consumos en la OT", readonly=True,
+    )
+    step_nursery_output_consumed_qty = fields.Float(
+        string="Consumido en OT", compute="_compute_stage_output_consumed", digits="Product Unit of Measure",
+    )
+
+    @api.depends("step_nursery_output_consumption_ids.state", "step_nursery_output_consumption_ids.quantity")
+    def _compute_stage_output_consumed(self):
+        for event in self:
+            event.step_nursery_output_consumed_qty = sum(
+                move.product_uom._compute_quantity(move.quantity, event.uom_id)
+                for move in event.step_nursery_output_consumption_ids if move.state == "done"
+            )
+
+    def action_step_nursery_output_consume(self):
+        self.ensure_one()
+        self.check_access("write")
+        if self.kind != "stage_output" or self.step_nursery_output_production_id.state != "done":
+            raise UserError(_("Termine primero la fabricación de la materia prima para consumir sus existencias."))
+        return {"type": "ir.actions.act_window", "name": _("Consumo inmediato en la OT"),
+                "res_model": "step.nursery.output.consume", "view_mode": "form", "target": "new",
+                "context": {"default_event_id": self.id}}
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -162,3 +185,129 @@ class NurseryStageOutput(models.Model):
             if (not isfinite(event.quantity) or float_compare(event.quantity, 0, precision_rounding=event.uom_id.rounding) <= 0
                     or event.step_nursery_output_shift < 1 or not isfinite(hours) or not 0 < hours <= 24):
                 raise ValidationError(_("Indique una cantidad positiva, un turno y hasta 24 horas de producción."))
+
+
+class NurseryOutputConsume(models.TransientModel):
+    _name = "step.nursery.output.consume"
+    _description = "Consumo inmediato de materia prima producida"
+
+    event_id = fields.Many2one("step.nursery.event", required=True, readonly=True)
+    production_id = fields.Many2one(related="event_id.production_id")
+    workorder_id = fields.Many2one(related="event_id.workorder_id")
+    product_id = fields.Many2one(related="event_id.material_id")
+    uom_id = fields.Many2one(related="event_id.uom_id")
+    quantity = fields.Float(string="Cantidad a consumir", required=True, digits="Product Unit of Measure")
+    component_id = fields.Many2one("stock.move", string="Componente pendiente de la MO",
+        help="Se descuenta esta cantidad pendiente para evitar un segundo consumo. Si no existe, se añade el consumo real a la MO.")
+    consumption_move_id = fields.Many2one("stock.move", readonly=True)
+
+    @api.model
+    def default_get(self, names):
+        values = super().default_get(names)
+        event = self.env["step.nursery.event"].browse(values.get("event_id")).exists()
+        if event:
+            values["quantity"] = max(0, event.quantity - event.step_nursery_output_consumed_qty)
+            pending = event.production_id.move_raw_ids.filtered(lambda move: move.product_id == event.material_id
+                and move.state not in ("done", "cancel") and not move.picked
+                and (not move.operation_id or move.operation_id == event.workorder_id.operation_id))
+            values["component_id"] = pending[:1].id
+        return values
+
+    def action_consume(self):
+        self.ensure_one()
+        self.check_access("write")
+        self.env.cr.execute("SELECT id FROM step_nursery_output_consume WHERE id=%s FOR UPDATE", (self.id,))
+        self.invalidate_recordset()
+        if self.consumption_move_id:
+            return {"type": "ir.actions.act_window_close"}
+        event = self.event_id
+        event.check_access("write")
+        self.env.cr.execute("SELECT id FROM step_nursery_event WHERE id=%s FOR UPDATE", (event.id,))
+        self.env.cr.execute("SELECT id FROM mrp_production WHERE id=%s FOR UPDATE", (event.production_id.id,))
+        event.invalidate_recordset()
+        parent = event.production_id
+        parent.invalidate_recordset()
+        parent.check_access("write")
+        if (event.kind != "stage_output" or event.step_nursery_output_kind != "raw"
+                or event.step_nursery_output_production_id.state != "done"
+                or parent.state not in ("confirmed", "progress", "to_close")
+                or event.workorder_id.state in ("done", "cancel")):
+            raise UserError(_("La fabricación de materia prima debe estar terminada y la OT de destino abierta."))
+        rounding = event.uom_id.rounding
+        produced = event.step_nursery_output_production_id.move_finished_ids.filtered(
+            lambda move: move.product_id == event.material_id and move.state == "done")
+        produced_qty = sum(move.product_uom._compute_quantity(move.quantity, event.uom_id) for move in produced)
+        if (not isfinite(self.quantity) or float_compare(self.quantity, 0, precision_rounding=rounding) <= 0
+                or float_compare(self.quantity, produced_qty - event.step_nursery_output_consumed_qty,
+                                 precision_rounding=rounding) > 0):
+            raise ValidationError(_("Indique una cantidad positiva que no supere la producción aún sin consumir."))
+        pending = self.component_id
+        if pending:
+            pending.check_access("write")
+            if (pending.raw_material_production_id != parent or pending.product_id != event.material_id
+                    or pending.state in ("done", "cancel") or pending.picked or pending._step_seed_custody()
+                    or (pending.operation_id and pending.operation_id != event.workorder_id.operation_id)):
+                raise ValidationError(_("Seleccione un componente propio pendiente de esta OT y del mismo producto."))
+            demand = event.uom_id._compute_quantity(self.quantity, pending.product_uom)
+            if float_compare(demand, pending.product_uom_qty, precision_rounding=pending.product_uom.rounding) > 0:
+                raise ValidationError(_("El consumo supera la cantidad pendiente del componente seleccionado."))
+            pending._do_unreserve()
+            pending.product_uom_qty -= demand
+        native = self.env["stock.move"].create({
+            "name": parent.name, "product_id": event.material_id.id,
+            "product_uom": event.uom_id.id, "product_uom_qty": self.quantity,
+            "company_id": event.company_id.id, "raw_material_production_id": parent.id,
+            "workorder_id": event.workorder_id.id, "operation_id": event.workorder_id.operation_id.id,
+            "location_id": parent.location_src_id.id, "location_dest_id": parent.production_location_id.id,
+            "manual_consumption": True, "picked": False,
+            "step_nursery_output_event_id": event.id,
+        })
+        native._action_confirm(merge=False)
+        native._do_unreserve()
+        need = event.uom_id._compute_quantity(self.quantity, event.material_id.uom_id)
+        for line in produced.move_line_ids:
+            if line.location_dest_id != parent.location_src_id or line.owner_id:
+                continue
+            reserved = native._update_reserved_quantity(need, line.location_dest_id,
+                lot_id=line.lot_id, package_id=line.result_package_id, strict=True)
+            need -= reserved
+            if float_compare(need, 0, precision_rounding=event.material_id.uom_id.rounding) <= 0:
+                break
+        if float_compare(need, 0, precision_rounding=event.material_id.uom_id.rounding) > 0:
+            raise UserError(_("No hay suficientes existencias libres de esa producción en el origen de la MO. Revise lotes y ubicaciones."))
+        native.picked = True
+        native._action_done()
+        self.consumption_move_id = native
+        return {"type": "ir.actions.act_window_close"}
+
+
+class NurseryOutputStockMove(models.Model):
+    _inherit = "stock.move"
+
+    step_nursery_output_event_id = fields.Many2one(
+        "step.nursery.event", string="Producción intermedia de origen", copy=False, check_company=True,
+        ondelete="restrict", index=True,
+    )
+
+
+class NurseryOutputProduction(models.Model):
+    _inherit = "mrp.production"
+
+    def _step_nursery_unallocated_consumption(self):
+        return self.move_raw_ids.filtered(lambda move: move.state == "done" and move.step_nursery_output_event_id
+                                         and not move.move_line_ids.produce_line_ids)
+
+    def _cal_price(self, consumed_moves):
+        # Native MRP excludes components completed before closing the MO. Include
+        # these once, until the native consumption/finished-lot relation is made.
+        return super()._cal_price(consumed_moves | self._step_nursery_unallocated_consumption())
+
+    def _post_inventory(self, cancel_backorder=False):
+        early = {mo: mo._step_nursery_unallocated_consumption().move_line_ids for mo in self}
+        before = self.move_finished_ids.move_line_ids.filtered(lambda line: line.state == "done")
+        result = super()._post_inventory(cancel_backorder=cancel_backorder)
+        for mo, lines in early.items():
+            finished = mo.move_finished_ids.move_line_ids.filtered(lambda line: line.state == "done") - before
+            if lines and finished:
+                finished.write({"consume_line_ids": [Command.link(line.id) for line in lines]})
+        return result
