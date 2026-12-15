@@ -23,3 +23,6 @@ access_nursery_quality_measurement,nursery.quality.measurement,model_step_nurser
 access_nursery_operational_panel,nursery.operational.panel,model_step_nursery_operational_panel,group_nursery_operator,1,1,1,1
 access_nursery_plan_report,nursery.plan.report,model_step_nursery_plan_report,group_nursery_operator,1,0,0,0
 access_nursery_plan_stage_report,nursery.plan.stage.report,model_step_nursery_plan_stage_report,group_nursery_operator,1,0,0,0
+access_nursery_forecast,nursery.forecast,model_step_nursery_forecast,account.group_account_user,1,1,1,0
+access_nursery_forecast_result,nursery.forecast.result,model_step_nursery_forecast_result,account.group_account_user,1,1,1,1
+access_nursery_forecast_material,nursery.forecast.material,model_step_nursery_forecast_material,account.group_account_user,1,1,1,1
