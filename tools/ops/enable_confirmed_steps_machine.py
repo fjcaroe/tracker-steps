@@ -37,7 +37,7 @@ before = vehicle.read(fields)[0]
 if {args.apply!r}:
     backup = Path({str(backup)!r})
     if not backup.stat().st_size:
-        backup.write_text(json.dumps(before))
+        backup.write_text(json.dumps(before, default=str))
         backup.chmod(0o600)
     if not vehicle.es_maquina:
         vehicle.write({{'es_maquina': True}})
