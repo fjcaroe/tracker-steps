@@ -67,7 +67,12 @@ def fingerprint():
         env.cr.execute('SELECT to_regclass(%s)', [table])
         if not env.cr.fetchone()[0]:
             continue
-        env.cr.execute("SELECT count(*), md5(coalesce(string_agg(to_jsonb(t)::text,'' ORDER BY to_jsonb(t)::text),'')) FROM " + table + ' t')
+        if table == 'stock_lot':
+            # Native stock.lot.company_id is stored and computed from its
+            # product. Preserve lot identity/data while allowing that relation.
+            env.cr.execute("SELECT count(*), md5(coalesce(string_agg((CASE WHEN product_id=ANY(%s) THEN to_jsonb(t)-ARRAY['company_id','write_date','write_uid'] ELSE to_jsonb(t) END)::text,'' ORDER BY id),'')) FROM stock_lot t", [variants.ids])
+        else:
+            env.cr.execute("SELECT count(*), md5(coalesce(string_agg(to_jsonb(t)::text,'' ORDER BY to_jsonb(t)::text),'')) FROM " + table + ' t')
         result[table] = env.cr.fetchone()
     for table, selected, ignored in (
         ('product_template', ids, ['company_id', 'write_date', 'write_uid']),
@@ -88,6 +93,8 @@ pending.with_context(tracking_disable=True, mail_notrack=True).write({'company_i
 env.flush_all()
 env.invalidate_all()
 assert products.company_id == company
+lots = env['stock.lot'].with_context(active_test=False).search([('product_id', 'in', variants.ids)])
+assert not lots or lots.company_id == company
 after = fingerprint()
 if after != before:
     changes = {}
@@ -150,7 +157,7 @@ env.invalidate_all()
 assert products.company_id == company
 print('PRODUCT_COMPANY_SCOPED ' + json.dumps({'count': len(products), 'changed': len(pending),
     'company_id': company.id, 'reviewer_id': reviewer.id, 'sample_id': products[0].id,
-    'foreign_hidden': True, 'other_business_unchanged': True, 'exercised': EXERCISE}))
+    'lot_count': len(lots), 'foreign_hidden': True, 'other_business_unchanged': True, 'exercised': EXERCISE}))
 '''
 
 
