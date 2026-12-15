@@ -23,6 +23,8 @@ matched, missing, ambiguous = [], [], []
 for row in PLAN['products']:
     candidates = products.search([('default_code', '=', row['code'])]) if row['code'] else products.search([('name', '=', row['name'])])
     exact = candidates.filtered(lambda product: product.name.strip() == row['name'].strip())
+    if len(exact) > 1 and row.get('category'):
+        exact = exact.filtered(lambda product: product.categ_id.complete_name == row['category'])
     if len(exact) == 1:
         product = exact
         matched.append(dict(row, template_id=product.id, variant_ids=product.with_context(active_test=False).product_variant_ids.ids,
