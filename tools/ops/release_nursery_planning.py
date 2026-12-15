@@ -13,7 +13,7 @@ from release_nursery_review import (
 )
 
 
-TABLES = PROTECTED_TABLES + ("step_nursery_plan_stage", "step_nursery_slot")
+TABLES = PROTECTED_TABLES + ("step_nursery_plan_stage",)
 CHECKS = {"planning_menu", "existing_plan_form", "order_report_pivot", "report_totals"}
 
 
