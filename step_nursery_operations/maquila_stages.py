@@ -180,7 +180,9 @@ class NurseryServiceBill(models.Model):
                                                          date=order.date_order)
             if qty <= 0 or price <= 0:
                 raise UserError(_("Configure un precio de venta positivo para %s.", move.product_id.display_name))
-            material_line = self.env["sale.order.line"].create({
+            # The material already left stock through the MO. Its commercial
+            # recovery must not procure a second physical delivery to the client.
+            material_line = self.env["sale.order.line"].with_context(skip_procurement=True).create({
                 "order_id": order.id, "product_id": move.product_id.id, "product_uom_qty": qty,
                 "product_uom": move.product_id.uom_id.id, "price_unit": price,
             })

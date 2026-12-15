@@ -812,6 +812,7 @@ class TestNursery(TransactionCase):
         material_line = second_bill.invoice_id.invoice_line_ids.filtered(lambda row: row.product_id == self.seed)
         self.assertEqual((material_line.quantity, material_line.price_unit), (32, 3))
         self.assertEqual(material_line.sale_line_ids.order_id, plan.order_id)
+        self.assertFalse(material_line.sale_line_ids.move_ids)
         self.assertEqual(sale_line.qty_invoiced, 2)
         self.assertEqual(second_bill.action_create_invoice()["res_id"], second_bill.invoice_id.id)
 
