@@ -225,7 +225,8 @@ def main():
             run('systemctl', 'stop', TARGET['service'])
             try:
                 dump(TARGET['database'], backup)
-                run('sudo', '-u', 'postgres', 'pg_restore', '--list', str(backup), stdout=subprocess.DEVNULL)
+                with backup.open('rb') as stream:
+                    run('sudo', '-u', 'postgres', 'pg_restore', '--list', stdin=stream, stdout=subprocess.DEVNULL)
                 report = execute(conf, TARGET['database'], user, stage, plan, False)
                 receipt = dict(identity, **report, backup=str(backup))
                 (stage / 'applied.json').write_text(json.dumps(receipt))
