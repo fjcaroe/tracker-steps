@@ -1,6 +1,22 @@
 WhatsApp para soporte — T48
 ==========================
 
+Revisión del 15-12-2026
+----------------------
+
+En Steps el canal ya está habilitado, con envíos no pausados y los campos de
+configuración completos. La consulta de plantillas a Meta Cloud API con la
+configuración existente devolvió HTTP 401. No hay mensajes ni eventos reales
+ni plantillas aprobadas almacenadas. Este diagnóstico actualiza el estado
+inicial descrito debajo; no corresponde volver a afirmar que faltan todos
+los activos de Meta.
+
+Revisar la autorización y los permisos de los activos directamente en Meta y
+en los campos protegidos del canal. Después ejecutar la recepción y respuesta
+desde un teléfono real según los pasos 7 y 8. El ticket sigue abierto; tener
+los campos completos no acredita una conexión operativa. La auditoría fue de
+solo lectura y no cambió credenciales, configuración ni envió mensajes.
+
 Estado de la entrega del 06-10-2026
 ---------------------------------
 

@@ -117,15 +117,30 @@ Para materia prima, **Ingreso a inventario** prepara una fabricación nativa
 independiente con la receta del producto y las ubicaciones de la MO de origen.
 Se abre esa fabricación para revisar componentes, lotes y destino, confirmar y
 terminar. El stock ingresa al terminarla y usa la valoración nativa de Inventario.
-El vivero configura su receta real antes del primer ingreso. La MO de plantines
-conserva sus componentes y costos: cuando utiliza esta materia prima registra
-su consumo normal. El reintento abre la misma fabricación y el registro de
-producción queda protegido. Los productos en proceso solo cuantifican la etapa.
+El vivero configura su receta real antes del primer ingreso. El reintento abre
+la misma fabricación y el registro de producción queda protegido. Los productos
+en proceso solo cuantifican la etapa.
+
+La respuesta 11576 solicita consumo inmediato de toda o parte de la mezcla.
+Con la fabricación intermedia terminada, **Consumir en OT** permite elegir la
+cantidad. El componente pendiente de la MO se propone si corresponde al mismo
+producto y etapa; su cantidad se reduce para evitar un segundo consumo. Si la
+mezcla no figura como componente, se añade su consumo real a la MO. Se reservan
+solo existencias libres de los lotes obtenidos y se completa el movimiento
+nativo de consumo. El saldo permanece en inventario. Si origen y destino no
+coinciden, hay que registrar primero el traslado nativo.
+
+**Consumido en OT** muestra la cantidad efectivamente descontada. Cada asistente
+se ejecuta una sola vez aunque se reintente. Se conservan los movimientos y su
+valoración; al cerrar la MO se incorpora el costo consumido y la trazabilidad a
+sus lotes terminados, sin duplicar el consumo ni el costo.
 
 La certificación se ejecuta con `release_nursery_stage_output.py qa <commit>
 --company-id <id>` y la publicación con `deploy`, usando el mismo paquete.
-La copia debe producir 500 y 1.100 kg con consumos nativos, verificar stock y
-valoración, y conservar los documentos de la MO original.
+La copia debe producir 500 y 1.100 kg, consumir 300 y 1.100 kg y conservar un
+saldo de 200 kg. Verificar stock, valoración, reintentos y cierre de la MO sin
+doble consumo. Las pruebas de consumo parcial y total comprueban también el
+costo FIFO del producto final y sus relaciones nativas de trazabilidad.
 
 ### Maquila por etapas y aportes mixtos (T323)
 

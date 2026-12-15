@@ -7,6 +7,10 @@ las salidas intermedias y el cobro de maquila en Desarrollo, compañía de viver
 ya habilitada. La materia prima usa una fabricación nativa independiente con
 su receta y las ubicaciones de la MO de origen. No se valoriza como subproducto
 de la MO de plantines ni se cambian los costos de esa MO al registrar la etapa.
+La respuesta humana 11576 agrega consumo inmediato total o parcial. Después de
+terminar la fabricación intermedia, Consumir en OT registra el movimiento nativo
+de componente, descuenta existencias y conserva el saldo. Al cerrar la MO se
+incluye ese costo una vez y se enlazan los lotes de consumo y producto terminado.
 
 La maquila conserva semilla y materiales con sus propietarios nativos, permite
 aportes propios separados y cobra servicios de las etapas terminadas mediante
@@ -20,9 +24,10 @@ entregado y conservar vacío un objetivo que la empresa aún no ha establecido;
 el requerimiento no establece metas numéricas para Producción o Calidad.
 
 `release_nursery_pending.py` certifica y publica el mismo paquete con copia
-fresca, al menos 32 pruebas funcionales, conservación de registros, respaldo
+fresca, al menos 35 pruebas funcionales, conservación de registros, respaldo
 decodificado y bloqueo compartido. Comprueba menús, formularios y flujos de los
-tres tickets, incluida la producción de 500 y 1.100 kg en la copia. Ver
+tres tickets, incluida la producción de 500 y 1.100 kg y el consumo de 1.400 kg
+con saldo de 200 kg en la copia. Ver
 `OPERACION_VIVERO.md` para la configuración y los pasos del operador.
 
 ### T318 — Corregir recepciones a fruta embalada

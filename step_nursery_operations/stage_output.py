@@ -243,6 +243,7 @@ class NurseryOutputConsume(models.TransientModel):
             raise ValidationError(_("Indique una cantidad positiva que no supere la producción aún sin consumir."))
         pending = self.component_id
         if pending:
+            pending.invalidate_recordset()
             pending.check_access("write")
             if (pending.raw_material_production_id != parent or pending.product_id != event.material_id
                     or pending.state in ("done", "cancel") or pending.picked or pending._step_seed_custody()
