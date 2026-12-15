@@ -23,3 +23,5 @@ access_nursery_quality_measurement,nursery.quality.measurement,model_step_nurser
 access_nursery_operational_panel,nursery.operational.panel,model_step_nursery_operational_panel,group_nursery_operator,1,1,1,1
 access_nursery_plan_report,nursery.plan.report,model_step_nursery_plan_report,group_nursery_operator,1,0,0,0
 access_nursery_plan_stage_report,nursery.plan.stage.report,model_step_nursery_plan_stage_report,group_nursery_operator,1,0,0,0
+access_nursery_occupancy,nursery.occupancy,model_step_nursery_occupancy,group_nursery_operator,1,1,1,1
+access_nursery_occupancy_line,nursery.occupancy.line,model_step_nursery_occupancy_line,group_nursery_operator,1,0,1,1

@@ -1,5 +1,6 @@
 from . import planning
 from . import planning_reports
+from . import occupancy_report
 from . import traceability
 from . import deliveries
 from . import trays
