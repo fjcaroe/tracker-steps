@@ -21,6 +21,7 @@ def verify(config, database, user, stage, company_id, *, live):
     source = f"""
 from lxml import etree
 from odoo import Command
+from odoo.tools.safe_eval import safe_eval
 
 company = env['res.company'].browse({company_id}).exists()
 assert company.step_nursery_company
@@ -30,8 +31,8 @@ assert reviewer
 review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
 menu = review.ref('{MODULE}.menu_nursery_manufacturing')
 assert menu.id in review['ir.ui.menu']._visible_menu_ids()
-orders = review[menu.action.res_model].search([('company_id', '=', company.id),
-    ('step_nursery_order', '=', True), ('state', 'not in', ('done', 'cancel')), ('workorder_ids', '!=', False)])
+orders = review[menu.action.res_model].search(safe_eval(menu.action.domain) + [('company_id', '=', company.id),
+    ('state', 'not in', ('done', 'cancel')), ('workorder_ids', '!=', False), ('product_id.default_code', '=', 'PT020')])
 order = orders.workorder_ids.filtered(lambda wo: wo.operation_id and wo.state not in ('done', 'cancel'))[:1]
 assert order, 'An open nursery work order is required'
 template = order.production_id.product_id.product_tmpl_id
