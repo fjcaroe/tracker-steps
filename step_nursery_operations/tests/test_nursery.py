@@ -129,6 +129,7 @@ class TestNursery(TransactionCase):
         center = self.env["mrp.workcenter"].create({"name": "QA Sustrato", "company_id": self.company.id})
         operation = self.env["mrp.routing.workcenter"].create({
             "name": "Preparación de sustrato", "workcenter_id": center.id, "bom_id": self.bom.id,
+            "step_nursery_days": 1,
         })
         self.cycle.operation_ids = operation
         with self.assertRaises(ValidationError), self.cr.savepoint():

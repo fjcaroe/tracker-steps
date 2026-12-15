@@ -42,6 +42,7 @@ class NurseryRecipeOperation(models.Model):
     @api.constrains("step_nursery_output_product_id", "bom_id")
     def _check_nursery_output_product(self):
         for operation in self.filtered("step_nursery_output_product_id"):
+            operation._check_company(["step_nursery_output_product_id"])
             product = operation.step_nursery_output_product_id
             if (not (product.step_nursery_raw_output or product.step_nursery_wip_output)
                     or not (product.step_nursery_output_species_ids & operation.step_nursery_output_species_ids)
