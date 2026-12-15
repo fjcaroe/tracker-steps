@@ -1,0 +1,46 @@
+<odoo>
+    <record id="view_nursery_plan_report_pivot" model="ir.ui.view">
+        <field name="name">step.nursery.plan.report.pivot</field>
+        <field name="model">step.nursery.plan</field>
+        <field name="arch" type="xml">
+            <pivot string="Informe de planes de siembra">
+                <field name="species_id" type="row"/>
+                <field name="promised_at" type="col" interval="week"/>
+                <field name="tray_count" type="measure" string="Bandejas"/>
+                <field name="promised_units" type="measure" string="Plantas del pedido"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_nursery_plan_report_search" model="ir.ui.view">
+        <field name="name">step.nursery.plan.report.search</field>
+        <field name="model">step.nursery.plan</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="partner_id"/>
+                <field name="species_id"/>
+                <filter name="delivery_date" string="Entrega comprometida" date="promised_at"/>
+                <filter name="sowing_date" string="Siembra calculada" date="sowing_at"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_species" string="Especie" context="{'group_by': 'species_id'}"/>
+                    <filter name="by_customer" string="Cliente" context="{'group_by': 'partner_id'}"/>
+                    <filter name="by_delivery_week" string="Semana de entrega" context="{'group_by': 'promised_at:week'}"/>
+                    <filter name="by_sowing_week" string="Semana de siembra" context="{'group_by': 'sowing_at:week'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_nursery_plan_report" model="ir.actions.act_window">
+        <field name="name">Informe de planes de siembra</field>
+        <field name="res_model">step.nursery.plan</field>
+        <field name="view_mode">pivot,list,form</field>
+        <field name="view_id" ref="view_nursery_plan_report_pivot"/>
+        <field name="search_view_id" ref="view_nursery_plan_report_search"/>
+        <field name="domain">[('sale_line_id.order_id.state', '!=', 'cancel')]</field>
+    </record>
+
+    <menuitem id="menu_nursery_planning_reports" name="Informes de programas" parent="menu_nursery_planning" sequence="30"/>
+    <menuitem id="menu_nursery_plan_report" name="Informe de planes de siembra" parent="menu_nursery_planning_reports"
+              action="action_nursery_plan_report" sequence="10"/>
+</odoo>

@@ -145,7 +145,8 @@ class NurseryPlan(models.Model):
     order_state = fields.Selection(related="sale_line_id.order_id.state", string="Estado del pedido")
     order_ref = fields.Char(related="sale_line_id.order_id.client_order_ref", string="Referencia del cliente")
     product_id = fields.Many2one(related="sale_line_id.product_id")
-    partner_id = fields.Many2one(related="sale_line_id.order_id.partner_id")
+    partner_id = fields.Many2one(related="sale_line_id.order_id.partner_id", string="Cliente", store=True)
+    species_id = fields.Many2one(related="cycle_id.species_id", string="Especie", store=True)
     cycle_id = fields.Many2one("step.nursery.cycle", string="Ciclo de siembra", required=True,
                                check_company=True, ondelete="restrict")
     promised_at = fields.Datetime(string="Entrega comprometida", required=True)
