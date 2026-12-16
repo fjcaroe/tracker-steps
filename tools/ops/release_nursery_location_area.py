@@ -18,6 +18,7 @@ CHECKS = {"nursery_location_area"}
 def verify(conf, db, user, stage, company_id, *, exercise):
     payload = f"""
 from lxml import etree
+from odoo.tools import mute_logger
 from odoo.tools.safe_eval import safe_eval
 from psycopg2.errors import CheckViolation
 
@@ -40,11 +41,11 @@ if {exercise!r}:
     location.invalidate_recordset()
     assert location.step_nursery_area_m2 == 724.35
     try:
-        with env.cr.savepoint():
+        with mute_logger('odoo.sql_db'), env.cr.savepoint():
             location.write({{'step_nursery_area_m2': -1}})
             location.flush_recordset()
-    except CheckViolation:
-        pass
+    except CheckViolation as error:
+        assert error.diag.constraint_name == 'stock_location_step_nursery_nonnegative_area'
     else:
         raise AssertionError('La superficie negativa debe rechazarse')
     env.cr.rollback()
