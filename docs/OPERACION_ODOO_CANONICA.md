@@ -1,5 +1,22 @@
 # Operación y publicación de Odoo
 
+### T350 — Notas de venta de vivero
+
+Operación de vivero → Planificación → Notas de venta abre los pedidos
+confirmados de las empresas de vivero con los permisos de Ventas existentes.
+El botón Fabricación abre la orden nativa. En Operaciones → Órdenes de
+fabricación también aparecen las órdenes enlazadas a un pedido mediante la
+línea de venta o el movimiento de entrega generado por abastecimiento.
+
+Para maquila, abrir Maquila → Órdenes de fabricación y preparar la orden
+con la receta. En Vivero, elegir Semilla en custodia y Nota de venta de
+maquila del mismo cliente antes de confirmar. La receta requiere una línea
+del producto recibido en esa custodia.
+
+Certificar con `release_nursery_sales.py` usando los folios del ticket.
+Comprobar el recorrido de la venta a su orden existente y el guardado del
+vínculo de maquila en copia. Publicar el mismo paquete en Desarrollo.
+
 ### T349 — Componentes de recetas del vivero
 
 En Operación de vivero → Maestros → Recetas, el listado y el formulario

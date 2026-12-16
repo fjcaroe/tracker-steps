@@ -2,6 +2,7 @@ from math import floor, isfinite
 
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
+from odoo.osv import expression
 
 
 class StockLot(models.Model):
@@ -52,7 +53,9 @@ class MrpProduction(models.Model):
         help="Identifica una orden de vivero preparada sin un plan de siembra.",
     )
     step_nursery_plan_ids = fields.One2many("step.nursery.plan", "production_id", string="Planes de siembra")
-    step_is_nursery_manufacturing = fields.Boolean(compute="_compute_is_nursery_manufacturing")
+    step_is_nursery_manufacturing = fields.Boolean(
+        compute="_compute_is_nursery_manufacturing", search="_search_is_nursery_manufacturing",
+    )
     step_nursery_event_ids = fields.One2many("step.nursery.event", "production_id", string="Bitácora de vivero")
     step_nursery_input_lot_ids = fields.Many2many("stock.lot", string="Lotes de insumos consumidos",
                                                   compute="_compute_nursery_input_lots")
@@ -73,12 +76,34 @@ class MrpProduction(models.Model):
                 page.set("invisible", f"({invisible}) or step_nursery_company" if invisible else "step_nursery_company")
         return arch, view
 
-    @api.depends("step_nursery_order", "step_nursery_plan_ids")
+    @api.model
+    def _nursery_manufacturing_domain(self):
+        sale_manufacturing = [
+            ("company_id.step_nursery_company", "=", True),
+            "|", ("sale_line_id", "!=", False), ("move_dest_ids.sale_line_id", "!=", False),
+        ]
+        return expression.OR([
+            [("step_nursery_order", "=", True)],
+            [("step_nursery_plan_ids", "!=", False)],
+            [("step_nursery_custody_id", "!=", False)],
+            sale_manufacturing,
+        ])
+
+    @api.model
+    def _search_is_nursery_manufacturing(self, operator, value):
+        if operator not in ("=", "!="):
+            raise NotImplementedError(operator)
+        domain = self._nursery_manufacturing_domain()
+        return domain if (operator == "=") == bool(value) else ["!", *domain]
+
+    @api.depends(
+        "step_nursery_order", "step_nursery_plan_ids", "step_nursery_custody_id",
+        "company_id.step_nursery_company", "sale_line_id", "move_dest_ids.sale_line_id",
+    )
     def _compute_is_nursery_manufacturing(self):
+        nursery_orders = self.filtered_domain(self._nursery_manufacturing_domain())
         for production in self:
-            production.step_is_nursery_manufacturing = bool(
-                production.step_nursery_order or production.step_nursery_plan_ids
-            )
+            production.step_is_nursery_manufacturing = production in nursery_orders
 
     @api.depends(
         "product_id", "product_uom_id", "move_finished_ids.state",
