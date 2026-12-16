@@ -1,4 +1,4 @@
-"""Certify and publish the T337 and T338 modules in Desarrollo."""
+"""Certify and publish inventory policy and maintenance modules in Desarrollo."""
 import argparse
 from datetime import datetime, timezone
 import fcntl
@@ -20,12 +20,14 @@ from test_nursery_development import _neutralize, historical_audit, restore_hist
 
 MODULE = 'step_inventory_policy'
 MAINTENANCE = 'step_maintenance_costs'
+MAINTENANCE_STOCK = 'step_maintenance_stock'
 ODOO = '/opt/odoo18/odoo-bin'
 TABLES = CORE_TABLES + ('stock_warehouse_orderpoint', 'stock_valuation_layer', 'mrp_workorder',
     'mrp_bom', 'mrp_bom_line', 'res_company', 'res_users',
     'product_supplierinfo', 'product_pricelist', 'product_pricelist_item')
 FLOW = HERE / 'inventory_policy_flow.py'
 MAINTENANCE_FLOW = HERE / 'verify_maintenance_costs.py'
+MAINTENANCE_STOCK_FLOW = HERE / 'verify_maintenance_stock.py'
 MAINTENANCE_TABLES = CORE_TABLES + (
     'maintenance_request', 'maintenance_equipment', 'hr_contract', 'hr_employee',
     'account_move', 'account_move_line', 'res_company', 'res_users',
@@ -38,8 +40,9 @@ def verify(conf, db, user, folder, exercise, flow):
     if flow == MAINTENANCE_FLOW:
         assert 'MAINTENANCE_COSTS_VERIFIED' in output, output[-5000:]
         return {'exercised': exercise}
+    marker = 'MAINTENANCE_STOCK_VERIFIED ' if flow == MAINTENANCE_STOCK_FLOW else 'INVENTORY_POLICY_VERIFIED '
     return json.loads(next(line.split(' ', 1)[1] for line in output.splitlines()
-                          if line.startswith('INVENTORY_POLICY_VERIFIED ')))
+                          if line.startswith(marker)))
 
 
 def install(conf, db, user, folder, module, tables, dependencies):
@@ -62,6 +65,11 @@ def run_release(args, *, module, flow, tables, dependencies, ticket, prefix, slu
     assert os.geteuid() == 0 and re.fullmatch('[a-f0-9]{40}', args.commit)
     assert (TARGET['database'], TARGET['role'], TARGET['url']) == (
         'LAB_TAREAS', 'qa', 'https://desarrollo.stepsapp.cl')
+    status = {
+        MODULE: 'INVENTORY_POLICY',
+        MAINTENANCE: 'MAINTENANCE_COSTS',
+        MAINTENANCE_STOCK: 'MAINTENANCE_STOCK',
+    }[module]
     token = prefix + args.commit[:10]
     stage = Path('/srv/odoo-data/managed-ticket-artifacts') / ticket / token
     db = 'ECOPLANTAS_DEV_QA_' + token
@@ -117,7 +125,7 @@ def run_release(args, *, module, flow, tables, dependencies, ticket, prefix, slu
                     copy_conf.unlink()
             assert file_hash(conf) == current['config_sha256'] and modules(TARGET['database']) == current['modules']
             (stage / 'qa.json').write_text(json.dumps(dict(identity, **current, report=report)))
-            print('INVENTORY_POLICY_QA_OK' if module == MODULE else 'MAINTENANCE_COSTS_QA_OK', stage, flush=True)
+            print(status + '_QA_OK', stage, flush=True)
         else:
             proof = json.loads((stage / 'qa.json').read_text())
             assert all(proof[key] == value for key, value in identity.items())
@@ -139,7 +147,8 @@ def run_release(args, *, module, flow, tables, dependencies, ticket, prefix, slu
                 try:
                     dump(TARGET['database'], backup / 'development.dump')
                     with (backup / 'development.dump').open('rb') as stream:
-                        run('sudo', '-u', 'postgres', 'pg_restore', '--list', stdin=stream, stdout=subprocess.DEVNULL)
+                        restore_args = ('--file=/dev/null',) if module == MAINTENANCE_STOCK else ('--list',)
+                        run('sudo', '-u', 'postgres', 'pg_restore', *restore_args, stdin=stream, stdout=subprocess.DEVNULL)
                     store_copy(cfg, TARGET['database'], backup / 'filestore')
                     put_overlay(cfg, release)
                     write_config(cfg, conf)
@@ -154,16 +163,26 @@ def run_release(args, *, module, flow, tables, dependencies, ticket, prefix, slu
                 (stage / 'published.json').write_text(json.dumps(receipt))
             run('systemctl', 'is-active', '--quiet', TARGET['service'])
             report = verify(conf, TARGET['database'], user, stage, False, flow)
-            print('INVENTORY_POLICY_PUBLISHED' if module == MODULE else 'MAINTENANCE_COSTS_PUBLISHED', json.dumps(report), stage, flush=True)
+            print(status + '_PUBLISHED', json.dumps(report), stage, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('qa', 'publish', 'verify'))
     parser.add_argument('commit')
-    parser.add_argument('--maintenance-costs', action='store_true')
+    feature = parser.add_mutually_exclusive_group()
+    feature.add_argument('--maintenance-costs', action='store_true')
+    feature.add_argument('--maintenance-stock', action='store_true')
     args = parser.parse_args()
-    if args.maintenance_costs:
+    if args.maintenance_stock:
+        run_release(args, module=MAINTENANCE_STOCK, flow=MAINTENANCE_STOCK_FLOW,
+                    tables=MAINTENANCE_TABLES + (
+                        'stock_picking_type', 'stock_location', 'stock_warehouse', 'stock_valuation_layer',
+                        'step_maintenance_labor', 'step_maintenance_expense',
+                    ),
+                    dependencies={'maintenance', 'stock_account', MAINTENANCE},
+                    ticket='t339-maintenance', prefix='ms', slug='maintenance-stock')
+    elif args.maintenance_costs:
         run_release(args, module=MAINTENANCE, flow=MAINTENANCE_FLOW, tables=MAINTENANCE_TABLES,
                     dependencies={'maintenance', 'hr_contract', 'step_hr', 'account'},
                     ticket='t338-maintenance', prefix='mt', slug='maintenance-costs')

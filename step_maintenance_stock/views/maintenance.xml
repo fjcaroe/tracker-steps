@@ -1,0 +1,50 @@
+<odoo>
+    <record id="maintenance_request_form_warehouse" model="ir.ui.view">
+        <field name="name">maintenance.request.form.warehouse</field>
+        <field name="model">maintenance.request</field>
+        <field name="inherit_id" ref="maintenance.hr_equipment_request_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="before">
+                <group>
+                    <field name="step_maintenance_number"/>
+                </group>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="step_maintenance_dispatch" string="Salidas de repuestos" groups="stock.group_stock_user">
+                    <field name="mining_dispatch_ids" nolabel="1" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="name" string="Folio"/>
+                            <field name="date_done" string="Fecha efectiva"/>
+                            <field name="location_id" string="Origen"/>
+                            <field name="location_dest_id" string="Destino"/>
+                            <field name="state" widget="badge" decoration-success="state == 'done'"/>
+                        </list>
+                    </field>
+                </page>
+                <page name="step_maintenance_summary" string="Valorización" groups="maintenance.group_equipment_manager">
+                    <group>
+                        <field name="step_cost_currency_id" invisible="1"/>
+                        <field name="step_spare_cost"/>
+                        <field name="step_labor_cost"/>
+                        <field name="step_other_cost"/>
+                        <field name="step_maintenance_total" class="oe_subtotal_footer_separator"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="stock_picking_form_maintenance_request" model="ir.ui.view">
+        <field name="name">stock.picking.form.maintenance.request</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <field name="origin" position="after">
+                <field name="return_id" invisible="1"/>
+                <field name="mining_maintenance_request_id" invisible="picking_type_code != 'internal'"
+                       readonly="state in ('done', 'cancel') or return_id"
+                       options="{'no_create': True}" domain="[('company_id', '=', company_id), ('equipment_id', '!=', False)]"/>
+                <field name="step_maintenance_number" invisible="not mining_maintenance_request_id"/>
+            </field>
+        </field>
+    </record>
+</odoo>

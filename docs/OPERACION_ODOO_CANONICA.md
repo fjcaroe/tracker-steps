@@ -2212,3 +2212,24 @@ exige ese certificado, las mismas versiones y configuración, publica mediante
 overlay privado, respaldo y bloqueo compartido y verifica la instalación activa.
 La revisión en navegador del menú y formulario se realiza antes de cerrar el
 ticket. No se crean reglas, compras o movimientos de prueba en Desarrollo.
+
+### T339 — Salidas de repuestos y valorización de OT
+
+En Desarrollo, Inventario → Traslados internos permite seleccionar una OT de
+mantención de la misma compañía con equipo asignado. En la solicitud, Número
+OT identifica el registro existente y Salidas de repuestos muestra sus folios.
+Use las ubicaciones y tipos de traslado internos que correspondan a la bodega.
+El paquete conserva las configuraciones, permisos e inventario existentes.
+
+Valorización resume los repuestos propios efectivamente trasladados, el costo
+de Operarios y los importes de Otros gastos. Cada traslado conserva el costo
+unitario del producto en la compañía al validar. Una devolución nativa rebaja
+el valor de la salida de origen. Esta valorización operativa usa los registros
+de inventario y de la OT, sin generar asientos adicionales por el traslado.
+
+Certificar con release_inventory_policy_development.py qa <commit>
+--maintenance-stock en una copia de Desarrollo. El flujo comprueba la salida
+parcial, el saldo pendiente, la devolución, la preservación del importe ante
+un cambio de costo, el acceso y el total de los tres componentes. Publicar el
+mismo paquete con publish <commit> --maintenance-stock. Verificar la versión,
+los formularios y los menús bajo perfiles existentes. Alcance: Desarrollo.
