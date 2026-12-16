@@ -168,6 +168,8 @@
             <field name="usage" position="after">
                 <field name="step_nursery_tray_capacity" groups="step_nursery_operations.group_nursery_manager"
                        invisible="usage != 'internal'"/>
+                <field name="step_nursery_area_m2" groups="step_nursery_operations.group_nursery_manager"
+                       invisible="usage != 'internal' or step_nursery_tray_capacity &lt;= 0"/>
             </field>
         </field>
     </record>

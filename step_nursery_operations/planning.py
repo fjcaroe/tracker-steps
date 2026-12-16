@@ -443,9 +443,15 @@ class StockLocation(models.Model):
     _inherit = "stock.location"
 
     step_nursery_tray_capacity = fields.Integer(string="Capacidad de vivero (bandejas)")
+    step_nursery_area_m2 = fields.Float(
+        string="Metros cuadrados", digits=(16, 2),
+        help="Superficie de la nave o mesón, expresada en m².",
+    )
     _sql_constraints = [
         ("step_nursery_nonnegative_capacity", "CHECK(step_nursery_tray_capacity >= 0)",
          "La capacidad de bandejas no puede ser negativa."),
+        ("step_nursery_nonnegative_area", "CHECK(step_nursery_area_m2 >= 0)",
+         "La superficie en metros cuadrados no puede ser negativa."),
     ]
 
 
