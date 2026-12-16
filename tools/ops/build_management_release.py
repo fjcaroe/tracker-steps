@@ -401,7 +401,11 @@ def main():
         modules = tuple(name for name in modules if name not in (
             'step_inventory_packing', 'step_packing_operations', 'step_producer_fruit_flow'))
     def source_files(revision, names):
-        raw = subprocess.check_output(['git', 'archive', '--format=tar', revision, *names], cwd=root)
+        git = ['git']
+        if args.partner_sales_profile:
+            # Match the bytes certified from the server checkout.
+            git += ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf']
+        raw = subprocess.check_output([*git, 'archive', '--format=tar', revision, *names], cwd=root)
         files = {}
         suffixes = SUFFIXES | ({'.xlsx'} if args.kind == 'bpa-masters' else set())
         with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
