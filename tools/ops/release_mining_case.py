@@ -359,6 +359,7 @@ def main():
     parser.add_argument("--release", type=Path)
     parser.add_argument("--companion", type=Path)
     parser.add_argument("--company-rates", type=Path)
+    parser.add_argument("--wait-for-lease", action="store_true")
     args = parser.parse_args()
     assert os.geteuid() == 0 and os.uname().nodename == "odoo-new"
     assert re.fullmatch("[0-9a-f]{40}", args.commit)
@@ -412,7 +413,8 @@ def main():
     ).stdout
     os.umask(0o077)
     with open(LOCK, "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        flags = fcntl.LOCK_EX if args.wait_for_lease else fcntl.LOCK_EX | fcntl.LOCK_NB
+        fcntl.flock(lock, flags)
         stage = ROOT/f"{args.case.lower()}-{args.commit[:12]}"
         operation = certify if args.mode == "certify" else publish
         operation(stage, args.case, args.commit, *CASES[args.case], args.release, args.companion, company)
