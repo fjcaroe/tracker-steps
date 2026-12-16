@@ -567,6 +567,8 @@ def main():
     parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
     parser.add_argument('--with-monthly-product-exclusions', action='store_true',
                         help='Include the contract valuation change for T311 monthly exclusions')
+    parser.add_argument('--partner-sales-profile', action='store_true',
+                        help='Certify or publish the T342 contact profile package')
     parser.add_argument('--backup-root', type=Path, default=Path('/opt/steps_backups'),
                         help='Existing private volume directory for deployment backups')
     parser.add_argument('--wait-for-lease', action='store_true', help='Queue this authorized ticket operation before reading its source baseline')
@@ -590,6 +592,8 @@ def main():
     parser.add_argument('--proforma-policy-plan', type=Path, help='Private reviewed draft and unchanged configured taxes; Cerro review 1')
     parser.add_argument('--shared-producer-reception', type=Path, help='Private T194 Cerro receipt and existing operator identities')
     args = parser.parse_args()
+    if args.partner_sales_profile and args.kind != 'manual-contact':
+        parser.error('--partner-sales-profile requires --kind manual-contact')
     if args.t267_cerro_first:
         assert (args.action, args.environment, args.kind) == ('deploy', 'cerro', 'reception-excel')
         assert args.development_proof
@@ -970,6 +974,11 @@ def main():
         print('DEMO_SYS_SCOPE_OK '+json.dumps(check_release(args.release,registry)),flush=True)
     target = registry['environments'][args.environment]
     database, service = target['database'], target['service']
+    if args.partner_sales_profile:
+        MODULES = ('step_partner_sales_profile',)
+        assert query(database, "SELECT count(*) FROM ir_module_module WHERE state='installed' "
+                               "AND name IN ('sale', 'purchase')") == '2'
+        BUSINESS = tuple(sorted(set(BUSINESS) | {'purchase_order', 'purchase_order_line'}))
     allowed_missing = ['steps_api']
     conf = Path(target['config'])
     cfg = configparser.ConfigParser(interpolation=None)
@@ -991,6 +1000,16 @@ def main():
     staged = stage / 'addons'
     staged.mkdir(exist_ok=True)
     proof = extract(args.release, staged)
+    if args.partner_sales_profile and args.environment != 'development':
+        from move_ecoplantas_to_development import package_hash
+        dev_stage = Path('/srv/odoo-data/managed-ticket-artifacts/t342-t343-partner-profile') / (
+            'ps' + proof['commit'][:10])
+        certified = json.loads((dev_stage / 'qa.json').read_text())
+        assert certified['commit'] == proof['commit'] and certified['report']['exercised']
+        assert certified['package_sha256'] == package_hash(staged / MODULES[0])
+        if args.action == 'deploy':
+            assert (dev_stage / 'published.json').is_file()
+            assert 'PARTNER_SALES_PROFILE_OK' in (dev_stage / 'live.log').read_text(encoding='utf8')
     if args.kind == 'budget-design':
         PROMOTION_COLUMNS = json.loads(query(database, "SELECT json_object_agg(table_name,cols) FROM (SELECT table_name,json_agg(column_name) cols FROM information_schema.columns WHERE table_schema='public' GROUP BY table_name) s"))
     if args.kind == 'budget-design' and args.environment != registry['policy']['qa']:
@@ -1386,7 +1405,8 @@ def main():
             text = log.read_text(errors='replace')
             print('\n'.join(line for line in text.splitlines() if 'tests.result' in line or ' ERROR ' in line or ' FAIL' in line)[-7000:], flush=True)
             results = re.findall(r'0 failed, 0 error\(s\) of ([1-9][0-9]*) tests when loading database ' + re.escape("'" + qa_db + "'"), text)
-            assert result.returncode == 0 and (results or (args.kind == 'homepage' and 'Modules loaded.' in text)) and not errors(text, allowed_missing), 'QA failed: ' + str(log)
+            functional_probe = args.kind == 'homepage' or args.partner_sales_profile
+            assert result.returncode == 0 and (results or (functional_probe and 'Modules loaded.' in text)) and not errors(text, allowed_missing), 'QA failed: ' + str(log)
             if args.kind == 'reception-revision':
                 packing_schema('finalize',qa_db,staged,stage)
             if args.kind == 'product-bpa':
@@ -1740,6 +1760,11 @@ def verify(base, options, database, source, opts, proof, stage, installed, *, ap
         names = installed
     if MODULES == ('step_packing_interplant',):
         probe = (HERE / 'verify_dispatch_recipient.py').read_text()
+    if MODULES == ('step_partner_sales_profile',):
+        exercise = database.startswith('MANAGEMENT_QA_')
+        probe = (f"EXERCISE = {exercise!r}\n" +
+                 (HERE / 'verify_partner_sales_profile.py').read_text(encoding='utf8') +
+                 "\nprint('MANAGEMENT_REGISTRY_OK PARTNER_SALES_PROFILE')\n")
     header = 'PROBE_TOOLS=' + repr(str(HERE)) + '\nimport sys\nsys.path.insert(0,' + repr(str(HERE)) + ')\nROOT=' + repr(str(source)) + '\nEXPECTED=' + repr({name: proof['versions'][name] for name in names}) + '\n'
     native_flow = TICKET_REVISION in ('treasury-seasons', 'agriculture-records')
     if native_flow:

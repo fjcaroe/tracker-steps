@@ -36,7 +36,11 @@ def main():
     parser.add_argument('--with-inventory-order-costs', action='store_true', help='Include T279 valued consumption by OT')
     parser.add_argument('--with-monthly-product-exclusions', action='store_true',
                         help='Include the contract valuation change for T311 monthly exclusions')
+    parser.add_argument('--partner-sales-profile', action='store_true',
+                        help='Build the T342 contact profile package')
     args = parser.parse_args()
+    if args.partner_sales_profile and args.kind != 'manual-contact':
+        parser.error('--partner-sales-profile requires --kind manual-contact')
     if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
             args.environment not in ('development', 'cerro', 'qa-cerro')):
         parser.error('--with-inventory-order-costs requires harvest-operations in Desarrollo, Cerro or QA-Cerro')
@@ -197,7 +201,7 @@ def main():
         modules = ('step_product_bpa', 'step_product_bpa_agriculture')
     if args.kind == 'manual-contact':
         assert args.environment in ('development','cerro','qa-cerro')
-        modules = ('step_partner_manual_entry',)
+        modules = ('step_partner_sales_profile',) if args.partner_sales_profile else ('step_partner_manual_entry',)
     if args.kind == 'company-form':
         assert args.environment in ('development','cerro','qa-cerro')
         modules = ('step_company_form_restore','step_company_form_restore_payroll','step_company_edi_readiness')

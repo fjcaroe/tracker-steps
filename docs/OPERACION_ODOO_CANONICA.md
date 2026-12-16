@@ -1,5 +1,36 @@
 # Operación y publicación de Odoo
 
+### T342 a T345 — Maestros de contactos y vivero
+
+En la ficha de un contacto existente, Ventas y compras permite marcarlo como
+cliente o proveedor según los permisos de Ventas o Compras del usuario. Las
+dos clasificaciones pueden coexistir. Se usan los rangos nativos que aplican
+los filtros de los maestros. Productos muestra hasta cinco productos de las
+ventas confirmadas visibles de la compañía activa, por monto sin impuestos.
+La cantidad usa la unidad del producto y la última compra la fecha del pedido.
+
+Certificar el perfil con `release_inventory_policy_development.py qa <commit>
+--partner-sales-profile`. Publicar en Desarrollo con `publish` y comprobar
+los dos menús, el formulario y la tabla. Para Cerro y QA-Cerro, generar el
+paquete con `build_management_release.py --kind manual-contact
+--partner-sales-profile` y ejecutar `manage_management.py` con los mismos
+indicadores en la copia y el destino. Para Minería usar
+`release_mining_case.py certify T342 <commit>` y después `publish`.
+Usar los mismos archivos certificados, respaldo y bloqueo común.
+
+Una etapa archivada puede conservar su vínculo con un ciclo de siembra aunque
+desaparezca del formulario. Para recuperar las etapas de una compañía, usar
+`restore_nursery_cycle_operations.py` con un respaldo anterior al incidente.
+Reactivar las operaciones originales vinculadas y activas en ese respaldo.
+El ensayo reproduce la ficha de los ciclos y la aplicación conserva sus IDs,
+recetas y centros de trabajo.
+
+En Desarrollo, Configuraciones → Naves o mesones registra Metros cuadrados
+en la ubicación nativa de vivero. La superficie admite dos decimales y se
+puede utilizar como dato para un driver de costeo. La publicación no configura
+ninguna regla de reparto. Usar `release_nursery_location_area.py` para probar
+el guardado en copia y verificar la ficha en Desarrollo.
+
 ### T340 y T341 — Informe de mantención y programación de inventario
 
 Mantenimiento → Informes → Informe por OT abre el pivote nativo. Número de

@@ -33,6 +33,7 @@ CASES = {
     "T303": ("step_stock_count_policy", "stock_count_policy", 8143),
     "T338": ("step_maintenance_costs", "maintenance_costs", 8154),
     "T340": ("step_maintenance_report", "maintenance_report", 8155),
+    "T342": ("step_partner_sales_profile", "partner_sales_profile", 8157),
 }
 
 PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304", "T306", "T309", "T310"}
@@ -207,6 +208,9 @@ env.cr.commit()
     if module == CASES["T338"][0]:
         verify_native_data(database, ("maintenance_request", "maintenance_equipment", "hr_contract",
                                       "hr_employee", "account_move", "account_move_line", "stock_picking"))
+    if module == CASES["T342"][0]:
+        verify_native_data(database, ("res_partner", "sale_order", "sale_order_line",
+                                      "purchase_order", "purchase_order_line"))
     if company:
         assert re.search(r"0 failed, 0 error\(s\) of 3 tests", (work / "install.log").read_text())
         configure_job_cost_company(work, cfg, database, unit, company)
@@ -220,18 +224,19 @@ env.cr.commit()
 
 def exercise(work, cfg, database, scenario, case, overlay=None, *, live=False):
     log = work / ("live-flow.log" if live else "flow.log")
-    source = HERE / (f"verify_{scenario}.py" if case in TESTED_CASES or case in ("T338", "T340") else
+    source = HERE / (f"verify_{scenario}.py" if case in TESTED_CASES or case in ("T338", "T340", "T342") else
                      "verify_machinery_dashboard.py" if case == "T296" else scenario + "_flow.py")
     payload = source.read_text(encoding="utf-8")
     if case in TESTED_CASES:
         payload = f"ROOT={str(overlay)!r}\n" + payload
-    if case in ("T338", "T340"):
+    if case in ("T338", "T340", "T342"):
         payload = f"EXERCISE={not live!r}\n" + payload
     if case == "T340":
         payload += "\n" + (HERE / "verify_stock_count_category.py").read_text(encoding="utf8")
     isolated(COMMUNITY, cfg, database.lower()+"-flow", log, "shell", "-d", database,
              "--no-http", "--log-level=error", payload=payload)
-    marker = "MAINTENANCE_COSTS_VERIFIED" if case == "T338" else f"CASE_FLOW_OK {case}"
+    marker = {"T338": "MAINTENANCE_COSTS_VERIFIED", "T342": "PARTNER_SALES_PROFILE_OK"}.get(
+        case, f"CASE_FLOW_OK {case}")
     output = log.read_text(encoding="utf-8")
     if case == "T340":
         assert "MAINTENANCE_REPORT_VERIFIED " in output and "STOCK_COUNT_CATEGORY_VERIFIED " in output
@@ -329,7 +334,7 @@ def publish(stage, case, commit, module, scenario, port, release, companion=None
         run("systemctl", "start", SERVICE)
         wait_for_login(8108)
         assert installed(LIVE) == versions
-        if case in TESTED_CASES or case in ("T338", "T340"):
+        if case in TESTED_CASES or case in ("T338", "T340", "T342"):
             exercise(work, LIVE_CONFIG, LIVE, scenario, case, stage / "addons", live=True)
     except Exception:
         run("systemctl", "stop", SERVICE)
@@ -390,6 +395,16 @@ def main():
         assert proof["package_sha256"] == package_hash(HERE.parents[1] / CASES["T338"][0])
         if args.mode == "publish":
             assert (stage / "published.json").is_file(), "Verify the release in Desarrollo first"
+    if args.case == "T342":
+        from move_ecoplantas_to_development import package_hash
+        stage = Path("/srv/odoo-data/managed-ticket-artifacts/t342-t343-partner-profile") / ("ps" + args.commit[:10])
+        proof = json.loads((stage / "qa.json").read_text(encoding="utf8"))
+        assert proof["commit"] == args.commit and proof["report"]["exercised"]
+        assert proof["package_sha256"] == package_hash(HERE.parents[1] / CASES["T342"][0])
+        assert {"sale", "purchase"} <= installed(LIVE).keys()
+        if args.mode == "publish":
+            assert (stage / "published.json").is_file()
+            assert "PARTNER_SALES_PROFILE_OK" in (stage / "live.log").read_text(encoding="utf8")
     assert run("git", "-C", COMMUNITY, "rev-parse", "HEAD",
                capture_output=True, text=True).stdout.strip() == PIN
     assert str(COMMUNITY/"odoo-bin") in run(
