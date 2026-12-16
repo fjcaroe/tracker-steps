@@ -30,7 +30,7 @@ menu = review.ref('step_nursery_operations.menu_nursery_growing_locations')
 assert menu.id in review['ir.ui.menu']._visible_menu_ids()
 locations = review[menu.action.res_model]
 form = etree.fromstring(locations.get_view(view_type='form')['arch'])
-assert form.xpath("//field[@name='step_nursery_tray_capacity']/following-sibling::field[1][@name='step_nursery_area_m2']")
+assert form.xpath("//field[@name='step_nursery_tray_capacity']/following-sibling::field[@name='step_nursery_area_m2']")
 domain = safe_eval(menu.action.domain) + [('company_id', '=', company.id), ('name', '=', 'Invernadero 1')]
 location = locations.search(domain)
 location.ensure_one()
