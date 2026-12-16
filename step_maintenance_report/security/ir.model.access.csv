@@ -1,0 +1,2 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_maintenance_report_manager,maintenance report manager,model_step_maintenance_report,maintenance.group_equipment_manager,1,0,0,0

@@ -32,11 +32,13 @@ CASES = {
     "T304": ("step_mining_project_budget", "mining_project_budget", 8144),
     "T303": ("step_stock_count_policy", "stock_count_policy", 8143),
     "T338": ("step_maintenance_costs", "maintenance_costs", 8154),
+    "T340": ("step_maintenance_report", "maintenance_report", 8155),
 }
 
 PACKAGE_CASES = {"T296", "T300", "T301", "T302", "T303", "T304", "T306", "T309", "T310"}
 TESTED_CASES = {"T300", "T301", "T302", "T303", "T304", "T306", "T309", "T310"}
 TESTED_MODULES = {CASES[case][0] for case in TESTED_CASES}
+COUNT_CATEGORY = "step_stock_count_category"
 JOB_COMPANION = "step_previred_indicators_community"
 RATE_PROVIDER = "step_management_costs"
 
@@ -142,6 +144,10 @@ def prepare(stage, work, module, scenario, database, port, snapshot, company=Non
     cfg = data / "case.conf"
     overlays = [stage / "addons"]
     targets = {module: [candidate, "LGPL-3"]}
+    if module == CASES["T340"][0]:
+        assert COUNT_CATEGORY not in before and "step_stock_count_policy" in before
+        companion = ast.literal_eval((stage / "addons" / COUNT_CATEGORY / "__manifest__.py").read_text(encoding="utf8"))
+        targets[COUNT_CATEGORY] = [companion["version"], "LGPL-3"]
     if provider_root.is_dir():
         overlays.append(provider_root)
         name = JOB_COMPANION if company else RATE_PROVIDER
@@ -193,6 +199,11 @@ env.cr.commit()
         verify_native_data(database, ("fleet_vehicle", "fleet_vehicle_model_category", "fleet_vehicle_odometer",
                                       "step_hrs_machinery", "step_hrs_machinery_line", "project_project",
                                       "account_move", "account_move_line"))
+    if module == CASES["T340"][0]:
+        verify_native_data(database, ("maintenance_request", "maintenance_equipment", "hr_contract", "hr_employee",
+                                      "stock_picking", "stock_move", "stock_move_line", "stock_quant",
+                                      "step_maintenance_labor", "step_maintenance_expense",
+                                      "step_stock_count_plan", "step_stock_count_assignment", "calendar_event"))
     if module == CASES["T338"][0]:
         verify_native_data(database, ("maintenance_request", "maintenance_equipment", "hr_contract",
                                       "hr_employee", "account_move", "account_move_line", "stock_picking"))
@@ -209,17 +220,23 @@ env.cr.commit()
 
 def exercise(work, cfg, database, scenario, case, overlay=None, *, live=False):
     log = work / ("live-flow.log" if live else "flow.log")
-    source = HERE / (f"verify_{scenario}.py" if case in TESTED_CASES or case == "T338" else
+    source = HERE / (f"verify_{scenario}.py" if case in TESTED_CASES or case in ("T338", "T340") else
                      "verify_machinery_dashboard.py" if case == "T296" else scenario + "_flow.py")
     payload = source.read_text(encoding="utf-8")
     if case in TESTED_CASES:
         payload = f"ROOT={str(overlay)!r}\n" + payload
-    if case == "T338":
+    if case in ("T338", "T340"):
         payload = f"EXERCISE={not live!r}\n" + payload
+    if case == "T340":
+        payload += "\n" + (HERE / "verify_stock_count_category.py").read_text(encoding="utf8")
     isolated(COMMUNITY, cfg, database.lower()+"-flow", log, "shell", "-d", database,
              "--no-http", "--log-level=error", payload=payload)
     marker = "MAINTENANCE_COSTS_VERIFIED" if case == "T338" else f"CASE_FLOW_OK {case}"
-    assert marker in log.read_text(encoding="utf-8")
+    output = log.read_text(encoding="utf-8")
+    if case == "T340":
+        assert "MAINTENANCE_REPORT_VERIFIED " in output and "STOCK_COUNT_CATEGORY_VERIFIED " in output
+    else:
+        assert marker in output
 
 
 def certify(stage, case, commit, module, scenario, port, release, companion=None, company=None):
@@ -238,6 +255,10 @@ def certify(stage, case, commit, module, scenario, port, release, companion=None
     else:
         shutil.copytree(HERE.parents[1]/module, addon, ignore=shutil.ignore_patterns("__pycache__"))
     overlays = [addon]
+    if case == "T340":
+        count_addon = stage / "addons" / COUNT_CATEGORY
+        shutil.copytree(HERE.parents[1] / COUNT_CATEGORY, count_addon, ignore=shutil.ignore_patterns("__pycache__"))
+        overlays.append(count_addon)
     if companion:
         provider = stage / "provider"
         provider.mkdir(mode=0o755)
@@ -259,6 +280,9 @@ def certify(stage, case, commit, module, scenario, port, release, companion=None
     finally:
         pg("dropdb", "--if-exists", database)
     proof = dict(commit=commit, sha256=source_hash(addon), versions=versions, source_config=config_hash, package=package)
+    if case == "T340":
+        from release_inventory_policy_development import operations_hash
+        proof["operations_hash"] = operations_hash(stage / "addons")
     if companion:
         proof.update(companion=hashlib.sha256(companion.read_bytes()).hexdigest(),
                      companion_tree=source_hash(stage / "provider" / provider_module(case)), company=company)
@@ -275,6 +299,9 @@ def publish(stage, case, commit, module, scenario, port, release, companion=None
         assert proof["companion"] == hashlib.sha256(companion.read_bytes()).hexdigest()
         assert proof["companion_tree"] == source_hash(stage / "provider" / provider_module(case))
         assert proof["company"] == company
+    if case == "T340":
+        from release_inventory_policy_development import operations_hash
+        assert proof["operations_hash"] == operations_hash(stage / "addons") == operations_hash(HERE.parents[1])
     assert cfg_digest() == proof["source_config"], "Mining changed since this case was certified"
     suffix = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     work = stage / ("publish-" + suffix)
@@ -302,7 +329,7 @@ def publish(stage, case, commit, module, scenario, port, release, companion=None
         run("systemctl", "start", SERVICE)
         wait_for_login(8108)
         assert installed(LIVE) == versions
-        if case in TESTED_CASES or case == "T338":
+        if case in TESTED_CASES or case in ("T338", "T340"):
             exercise(work, LIVE_CONFIG, LIVE, scenario, case, stage / "addons", live=True)
     except Exception:
         run("systemctl", "stop", SERVICE)
@@ -346,6 +373,15 @@ def main():
         proof = json.loads((qa / "qa_passed.json").read_text())
         assert proof["commit"] == args.commit and proof["business_preserved"]
         assert proof["release_sha256"] == hashlib.sha256(args.release.read_bytes()).hexdigest()
+    if args.case == "T340":
+        from release_inventory_policy_development import operations_hash
+        stage = Path("/srv/odoo-data/managed-ticket-artifacts/t340-t341-operations") / ("mo" + args.commit[:10])
+        proof = json.loads((stage / "qa.json").read_text(encoding="utf8"))
+        assert proof["commit"] == args.commit and proof["report"]["exercised"]
+        assert proof["package_sha256"] == operations_hash(HERE.parents[1])
+        if args.mode == "publish":
+            assert (stage / "published.json").is_file()
+            assert "STOCK_COUNT_CATEGORY_VERIFIED " in (stage / "live.log").read_text(encoding="utf8")
     if args.case == "T338":
         from move_ecoplantas_to_development import package_hash
         stage = Path("/srv/odoo-data/managed-ticket-artifacts/t338-maintenance") / ("mt" + args.commit[:10])

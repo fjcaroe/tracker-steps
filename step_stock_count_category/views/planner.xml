@@ -1,0 +1,15 @@
+<odoo>
+    <record id="view_count_planner_category" model="ir.ui.view">
+        <field name="name">step.stock.count.planner.form.category</field>
+        <field name="model">step.stock.count.planner</field>
+        <field name="inherit_id" ref="step_stock_count_policy.view_count_planner_form"/>
+        <field name="arch" type="xml">
+            <field name="product_id" position="replace">
+                <field name="category_id" options="{'no_create': True}"/>
+                <field name="product_ids" widget="many2many_tags" required="not category_id"
+                       domain="[('is_storable', '=', True), ('company_id', 'in', [False, company_id])] + ([('categ_id', '=', category_id)] if category_id else [])"
+                       options="{'no_create': True}"/>
+            </field>
+        </field>
+    </record>
+</odoo>

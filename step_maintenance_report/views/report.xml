@@ -1,0 +1,70 @@
+<odoo>
+    <record id="view_maintenance_order_pivot" model="ir.ui.view">
+        <field name="name">step.maintenance.report.pivot</field>
+        <field name="model">step.maintenance.report</field>
+        <field name="arch" type="xml">
+            <pivot string="Informe por OT">
+                <field name="request_date" type="row" interval="month"/>
+                <field name="stage_id" type="col"/>
+                <field name="order_number" type="measure"/>
+                <field name="duration" type="measure"/>
+                <field name="total_cost" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_maintenance_order_list" model="ir.ui.view">
+        <field name="name">step.maintenance.report.list</field>
+        <field name="model">step.maintenance.report</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="request_date"/>
+                <field name="request_id"/>
+                <field name="stage_id"/>
+                <field name="maintenance_type"/>
+                <field name="equipment_id"/>
+                <field name="kind"/>
+                <field name="employee_id"/>
+                <field name="product_id"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="duration" sum="Duración OT"/>
+                <field name="labor_hours" optional="hide" sum="Horas de operarios"/>
+                <field name="labor_cost" optional="hide" sum="Operarios"/>
+                <field name="expense_cost" optional="hide" sum="Otros gastos"/>
+                <field name="spare_cost" optional="hide" sum="Repuestos"/>
+                <field name="total_cost" sum="Total gasto OT"/>
+                <field name="unvalued_moves" sum="Salidas sin costo registrado"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_maintenance_order_search" model="ir.ui.view">
+        <field name="name">step.maintenance.report.search</field>
+        <field name="model">step.maintenance.report</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="request_id"/>
+                <field name="equipment_id"/>
+                <field name="employee_id"/>
+                <field name="product_id"/>
+                <filter string="Fecha OT" name="by_date" date="request_date"/>
+                <filter string="Salidas sin costo registrado" name="uncosted" domain="[('unvalued_moves', '&gt;', 0)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Fecha OT" name="group_date" context="{'group_by': 'request_date'}"/>
+                    <filter string="Etapa" name="group_stage" context="{'group_by': 'stage_id'}"/>
+                    <filter string="Tipo de mantenimiento" name="group_type" context="{'group_by': 'maintenance_type'}"/>
+                    <filter string="Equipo / maquinaria" name="group_equipment" context="{'group_by': 'equipment_id'}"/>
+                    <filter string="Trabajador" name="group_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Producto" name="group_product" context="{'group_by': 'product_id'}"/>
+                    <filter string="Concepto" name="group_kind" context="{'group_by': 'kind'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_maintenance_order_report" model="ir.actions.act_window">
+        <field name="name">Informe por OT</field>
+        <field name="res_model">step.maintenance.report</field>
+        <field name="view_mode">pivot,list</field>
+        <field name="search_view_id" ref="view_maintenance_order_search"/>
+    </record>
+    <menuitem id="menu_maintenance_order_report" name="Informe por OT" parent="maintenance.maintenance_reporting"
+              action="action_maintenance_order_report" groups="maintenance.group_equipment_manager" sequence="20"/>
+</odoo>

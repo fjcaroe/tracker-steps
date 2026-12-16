@@ -1,0 +1,7 @@
+<odoo>
+    <record id="rule_report_current_company" model="ir.rule">
+        <field name="name">Informe de mantenimiento en la compañía activa</field>
+        <field name="model_id" ref="model_step_maintenance_report"/>
+        <field name="domain_force">[('company_id', '=', company_id)]</field>
+    </record>
+</odoo>
