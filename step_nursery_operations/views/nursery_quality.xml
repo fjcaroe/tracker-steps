@@ -84,6 +84,8 @@
                             <field name="sample_trays"/>
                             <field name="sample_plants"/>
                             <field name="measurement_uom_id" options="{'no_create': True}"/>
+                            <field name="allowed_variable_ids" column_invisible="True"/>
+                            <field name="variable_id" options="{'no_create': True}"/>
                             <field name="failure_qty"/>
                             <field name="has_failure_rate" column_invisible="True"/>
                             <field name="failure_rate" widget="percentage" invisible="not has_failure_rate"/>

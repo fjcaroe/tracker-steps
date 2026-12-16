@@ -24,13 +24,42 @@ class TestNurseryQuality(TransactionCase):
         cls.values = {"check_id": cls.check.id, "labor_id": cls.labor.id, "sample_plants": 12,
                       "measurement_uom_id": cls.unit.id, "failure_qty": 3}
 
-    def test_rate_uses_order_total(self):
+    def test_rate_uses_inspected_plant_sample(self):
         line = self.env["step.nursery.quality.measurement"].create(self.values)
         self.assertEqual(line.product_id, self.product)
         self.assertEqual(line.total_plants, 96)
         self.assertTrue(line.has_failure_rate)
-        self.assertAlmostEqual(line.failure_rate, 3 / 96)
+        self.assertAlmostEqual(line.failure_rate, 3 / 12)
         self.assertEqual(self.check.quality_state, "none")
+
+    def test_tray_rate_changes_with_tray_sample_and_is_absent_without_sample(self):
+        tray = self.env["uom.uom"].search([("step_quality_basis", "=", "tray")], limit=1)
+        line = self.env["step.nursery.quality.measurement"].create(dict(
+            self.values, measurement_uom_id=tray.id, sample_trays=5, failure_qty=1,
+        ))
+        self.assertAlmostEqual(line.failure_rate, 0.2)
+        line.sample_trays = 10
+        self.assertAlmostEqual(line.failure_rate, 0.1)
+        line.write({"sample_trays": 0, "failure_qty": 0})
+        self.assertFalse(line.has_failure_rate)
+
+    def test_variables_are_limited_to_the_native_control_point(self):
+        variables = self.env["step.nursery.quality.variable"]
+        offered, other = variables.create([
+            {"name": "Emergencia QA", "control_stage": "production"},
+            {"name": "Vigor QA", "control_stage": "production"},
+        ])
+        self.check.point_id = self.env["quality.point"].create({
+            "team_id": self.check.team_id.id, "company_id": self.env.company.id,
+            "step_nursery_variable_ids": [(0, 0, {"variable_id": offered.id})],
+        })
+        measurement = self.env["step.nursery.quality.measurement"].create(dict(
+            self.values, variable_id=offered.id,
+        ))
+        self.assertEqual(measurement.allowed_variable_ids, offered)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            measurement.variable_id = other
+        self.assertEqual(measurement.variable_id, offered)
 
     def test_development_mortality_is_measured_separately(self):
         env = self.env

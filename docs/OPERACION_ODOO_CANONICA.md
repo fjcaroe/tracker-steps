@@ -1,5 +1,23 @@
 # Operación y publicación de Odoo
 
+### T347 y T348 — Capacidad de equipos y muestra de calidad
+
+En Operación de vivero → Configuraciones → Equipos de producción, la ficha
+nativa del equipo admite capacidad por hora y su unidad del maestro (kilos,
+unidades o bandejas). Las fichas existentes admiten capacidad sin informar.
+
+En Calidad → Control de calidad, Mediciones de vivero permite elegir una
+variable configurada en el punto del control. El porcentaje de fallas usa
+la muestra en bandejas o plantas, según la unidad elegida. Sin una muestra
+aplicable, el porcentaje queda vacío. El estado del control sigue a cargo
+del personal de Calidad.
+
+Certificar ambos formularios con `release_nursery_equipment_inspection.py`
+en una copia fresca de Desarrollo. La prueba guarda capacidad en Sembradora
+2 y verifica ambos denominadores en QC00003. Los datos de ensayo se
+revierten. Publicar el paquete certificado en Desarrollo con el mismo
+instrumento, respaldo y bloqueo compartido.
+
 ### T342 a T345 — Maestros de contactos y vivero
 
 En la ficha de un contacto existente, Ventas y compras permite marcarlo como

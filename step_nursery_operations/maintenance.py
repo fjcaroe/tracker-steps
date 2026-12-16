@@ -1,9 +1,27 @@
+import math
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 
 class NurseryEquipment(models.Model):
     _inherit = "maintenance.equipment"
+
+    step_nursery_capacity_per_hour = fields.Float(string="Capacidad hora", digits="Product Unit of Measure")
+    step_nursery_capacity_uom_id = fields.Many2one(
+        "uom.uom", string="Unidad de medida", ondelete="restrict",
+        domain=[("step_quality_basis", "in", ("weight", "unit", "tray"))],
+    )
+
+    @api.constrains("step_nursery_capacity_per_hour", "step_nursery_capacity_uom_id")
+    def _check_nursery_capacity(self):
+        for equipment in self:
+            capacity = equipment.step_nursery_capacity_per_hour
+            unit = equipment.step_nursery_capacity_uom_id
+            if not math.isfinite(capacity) or capacity < 0:
+                raise ValidationError(_("La capacidad por hora debe ser finita y no negativa."))
+            if (capacity and not unit) or (unit and unit.step_quality_basis not in ("weight", "unit", "tray")):
+                raise ValidationError(_("Seleccione kilos, unidades o bandejas para la capacidad por hora."))
 
     step_nursery_interval_hours = fields.Float(string="Intervalo de mantención (h)")
     step_nursery_meter_hours = fields.Float(string="Lectura acumulada (h)", copy=False)

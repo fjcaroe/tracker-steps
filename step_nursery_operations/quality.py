@@ -168,6 +168,13 @@ class NurseryQualityMeasurement(models.Model):
         "uom.uom", string="Unidad de medición", required=True, ondelete="restrict",
         domain=[("step_quality_basis", "!=", False)],
     )
+    allowed_variable_ids = fields.Many2many(
+        "step.nursery.quality.variable", compute="_compute_allowed_variables",
+    )
+    variable_id = fields.Many2one(
+        "step.nursery.quality.variable", string="Variable", check_company=True, ondelete="restrict",
+        domain="[('id', 'in', allowed_variable_ids)]",
+    )
     failure_qty = fields.Float(string="Cantidad de fallas", digits="Product Unit of Measure")
     has_failure_rate = fields.Boolean(compute="_compute_rate")
     failure_rate = fields.Float(string="% de fallas", compute="_compute_rate")
@@ -183,11 +190,22 @@ class NurseryQualityMeasurement(models.Model):
                 line.production_id._step_nursery_quality_totals() if line.production_id else (0, 0)
             )
 
-    @api.depends("total_trays", "total_plants", "measurement_uom_id.step_quality_basis", "failure_qty")
+    @api.depends("check_id.point_id.step_nursery_variable_ids.variable_id")
+    def _compute_allowed_variables(self):
+        for line in self:
+            line.allowed_variable_ids = line.check_id.point_id.step_nursery_variable_ids.variable_id
+
+    @api.constrains("variable_id", "check_id")
+    def _check_point_variable(self):
+        for line in self:
+            if line.variable_id and line.variable_id not in line.allowed_variable_ids:
+                raise ValidationError(_("Seleccione una variable configurada para el punto de este control."))
+
+    @api.depends("sample_trays", "sample_plants", "measurement_uom_id.step_quality_basis", "failure_qty")
     def _compute_rate(self):
         for line in self:
             basis = line.measurement_uom_id.step_quality_basis
-            denominator = {"tray": line.total_trays, "plant": line.total_plants}.get(basis, 0)
+            denominator = {"tray": line.sample_trays, "plant": line.sample_plants}.get(basis, 0)
             line.has_failure_rate = bool(denominator)
             line.failure_rate = line.failure_qty / denominator if denominator else 0
 

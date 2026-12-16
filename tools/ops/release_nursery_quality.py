@@ -59,7 +59,7 @@ if not {live!r}:
     }})]}})
     line = target.step_nursery_measurement_ids[-1]
     assert line.total_plants >= 4 and line.has_failure_rate
-    assert abs(line.failure_rate - 1.0 / line.total_plants) < 1e-8
+    assert abs(line.failure_rate - 1.0 / line.sample_plants) < 1e-8
     assert target.quality_state == states
 env.cr.rollback()
 print('NURSERY_QUALITY_VERIFIED')

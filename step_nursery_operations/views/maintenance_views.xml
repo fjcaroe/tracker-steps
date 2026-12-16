@@ -4,6 +4,11 @@
         <field name="model">maintenance.equipment</field>
         <field name="inherit_id" ref="maintenance.hr_equipment_view_form"/>
         <field name="arch" type="xml">
+            <field name="category_id" position="before">
+                <field name="step_nursery_capacity_per_hour" groups="step_nursery_operations.group_nursery_operator"/>
+                <field name="step_nursery_capacity_uom_id" groups="step_nursery_operations.group_nursery_operator"
+                       options="{'no_create': True}" required="step_nursery_capacity_per_hour != 0"/>
+            </field>
             <xpath expr="//sheet/notebook" position="before">
                 <group string="Mantención por horas" groups="step_nursery_operations.group_nursery_manager">
                     <field name="step_nursery_interval_hours"/>
