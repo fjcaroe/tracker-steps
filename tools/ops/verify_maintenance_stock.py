@@ -3,7 +3,7 @@ import json
 
 from lxml import etree
 from odoo import Command, fields
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 
 def must_raise(error, operation):
@@ -81,8 +81,14 @@ if EXERCISE:
     setup["stock.quant"]._update_available_quantity(product, source, 10)
     equipment = setup["maintenance.equipment"].create({"name": "QA T339 Equipo", "company_id": company.id})
     requests = review["maintenance.request"]
-    request = requests.create({"name": "QA T339 OT", "company_id": company.id, "equipment_id": equipment.id})
-    no_equipment = requests.create({"name": "QA T339 sin equipo", "company_id": company.id})
+    request = requests.create({
+        "name": "QA T339 OT", "company_id": company.id, "equipment_id": equipment.id,
+        "owner_user_id": profile.id,
+    })
+    restricted = requests.create({"name": "QA T339 OT restringida", "company_id": company.id,
+                                  "equipment_id": equipment.id})
+    no_equipment = requests.create({"name": "QA T339 sin equipo", "company_id": company.id,
+                                    "owner_user_id": profile.id})
     foreign = env["res.company"].search([("id", "!=", company.id)], limit=1)
     foreign_request = env["maintenance.request"].create({"name": "QA T339 ajena", "company_id": foreign.id})
     pickings = stock["stock.picking"]
@@ -96,6 +102,7 @@ if EXERCISE:
     })
     must_raise(ValidationError, lambda: picking.write({"mining_maintenance_request_id": no_equipment.id}))
     must_raise(UserError, lambda: picking.write({"mining_maintenance_request_id": foreign_request.id}))
+    must_raise(AccessError, lambda: restricted.with_env(stock).check_access("read"))
     picking.mining_maintenance_request_id = request.id
     assert picking.step_maintenance_number == request.step_maintenance_number and request.step_spare_cost == 0
     assert request.with_env(stock).mining_dispatch_ids == picking

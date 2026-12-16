@@ -2218,7 +2218,8 @@ ticket. No se crean reglas, compras o movimientos de prueba en Desarrollo.
 En Desarrollo, Inventario → Traslados internos permite seleccionar una OT de
 mantención de la misma compañía con equipo asignado. En la solicitud, Número
 OT identifica el registro existente y Salidas de repuestos muestra sus folios.
-Use las ubicaciones y tipos de traslado internos que correspondan a la bodega.
+Use las ubicaciones y tipos de traslado internos que correspondan a la bodega
+con un usuario que tenga acceso a la OT.
 El paquete conserva las configuraciones, permisos e inventario existentes.
 
 Valorización resume los repuestos propios efectivamente trasladados, el costo
