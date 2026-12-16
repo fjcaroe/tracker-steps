@@ -36,7 +36,7 @@ class StockMove(models.Model):
         return super().create(vals_list)
 
     def write(self, values):
-        if "step_maintenance_value" in values:
+        if "step_maintenance_value" in values and not hasattr(self, "_store_step_maintenance_value"):
             raise AccessError(_("El costo del repuesto se registra al validar el traslado."))
         return super().write(values)
 
