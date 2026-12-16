@@ -2226,11 +2226,19 @@ Valorización resume los repuestos propios efectivamente trasladados, el costo
 de Operarios y los importes de Otros gastos. Cada traslado conserva el costo
 unitario del producto en la compañía al validar. Una devolución nativa rebaja
 el valor de la salida de origen. Esta valorización operativa usa los registros
-de inventario y de la OT, sin generar asientos adicionales por el traslado.
+de inventario y de la OT. El traslado conserva el tratamiento contable nativo.
 
 Certificar con release_inventory_policy_development.py qa <commit>
 --maintenance-stock en una copia de Desarrollo. El flujo comprueba la salida
 parcial, el saldo pendiente, la devolución, la preservación del importe ante
 un cambio de costo, el acceso y el total de los tres componentes. Publicar el
 mismo paquete con publish <commit> --maintenance-stock. Verificar la versión,
-los formularios y los menús bajo perfiles existentes. Alcance: Desarrollo.
+los formularios y los menús bajo perfiles existentes. La publicación se limita
+a Desarrollo.
+
+Publicado en Desarrollo el 15-12-2026 de Santiago, versión **18.0.1.0.0**.
+Commit certificado af5827c988737538586cb6e8eb58e1e899f983c1.
+SHA-256 del módulo ffa52f14733559f53cbf278c92b3687cfc53972d2aba84ffdb5abbb95c3fd862.
+Verificados menú y formularios con perfiles existentes en la base activa.
+Copia certificada y respaldo en t339-maintenance/msaf5827c988, publicación
+publish-20261216T022322Z. La prueba de stock y el costeo se revirtieron en la copia.
