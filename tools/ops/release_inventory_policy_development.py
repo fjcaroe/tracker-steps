@@ -24,6 +24,7 @@ MAINTENANCE = 'step_maintenance_costs'
 MAINTENANCE_STOCK = 'step_maintenance_stock'
 MAINTENANCE_REPORT = 'step_maintenance_report'
 COUNT_CATEGORY = 'step_stock_count_category'
+PARTNER_PROFILE = 'step_partner_sales_profile'
 OPERATIONS = (MAINTENANCE_REPORT, COUNT_CATEGORY)
 ODOO = '/opt/odoo18/odoo-bin'
 TABLES = CORE_TABLES + ('stock_warehouse_orderpoint', 'stock_valuation_layer', 'mrp_workorder',
@@ -34,6 +35,7 @@ MAINTENANCE_FLOW = HERE / 'verify_maintenance_costs.py'
 MAINTENANCE_STOCK_FLOW = HERE / 'verify_maintenance_stock.py'
 OPERATIONS_FLOW = HERE / 'verify_maintenance_report.py'
 COUNT_CATEGORY_FLOW = HERE / 'verify_stock_count_category.py'
+PARTNER_PROFILE_FLOW = HERE / 'verify_partner_sales_profile.py'
 
 
 def operations_hash(root):
@@ -53,6 +55,9 @@ def verify(conf, db, user, folder, exercise, flow):
         'EXERCISE = ' + repr(exercise) + '\n' + payload)
     if flow == MAINTENANCE_FLOW:
         assert 'MAINTENANCE_COSTS_VERIFIED' in output, output[-5000:]
+        return {'exercised': exercise}
+    if flow == PARTNER_PROFILE_FLOW:
+        assert 'PARTNER_SALES_PROFILE_OK' in output
         return {'exercised': exercise}
     if flow == OPERATIONS_FLOW:
         return {key: json.loads(next(line.removeprefix(marker) for line in output.splitlines()
@@ -90,6 +95,7 @@ def run_release(args, *, module, flow, tables, dependencies, ticket, prefix, slu
         MAINTENANCE: 'MAINTENANCE_COSTS',
         MAINTENANCE_STOCK: 'MAINTENANCE_STOCK',
         MAINTENANCE_REPORT: 'MAINTENANCE_OPERATIONS',
+        PARTNER_PROFILE: 'PARTNER_SALES_PROFILE',
     }[module]
     token = prefix + args.commit[:10]
     stage = Path('/srv/odoo-data/managed-ticket-artifacts') / ticket / token
@@ -176,7 +182,7 @@ def run_release(args, *, module, flow, tables, dependencies, ticket, prefix, slu
                 try:
                     dump(TARGET['database'], backup / 'development.dump')
                     with (backup / 'development.dump').open('rb') as stream:
-                        restore_args = ('--file=/dev/null',) if module in (MAINTENANCE_STOCK, MAINTENANCE_REPORT) else ('--list',)
+                        restore_args = ('--file=/dev/null',) if module in (MAINTENANCE_STOCK, MAINTENANCE_REPORT, PARTNER_PROFILE) else ('--list',)
                         run('sudo', '-u', 'postgres', 'pg_restore', *restore_args, stdin=stream, stdout=subprocess.DEVNULL)
                     store_copy(cfg, TARGET['database'], backup / 'filestore')
                     put_overlay(cfg, release)
@@ -203,8 +209,15 @@ def main():
     feature.add_argument('--maintenance-costs', action='store_true')
     feature.add_argument('--maintenance-stock', action='store_true')
     feature.add_argument('--maintenance-operations', action='store_true')
+    feature.add_argument('--partner-sales-profile', action='store_true')
     args = parser.parse_args()
-    if args.maintenance_operations:
+    if args.partner_sales_profile:
+        run_release(args, module=PARTNER_PROFILE, flow=PARTNER_PROFILE_FLOW,
+                    tables=CORE_TABLES + ('res_partner', 'res_company', 'res_users',
+                                          'sale_order', 'sale_order_line', 'purchase_order', 'purchase_order_line'),
+                    dependencies={'sale', 'purchase'}, ticket='t342-t343-partner-profile',
+                    prefix='ps', slug='partner-sales-profile')
+    elif args.maintenance_operations:
         run_release(args, module=MAINTENANCE_REPORT, flow=OPERATIONS_FLOW,
                     tables=MAINTENANCE_TABLES + (
                         'stock_picking_type', 'stock_location', 'stock_valuation_layer',
