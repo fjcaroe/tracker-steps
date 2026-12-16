@@ -1,5 +1,16 @@
 # Operación y publicación de Odoo
 
+### T349 — Componentes de recetas del vivero
+
+En Operación de vivero → Maestros → Recetas, el listado y el formulario
+abren las vistas nativas de Fabricación. Componentes permite buscar
+productos con las reglas de la compañía activa. La acción de embalaje de
+fruta conserva sus propias vistas y su filtro de materiales.
+
+Certificar y publicar en Desarrollo con `release_nursery_recipe.py`. El
+ensayo abre PILV-PT002 de Maquila, busca Fertilizante desarrollo, guarda una
+línea en la copia y revierte el cambio.
+
 ### T347 y T348 — Capacidad de equipos y muestra de calidad
 
 En Operación de vivero → Configuraciones → Equipos de producción, la ficha
