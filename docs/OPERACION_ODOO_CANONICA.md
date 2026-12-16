@@ -1,5 +1,44 @@
 # Operación y publicación de Odoo
 
+### T340 y T341 — Informe de mantención y programación de inventario
+
+Mantenimiento → Informes → Informe por OT abre el pivote nativo. Número de
+OT cuenta órdenes distintas y Duración OT se toma una vez por orden. El
+detalle de trabajador muestra horas y costo de operarios. El de producto
+muestra gastos y repuestos. Consulte los valores de la compañía activa.
+El informe suma las devoluciones con signo contrario y señala las salidas
+históricas que no tienen un costo registrado. No asignarles el costo actual
+del producto como si fuera el histórico.
+
+Inventario → Operaciones → Tomas programadas → Programar tomas admite todos
+los productos almacenables de la categoría o un subconjunto. Con Categoría de
+producto vacía, permite seleccionar productos de varias categorías. Aplica
+la política vigente de cada producto a la ubicación y período del asistente,
+conserva los conteos existentes y evita repetir actividades o eventos.
+
+Usar --maintenance-operations en release_inventory_policy_development.py y
+el caso T340 en release_mining_case.py. Certificar los dos módulos en copia
+de Desarrollo y del piloto de Minería, con el mismo paquete. El recorrido
+comprueba el pivote, la salida y devolución, la programación por categoría,
+la selección manual y la repetición del asistente. Publicar bajo bloqueo
+común y con respaldo, primero en Desarrollo, luego en el piloto aislado.
+
+Publicado el 16-12-2026 en Desarrollo y Minería, ambos módulos en
+18.0.1.0.0, commit 9b215740ed43d840c59eb9b56a4727c8f323a424 y paquete
+SHA-256 1417f358d2cad5b0dc342e8a7f824c630061ab6e085966e5ee41740bd9ea0939.
+Respaldos t340-t341-operations/mo9b215740ed/publish-20261216T130215Z y
+t288-mining/t340-9b215740ed43/publish-20261216T130542Z. Verificados juntos
+el pivote y el asistente en ambos servicios activos.
+
+Para una regularización aprobada de valores históricos de un mismo producto
+en Minería, value_maintenance_historical_mining.py certifica los folios
+explícitos con el costo indicado en el maestro de esa compañía. Aplica
+únicamente el valor para la OT y conserva cantidades, movimientos,
+existencias y capas de valoración. Requiere coincidencia con la copia
+certificada, respaldo nuevo y bloqueo común. La regularización autorizada
+en T340 se probó y aplicó a dos salidas. Recibo y respaldo en
+t288-mining/t340-historical-f1bbf1fffd31/apply-20261216T131219Z.
+
 ### T338 — Costos de la OT de mantenimiento
 
 En Mantenimiento, abra una solicitud existente con el perfil Administrador de
