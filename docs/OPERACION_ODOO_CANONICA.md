@@ -31,6 +31,21 @@ puede utilizar como dato para un driver de costeo. La publicación no configura
 ninguna regla de reparto. Usar `release_nursery_location_area.py` para probar
 el guardado en copia y verificar la ficha en Desarrollo.
 
+### T346 — Variables en los puntos de control de vivero
+
+Calidad → Configuración → Variables de calidad mantiene las variables por
+compañía y etapa de control. La pestaña Variables de cada punto nativo permite
+elegir una variable del maestro y configurar aceptación, muestra y unidad de
+medición de vivero. La configuración de un punto es independiente de la de
+los demás y el historial de controles conserva sus datos. Las ocho variables
+del requerimiento se relacionan con los puntos existentes de recepción,
+producción y despacho cuando existe una coincidencia única.
+
+Usar `release_nursery_quality.py --variables` para certificar en una copia de
+Desarrollo. La prueba abre el maestro y los puntos de control, comprueba la
+asignación y guarda una configuración de ensayo que luego revierte. Publicar
+el mismo paquete en Desarrollo y verificar el formulario activo.
+
 ### T340 y T341 — Informe de mantención y programación de inventario
 
 Mantenimiento → Informes → Informe por OT abre el pivote nativo. Número de

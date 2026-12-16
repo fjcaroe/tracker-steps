@@ -73,6 +73,81 @@ class QualityCheck(models.Model):
             )
 
 
+class NurseryQualityVariable(models.Model):
+    _name = "step.nursery.quality.variable"
+    _description = "Variable de calidad de vivero"
+    _order = "control_stage, name, id"
+
+    name = fields.Char(string="Variable", required=True)
+    company_id = fields.Many2one(
+        "res.company", string="Compañía", required=True, index=True, default=lambda self: self.env.company,
+    )
+    active = fields.Boolean(default=True)
+    control_stage = fields.Selection([
+        ("receipt", "Recepción"), ("production", "Producción"), ("dispatch", "Despacho"),
+    ], string="Punto de control", required=True)
+    point_line_ids = fields.One2many("step.nursery.quality.point.variable", "variable_id")
+
+    _sql_constraints = [
+        ("unique_company_variable", "UNIQUE(company_id, control_stage, name)",
+         "La variable ya existe para ese punto de control y compañía."),
+    ]
+
+    @api.constrains("company_id")
+    def _check_variable_company(self):
+        for variable in self:
+            if not variable.company_id.step_nursery_company:
+                raise ValidationError(_("Seleccione una compañía que tenga habilitada la operación de vivero."))
+            if any(line.company_id != variable.company_id for line in variable.point_line_ids):
+                raise ValidationError(_("La variable debe pertenecer a la compañía de sus puntos de control."))
+
+
+class QualityPoint(models.Model):
+    _inherit = "quality.point"
+
+    step_nursery_company = fields.Boolean(related="company_id.step_nursery_company")
+    step_nursery_variable_ids = fields.One2many(
+        "step.nursery.quality.point.variable", "point_id", string="Variables",
+    )
+
+    @api.constrains("company_id")
+    def _check_nursery_variable_company(self):
+        self.step_nursery_variable_ids._check_company()
+
+
+class NurseryQualityPointVariable(models.Model):
+    _name = "step.nursery.quality.point.variable"
+    _description = "Variable configurada en un punto de control de vivero"
+    _order = "id"
+    _check_company_auto = True
+
+    point_id = fields.Many2one("quality.point", required=True, index=True, ondelete="cascade")
+    company_id = fields.Many2one(related="point_id.company_id", store=True, index=True)
+    variable_id = fields.Many2one(
+        "step.nursery.quality.variable", string="Variable", required=True, check_company=True,
+        ondelete="restrict",
+    )
+    acceptance_rate = fields.Float(string="% aceptación")
+    lot_sample_rate = fields.Float(string="% de muestra del lote")
+    measurement_uom_id = fields.Many2one(
+        "uom.uom", string="Unidad de medición de vivero", ondelete="restrict",
+        domain=[("step_quality_basis", "!=", False)],
+    )
+    _sql_constraints = [
+        ("unique_point_variable", "UNIQUE(point_id, variable_id)", "El punto ya tiene esa variable."),
+        ("valid_rates", "CHECK(acceptance_rate BETWEEN 0 AND 1 AND lot_sample_rate BETWEEN 0 AND 1)",
+         "Los porcentajes deben estar entre 0 y 100 %."),
+    ]
+
+    @api.constrains("point_id", "measurement_uom_id")
+    def _check_nursery_configuration(self):
+        for line in self:
+            if not line.point_id.step_nursery_company:
+                raise ValidationError(_("Seleccione un punto de control de una compañía de vivero."))
+            if line.measurement_uom_id and not line.measurement_uom_id.step_quality_basis:
+                raise ValidationError(_("Seleccione una unidad del maestro de calidad de vivero."))
+
+
 class NurseryQualityMeasurement(models.Model):
     _name = "step.nursery.quality.measurement"
     _description = "Medición del control de calidad de vivero"

@@ -1,4 +1,64 @@
 <odoo>
+    <record id="view_nursery_quality_point_variables" model="ir.ui.view">
+        <field name="name">quality.point.form.nursery.variables</field>
+        <field name="model">quality.point</field>
+        <field name="inherit_id" ref="quality.quality_point_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="before">
+                <field name="step_nursery_company" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="nursery_quality_variables" string="Variables" invisible="not step_nursery_company"
+                      groups="quality.group_quality_user">
+                    <field name="step_nursery_variable_ids">
+                        <list editable="bottom">
+                            <field name="variable_id" domain="[('company_id', '=', parent.company_id)]"
+                                   options="{'no_create': True}"/>
+                            <field name="acceptance_rate" widget="percentage"/>
+                            <field name="lot_sample_rate" widget="percentage"/>
+                            <field name="measurement_uom_id" options="{'no_create': True}"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_quality_variable_list" model="ir.ui.view">
+        <field name="name">step.nursery.quality.variable.list</field>
+        <field name="model">step.nursery.quality.variable</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="name"/>
+                <field name="control_stage"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_quality_variable_form" model="ir.ui.view">
+        <field name="name">step.nursery.quality.variable.form</field>
+        <field name="model">step.nursery.quality.variable</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="control_stage"/>
+                        <field name="company_id" groups="base.group_multi_company" readonly="id"/>
+                        <field name="active" invisible="1"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="action_nursery_quality_variables" model="ir.actions.act_window">
+        <field name="name">Variables de calidad</field>
+        <field name="res_model">step.nursery.quality.variable</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_nursery_quality_variables" name="Variables de calidad"
+              parent="quality_control.menu_quality_configuration" action="action_nursery_quality_variables"
+              groups="quality.group_quality_manager" sequence="26"/>
     <record id="view_nursery_quality_measurements" model="ir.ui.view">
         <field name="name">quality.check.form.nursery.measurements</field>
         <field name="model">quality.check</field>
