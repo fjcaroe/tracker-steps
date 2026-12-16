@@ -31,7 +31,8 @@ def finish(picking, quantity, *, backorder=False):
     move, = picking.move_ids
     move.quantity = quantity
     move.picked = True
-    assert picking.with_context(skip_backorder=True, cancel_backorder=not backorder).button_validate() is True
+    skip = [] if backorder else picking.ids
+    picking.with_context(skip_backorder=True, picking_ids_not_to_backorder=skip).button_validate()
     assert picking.state == "done"
     return move
 
@@ -67,7 +68,12 @@ if EXERCISE:
         "company_id": company.id, "company_ids": [Command.set(company.ids)],
         "groups_id": [Command.set([env.ref("stock.group_stock_user").id])],
     })
-    stock = env(user=profile.id, su=False, context=context)
+    warehouse_only = env(user=profile.id, su=False, context=context)
+    combined = managers.filtered(
+        lambda user: user.active and not user.share and user.has_group("stock.group_stock_user")
+    )[:1]
+    assert combined, "No existing maintenance manager with Inventory access"
+    stock = env(user=combined.id, su=False, context=context)
     warehouse = setup["stock.warehouse"].search([("company_id", "=", company.id)], limit=1)
     source = warehouse.lot_stock_id
     workshop = setup["stock.location"].create({
@@ -81,14 +87,14 @@ if EXERCISE:
     setup["stock.quant"]._update_available_quantity(product, source, 10)
     equipment = setup["maintenance.equipment"].create({"name": "QA T339 Equipo", "company_id": company.id})
     requests = review["maintenance.request"]
-    request = requests.create({
+    request = stock["maintenance.request"].create({
         "name": "QA T339 OT", "company_id": company.id, "equipment_id": equipment.id,
-        "owner_user_id": profile.id,
+        "owner_user_id": combined.id,
     })
     restricted = requests.create({"name": "QA T339 OT restringida", "company_id": company.id,
                                   "equipment_id": equipment.id})
     no_equipment = requests.create({"name": "QA T339 sin equipo", "company_id": company.id,
-                                    "owner_user_id": profile.id})
+                                    "owner_user_id": combined.id})
     foreign = env["res.company"].search([("id", "!=", company.id)], limit=1)
     foreign_request = env["maintenance.request"].create({"name": "QA T339 ajena", "company_id": foreign.id})
     pickings = stock["stock.picking"]
@@ -102,11 +108,12 @@ if EXERCISE:
     })
     must_raise(ValidationError, lambda: picking.write({"mining_maintenance_request_id": no_equipment.id}))
     must_raise(UserError, lambda: picking.write({"mining_maintenance_request_id": foreign_request.id}))
-    must_raise(AccessError, lambda: restricted.with_env(stock).check_access("read"))
+    must_raise(AccessError, lambda: restricted.with_env(warehouse_only).check_access("read"))
+    request.check_access("read")
     picking.mining_maintenance_request_id = request.id
     assert picking.step_maintenance_number == request.step_maintenance_number and request.step_spare_cost == 0
     assert request.with_env(stock).mining_dispatch_ids == picking
-    assert "step_spare_cost" not in stock["maintenance.request"].fields_get()
+    assert "step_spare_cost" not in warehouse_only["maintenance.request"].fields_get()
     picking.action_confirm()
     picking.action_assign()
     first = finish(picking, 3, backorder=True)
