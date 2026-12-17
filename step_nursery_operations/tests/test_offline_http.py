@@ -24,7 +24,11 @@ class TestNurseryOfflineHttp(HttpCase):
         self.assertEqual(profile["uid"], user.id)
         self.assertEqual(profile["companies"][0]["id"], self.env.company.id)
         self.assertIn("no-store", session.headers["Cache-Control"])
-        foreign = self.url_open("/nursery-offline/orders/2147483647", timeout=40)
+        catalog = self.url_open(f"/nursery-offline/catalog/{self.env.company.id}", timeout=90)
+        self.assertEqual(catalog.status_code, 200, catalog.text[:500])
+        self.assertIn("no-store", catalog.headers["Cache-Control"])
+        self.assertEqual(set(catalog.json()), {"orders", "employees", "trays", "losses"})
+        foreign = self.url_open("/nursery-offline/orders/2147483647", timeout=90)
         self.assertEqual(foreign.status_code, 403)
         wrong_actor = self.url_open("/nursery-offline/sync", timeout=40, data={
             "csrf_token": profile["csrf"], "uid": user.id + 1, "company": self.env.company.id, "batch": "[]",

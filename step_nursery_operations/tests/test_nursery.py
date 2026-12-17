@@ -719,7 +719,7 @@ class TestNursery(TransactionCase):
         })
         operation = self.env["mrp.routing.workcenter"].create({
             "name": "Sustrato", "workcenter_id": center.id, "bom_id": self.bom.id,
-            "step_nursery_cycle_ids": [Command.set(self.cycle.ids)],
+            "step_nursery_cycle_ids": [Command.set(self.cycle.ids)], "step_nursery_days": 1,
             "step_nursery_output_product_id": output.id,
         })
         self.bom.bom_line_ids.write({"product_id": self.tray.id, "operation_id": operation.id})
@@ -730,8 +730,14 @@ class TestNursery(TransactionCase):
         mo.action_confirm()
         wo = mo.workorder_ids
         move = wo.move_raw_ids
-        candidate = wo._step_offline_data()["components"][0]
-        model = self.env["step.nursery.event"]
+        group = self.env.ref("step_nursery_operations.group_nursery_operator")
+        operator = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "Operador móvil de prueba", "login": "qa-native-nursery-workorder",
+            "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)],
+            "groups_id": [Command.set(group.ids)],
+        })
+        candidate = wo.with_user(operator)._step_offline_data()["components"][0]
+        model = self.env["step.nursery.event"].with_user(operator)
         common = {"order_id": mo.id, "workorder_id": wo.id, "performed_at": "2026-12-17 12:00:00"}
         employee = self.env["hr.employee"].create({"name": "Operario de prueba", "company_id": self.company.id})
         if "employee_id" in self.env["mrp.workcenter.productivity"]._fields:

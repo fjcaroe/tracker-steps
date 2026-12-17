@@ -62,7 +62,7 @@ class NurseryOfflineController(Controller):
         user = self._user()
         if company_id not in user.company_ids.ids:
             raise Forbidden()
-        env = request.env(context=dict(request.env.context, allowed_company_ids=[company_id], lang="es_CL"))
+        env = request.env(context=dict(request.env.context, allowed_company_ids=[company_id]))
         orders = env["mrp.production"].search([
             ("company_id", "=", company_id), ("step_is_nursery_manufacturing", "=", True),
             ("state", "not in", ["done", "cancel"]),
