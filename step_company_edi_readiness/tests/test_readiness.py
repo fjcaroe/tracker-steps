@@ -67,6 +67,8 @@ class CompanyReadinessCase(TransactionCase):
             'journal_id': purchase.id, 'l10n_latam_document_type_id': doc.id, 'step_external_purchase_dte': True})
         bill._check_external_purchase_dte()
         self.assertTrue(bill.l10n_latam_manual_document_number)
+        bill.l10n_latam_document_number = '000014'
+        self.assertEqual(bill._external_purchase_folio(), '14')
         self.assertTrue(doc._is_doc_type_vendor())
         bill.move_type = 'out_invoice'
         with self.assertRaises(ValidationError):
