@@ -1,7 +1,8 @@
 const byId = id => document.getElementById(id);
-const company = byId("company"), order = byId("order"), kind = byId("kind");
+const company = byId("company"), order = byId("order"), kind = byId("kind"), workorder = byId("workorder");
 const setStatus = value => { byId("status").textContent = value; };
-let db, profile, session, busy = false, lastErrors = new Map();
+let db, profile, session, busy = false, saving = false, installPrompt;
+const lastErrors = new Map();
 
 function openStore() {
     return new Promise((resolve, reject) => {
@@ -29,6 +30,56 @@ async function getJSON(path, options = {}) {
 const ownRows = async () => profile ? (await request("outbox", "readonly", s => s.getAll()))
     .filter(item => item.uid === profile.uid && item.company === profile.company) : [];
 const option = (label, value) => new Option(label, value);
+const workKinds = {
+    workorder_time: "Seguimiento de tiempo",
+    workorder_output: "Producción",
+    workorder_component: "Componentes empleados",
+};
+const labels = {...workKinds, germination:"Germinación", watering:"Riego", observation:"Observación"};
+const selectedOrder = () => profile?.orders.find(item => item.id === Number(order.value));
+const selectedWorkorder = () => selectedOrder()?.workorders?.find(item => item.id === Number(workorder.value));
+const selectedComponent = () => selectedWorkorder()?.components.find(item => item.id === Number(byId("component").value));
+
+function choices(select, rows, placeholder) {
+    const previous = select.value;
+    select.replaceChildren(option(placeholder, ""), ...rows.map(item => option(item.name, item.id)));
+    if (rows.some(item => String(item.id) === previous)) select.value = previous;
+}
+
+function showComponent() {
+    const component = selectedComponent();
+    const quantity = byId("component-quantity");
+    quantity.value = component ? component.quantity || component.planned || "" : "";
+    quantity.readOnly = !!component?.fixed;
+    byId("component-unit").textContent = component ? component.unit : "";
+}
+
+function showWorkorder() {
+    const selected = selectedWorkorder();
+    const available = {
+        workorder_time: !!(selected && profile.employees?.length && profile.losses?.length),
+        workorder_output: !!selected?.output,
+        workorder_component: !!selected?.components.length,
+    };
+    for (const entry of kind.options) {
+        if (entry.value in available) entry.hidden = entry.disabled = !available[entry.value];
+    }
+    if (kind.selectedIndex < 0 || kind.selectedOptions[0].disabled)
+        kind.value = Object.keys(available).find(key => available[key]) || "germination";
+    choices(byId("employee"), profile?.employees || [], "Seleccione trabajador");
+    choices(byId("loss"), profile?.losses || [], "Seleccione productividad");
+    choices(byId("tray"), profile?.trays || [], "Sin bandejas");
+    choices(byId("component"), selected?.components || [], "Seleccione componente");
+    byId("output-label").textContent = selected?.output ? selected.output.name + " · " + selected.output.unit : "";
+    showComponent();
+    toggle();
+}
+function showOrder() {
+    const items = selectedOrder()?.workorders || [];
+    choices(workorder, items, "Seleccione una OT");
+    workorder.disabled = !items.length;
+    showWorkorder();
+}
 
 async function show() {
     const conflict = profile && session && profile.uid !== session.uid;
@@ -39,13 +90,14 @@ async function show() {
     order.replaceChildren(option("Seleccione orden", ""), ...orders.map(item => option(item.name, item.id)));
     order.value = orders.some(item => String(item.id) === chosen) ? chosen : "";
     byId("entry").disabled = !orders.length;
+    showOrder();
     byId("workspace").textContent = !profile ? "Descargue las órdenes con internet antes de salir." : conflict ?
         "Hay otra sesión. Vuelva a ingresar con el usuario que preparó el dispositivo." :
         profile.name + " · " + orders.length + " órdenes descargadas.";
     byId("queue-count").textContent = rows.length + " por sincronizar";
     byId("pending").replaceChildren(...rows.slice(0, 30).map(item => {
         const li = document.createElement("li");
-        li.textContent = item.order_name + " · " + ({germination:"Germinación",watering:"Riego",observation:"Observación"}[item.kind])
+        li.textContent = [item.order_name, item.workorder_name, labels[item.kind]].filter(Boolean).join(" · ")
             + (lastErrors.has(item.id) ? " · " + lastErrors.get(item.id) : "");
         return li;
     }));
@@ -64,6 +116,7 @@ async function reconnect() {
         company.disabled = true;
         setStatus(navigator.onLine ? "Inicie sesión en Odoo para actualizar o sincronizar." : "Sin conexión. Las capturas se guardan en este dispositivo.");
     }
+    byId("login").hidden = !!session || !navigator.onLine;
     await show();
 }
 async function sync() {
@@ -76,8 +129,8 @@ async function sync() {
         const body = new FormData();
         body.set("csrf_token", session.csrf); body.set("uid", String(profile.uid));
         body.set("company", String(profile.company));
-        body.set("batch", JSON.stringify(rows.map(({id, order_id, performed_at, kind, sample, germinated, note}) =>
-            ({id, order_id, performed_at, kind, sample, germinated, note}))));
+        body.set("batch", JSON.stringify(rows.map(({id, order_id, performed_at, kind, sample, germinated, note,
+            workorder_id, detail}) => ({id, order_id, performed_at, kind, sample, germinated, note, workorder_id, detail}))));
         const results = await getJSON("sync", {method:"POST", body});
         const submitted = new Set(rows.map(row => row.id));
         let sent = 0;
@@ -105,8 +158,8 @@ byId("prepare").addEventListener("click", async () => {
         if (!chosen) return;
         if (profile && profile.company !== chosen.id && (await ownRows()).length)
             throw new Error("Sincronice las capturas pendientes antes de cambiar de empresa.");
-        const orders = await getJSON("orders/" + chosen.id);
-        profile = {uid:session.uid, company:chosen.id, name:chosen.name, orders};
+        const catalog = await getJSON("catalog/" + chosen.id);
+        profile = {...catalog, uid:session.uid, company:chosen.id, name:chosen.name};
         await request("profile", "readwrite", s => s.put(profile, "selected"));
         setStatus("Órdenes descargadas. Puede registrar labores sin internet.");
     } catch (error) { setStatus(error.message); }
@@ -116,30 +169,79 @@ function toggle() {
     const needsSample = kind.value === "germination";
     byId("sample-fields").hidden = !needsSample;
     byId("sample").required = byId("germinated").required = needsSample;
-    byId("note").required = !needsSample;
+    const needsWorkorder = kind.value in workKinds;
+    byId("note-label").hidden = needsWorkorder;
+    byId("note").required = !needsSample && !needsWorkorder;
+    for (const key of Object.keys(workKinds)) {
+        byId(key).disabled = byId(key).hidden = key !== kind.value;
+    }
 }
+function formatDate(date) {
+    return date.toISOString().slice(0,19).replace("T"," ");
+}
+function workDetail(kind, selected) {
+    const number = id => Number(byId(id).value);
+    if (kind === "workorder_time") {
+        const start = new Date(byId("time-start").value);
+        const end = new Date(byId("time-end").value);
+        if (end <= start || end - start > 86400000) throw new Error("Revise la hora de inicio y fin.");
+        const tray = number("tray"), quantity = number("tray-quantity");
+        if (!!tray !== !!quantity) throw new Error("Indique el producto y la cantidad de bandejas.");
+        return {employee:number("employee"), start:formatDate(start), end:formatDate(end),
+            shift:number("time-shift"), loss:number("loss"), tray, tray_quantity:quantity};
+    }
+    if (kind === "workorder_output") return {product:selected.output.id, quantity:number("output-quantity"),
+        shift:number("output-shift"), hours:number("output-hours")};
+    const component = selectedComponent();
+    return {move:component.id, revision:component.revision, previous:component.quantity, quantity:number("component-quantity")};
+}
+order.addEventListener("change", () => { workorder.value = ""; showOrder(); });
+workorder.addEventListener("change", () => {
+    kind.value = "";
+    showWorkorder();
+});
+byId("component").addEventListener("change", showComponent);
 kind.addEventListener("change", toggle);
+window.addEventListener("beforeinstallprompt", event => { event.preventDefault(); installPrompt = event; });
+if (window.matchMedia("(display-mode: standalone)").matches) byId("install").hidden = true;
+byId("install").addEventListener("click", async () => {
+    if (installPrompt) {
+        await installPrompt.prompt();
+        installPrompt = null;
+    } else {
+        setStatus("En el menú del navegador elija Instalar aplicación o Añadir a pantalla de inicio.");
+    }
+});
 company.addEventListener("change", show);
 byId("sync").addEventListener("click", sync);
 byId("capture").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!profile || (session && session.uid !== profile.uid)) return;
-    const chosen = profile.orders.find(item => item.id === Number(order.value));
-    if (!chosen) return;
+    if (saving || !profile || (session && (session.uid !== profile.uid
+            || !session.companies.some(item => item.id === profile.company)))) return;
+    const chosen = selectedOrder();
+    const selected = selectedWorkorder();
+    const needsWorkorder = kind.value in workKinds;
+    if (!chosen || (needsWorkorder && !selected)) return;
     const sample = kind.value === "germination" ? Number(byId("sample").value) : 0;
     const germinated = kind.value === "germination" ? Number(byId("germinated").value) : 0;
     if (germinated > sample) { setStatus("Las germinadas no pueden superar la muestra."); return; }
+    saving = true;
     try {
+        const detail = needsWorkorder ? workDetail(kind.value, selected) : undefined;
         await request("outbox", "readwrite", s => s.add({
             id:crypto.randomUUID(), uid:profile.uid, company:profile.company,
             order_id:chosen.id, order_name:chosen.name, kind:kind.value, sample, germinated,
-            performed_at:new Date().toISOString().slice(0,19).replace("T"," "),
-            note:byId("note").value.trim(),
+            performed_at:formatDate(new Date()), note:byId("note").value.trim(), detail,
+            workorder_id:needsWorkorder ? selected.id : undefined, workorder_name:needsWorkorder ? selected.name : undefined,
         }));
         byId("sample").value = byId("germinated").value = byId("note").value = "";
         setStatus("Captura guardada en el dispositivo.");
+        for (const id of ["time-start", "time-end", "tray-quantity", "output-quantity", "output-hours"])
+            byId(id).value = "";
         await show();
-    } catch { setStatus("No se pudo guardar. Revise el almacenamiento del navegador."); }
+    } catch (error) {
+        setStatus(error instanceof DOMException ? "No se pudo guardar. Revise el almacenamiento del navegador." : error.message);
+    } finally { saving = false; }
 });
 try {
     db = await openStore();

@@ -6,7 +6,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const assets = path.join(__dirname, "../../step_nursery_operations/static/src/offline");
-const types = {html:"text/html; charset=utf-8", js:"text/javascript; charset=utf-8", css:"text/css; charset=utf-8"};
+const types = {html:"text/html; charset=utf-8", js:"text/javascript; charset=utf-8", css:"text/css; charset=utf-8", webmanifest:"application/manifest+json", png:"image/png"};
 const recorded = [];
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
@@ -15,7 +15,13 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify(data));
     };
     if (url.pathname === "/nursery-offline/session") return send({uid:31, csrf:"qa-only", companies:[{id:9,name:"Vivero QA"}]});
-    if (url.pathname === "/nursery-offline/orders/9") return send([{id:76,name:"MO-QA-76"}]);
+    if (url.pathname === "/nursery-offline/catalog/9") return send({
+        orders:[{id:76,name:"MO-QA-76",workorders:[{id:21,name:"MO-QA-76-0021 · Siembra",
+            output:{id:84,name:"Sustrato",unit:"kg"},components:[
+                {id:46,name:"Bandejas",unit:"Ud",planned:6,quantity:0,revision:"2026-12-17 13:00:00"},
+            ]}]}],
+        employees:[{id:11,name:"Operario"}], losses:[{id:7,name:"Tiempo productivo"}], trays:[],
+    });
     if (url.pathname === "/nursery-offline/sync" && req.method === "POST") {
         let body = "";
         req.on("data", part => { body += part; });
@@ -29,7 +35,7 @@ const server = http.createServer((req, res) => {
         return;
     }
     const file = url.pathname === "/nursery-offline/" ? "index.html" : path.basename(url.pathname);
-    if (!["index.html", "sw.js", "app.js", "offline.css"].includes(file)) {
+    if (!["index.html", "sw.js", "app.js", "offline.css", "manifest.webmanifest", "icon-192.png", "icon-512.png"].includes(file)) {
         res.writeHead(404); return res.end();
     }
     res.writeHead(200, {"Content-Type":types[file.split(".").pop()]});
@@ -41,7 +47,7 @@ const server = http.createServer((req, res) => {
     const browser = await chromium.launch(process.env.NURSERY_TEST_CHROME ?
         {executablePath:process.env.NURSERY_TEST_CHROME} : {});
     try {
-        const ctx = await browser.newContext();
+        const ctx = await browser.newContext({viewport:{width:390,height:844}, timezoneId:"UTC"});
         const page = await ctx.newPage();
         const failures = [];
         page.on("pageerror", error => failures.push(error.message));
@@ -57,12 +63,36 @@ const server = http.createServer((req, res) => {
         await page.locator("#germinated").fill("42");
         await page.getByRole("button", {name:"Guardar captura"}).click();
         await page.getByText("1 por sincronizar").waitFor();
+        await page.locator("#workorder").selectOption("21");
+        await page.locator("#employee").selectOption("11");
+        await page.locator("#time-start").fill("2026-12-17T11:00");
+        await page.locator("#time-end").fill("2026-12-17T12:00");
+        await page.locator("#loss").selectOption("7");
+        await page.getByRole("button", {name:"Guardar captura"}).click();
+        await page.getByText("2 por sincronizar").waitFor();
+        await page.locator("#kind").selectOption("workorder_output");
+        await page.locator("#output-quantity").fill("3.5");
+        await page.locator("#output-hours").fill("1");
+        await page.getByRole("button", {name:"Guardar captura"}).click();
+        await page.getByText("3 por sincronizar").waitFor();
+        await page.locator("#kind").selectOption("workorder_component");
+        await page.locator("#component").selectOption("46");
+        await page.locator("#component-quantity").fill("4");
+        await page.getByRole("button", {name:"Guardar captura"}).click();
+        await page.getByText("4 por sincronizar").waitFor();
         await page.reload();
-        await page.getByText("1 por sincronizar").waitFor();
+        await page.getByText("4 por sincronizar").waitFor();
         await ctx.setOffline(false);
-        await page.getByText("1 sincronizadas. 0 pendientes.").waitFor();
-        assert.equal(recorded.length, 1);
-        assert.deepEqual([recorded[0].kind, recorded[0].order_id, recorded[0].sample, recorded[0].germinated],
+        await page.getByText("4 sincronizadas. 0 pendientes.").waitFor();
+        assert.equal(recorded.length, 4);
+        const captures = Object.fromEntries(recorded.map(row => [row.kind,row]));
+        for (const kind of ["workorder_time", "workorder_output", "workorder_component"])
+            assert.equal(captures[kind].workorder_id, 21);
+        assert.deepEqual(captures.workorder_time.detail, {employee:11,start:"2026-12-17 11:00:00",
+            end:"2026-12-17 12:00:00",shift:1,loss:7,tray:0,tray_quantity:0});
+        assert.equal(captures.workorder_output.detail.quantity, 3.5);
+        assert.equal(captures.workorder_component.detail.move, 46);
+        assert.deepEqual([captures.germination.kind, captures.germination.order_id, captures.germination.sample, captures.germination.germinated],
             ["germination", 76, 50, 42]);
         assert.deepEqual(failures, []);
         console.log("Offline UI: cache, offline reload, persisted capture and online sync passed.");

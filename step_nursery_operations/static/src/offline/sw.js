@@ -1,7 +1,10 @@
-const cacheName = "steps-nursery-shell-v1";
+const cacheName = "steps-nursery-shell-v2";
 const shell = "/nursery-offline/";
 const assets = [shell, "/step_nursery_operations/static/src/offline/app.js",
-    "/step_nursery_operations/static/src/offline/offline.css"];
+    "/step_nursery_operations/static/src/offline/offline.css",
+    "/step_nursery_operations/static/src/offline/manifest.webmanifest",
+    "/step_nursery_operations/static/src/offline/icon-192.png",
+    "/step_nursery_operations/static/src/offline/icon-512.png"];
 self.addEventListener("install", event => event.waitUntil(caches.open(cacheName)
     .then(cache => cache.addAll(assets)).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys

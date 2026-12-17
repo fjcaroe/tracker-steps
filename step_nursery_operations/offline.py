@@ -21,6 +21,10 @@ class NurseryEvent(models.Model):
         try:
             raw_key = payload["id"]
             event_key = str(UUID(raw_key, version=4))
+            if event_key != raw_key:
+                raise ValueError
+            if payload.get("kind") in ("workorder_time", "workorder_output", "workorder_component"):
+                return self._ingest_offline_workorder(payload, event_key)
             order_id = payload["order_id"]
             performed = fields.Datetime.to_datetime(payload["performed_at"])
             kind = payload["kind"]
@@ -37,7 +41,7 @@ class NurseryEvent(models.Model):
             raise ValidationError(_("Revise fecha, tipo, muestra y observación de la captura.")) from error
         order = self.env["mrp.production"].search([
             ("id", "=", order_id), ("company_id", "=", self.env.company.id),
-            ("step_nursery_plan_ids", "!=", False), ("state", "!=", "cancel"),
+            ("step_is_nursery_manufacturing", "=", True), ("state", "!=", "cancel"),
         ], limit=1)
         if not order:
             raise ValidationError(_("La orden de vivero no está disponible en esta empresa."))

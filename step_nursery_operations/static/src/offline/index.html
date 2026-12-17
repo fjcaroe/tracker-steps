@@ -3,10 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bitácora de vivero</title>
+<link rel="manifest" href="/step_nursery_operations/static/src/offline/manifest.webmanifest">
 <link rel="stylesheet" href="/step_nursery_operations/static/src/offline/offline.css">
 <main>
   <p class="kicker">STEPS · VIVERO</p><h1>Bitácora de vivero</h1>
   <p id="status" role="status" aria-live="polite"></p>
+  <p><a id="login" href="/web/login?redirect=%2Fnursery-offline%2F" hidden>Iniciar sesión en Odoo</a>
+  <button id="install" type="button">Instalar aplicación</button></p>
   <section><h2>Preparar captura</h2>
     <label>Empresa <select id="company" disabled></select></label>
     <button id="prepare" disabled>Descargar órdenes</button>
@@ -16,7 +19,11 @@
     <form id="capture">
       <fieldset id="entry" disabled>
         <label>Orden de siembra <select id="order" required></select></label>
-        <label>Tipo <select id="kind">
+        <label>Operación – OT <select id="workorder"></select></label>
+        <label>Tipo de registro <select id="kind">
+          <option value="workorder_time">Seguimiento de tiempo</option>
+          <option value="workorder_output">Producción</option>
+          <option value="workorder_component">Componentes empleados</option>
           <option value="germination">Germinación</option><option value="watering">Riego</option>
           <option value="observation">Otra labor u observación</option>
         </select></label>
@@ -24,7 +31,27 @@
           <label>Semillas en muestra <input id="sample" type="number" min="1" max="1000000" step="1"></label>
           <label>Germinadas <input id="germinated" type="number" min="0" max="1000000" step="1"></label>
         </div>
-        <label>Observación <textarea id="note" maxlength="1000" rows="3"></textarea></label>
+        <label id="note-label">Observación <textarea id="note" maxlength="1000" rows="3"></textarea></label>
+        <fieldset id="workorder_time" hidden disabled>
+          <label>Trabajador <select id="employee" required></select></label>
+          <label>Inicio <input id="time-start" type="datetime-local" required></label>
+          <label>Fin <input id="time-end" type="datetime-local" required></label>
+          <label>Turno <input id="time-shift" type="number" min="1" max="999" value="1" required></label>
+          <label>Productividad <select id="loss" required></select></label>
+          <label>Producto de bandejas <select id="tray"></select></label>
+          <label>Cantidad de bandejas <input id="tray-quantity" type="number" min="0" step="any"></label>
+        </fieldset>
+        <fieldset id="workorder_output" hidden disabled>
+          <p id="output-label"></p>
+          <label>Cantidad producida <input id="output-quantity" type="number" min="0.000001" step="any" required></label>
+          <label>Turno <input id="output-shift" type="number" min="1" max="999" value="1" required></label>
+          <label>Horas <input id="output-hours" type="number" min="0.01" max="24" step="any" required></label>
+        </fieldset>
+        <fieldset id="workorder_component" hidden disabled>
+          <label>Componente <select id="component" required></select></label>
+          <label>Cantidad empleada <input id="component-quantity" type="number" min="0.000001" step="any" required></label>
+          <p id="component-unit"></p>
+        </fieldset>
         <button type="submit">Guardar captura</button>
       </fieldset>
     </form>

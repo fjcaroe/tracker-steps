@@ -4,6 +4,12 @@
         <field name="url">/nursery-offline/</field>
         <field name="target">new</field>
     </record>
-    <menuitem id="menu_nursery_offline" name="Bitácora sin conexión" parent="menu_nursery_root"
-              action="action_nursery_offline" sequence="28"/>
+    <record id="menu_nursery_offline" model="ir.ui.menu">
+        <field name="name">Vivero móvil</field>
+        <field name="parent_id" eval="False"/>
+        <field name="action" ref="action_nursery_offline"/>
+        <field name="sequence">29</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+        <field name="web_icon">step_nursery_operations,static/description/icon.png</field>
+    </record>
 </odoo>

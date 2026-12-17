@@ -6,6 +6,7 @@ from . import traceability
 from . import deliveries
 from . import trays
 from . import offline
+from . import offline_workorder
 from . import controllers
 from . import batch_costs
 from . import maquila

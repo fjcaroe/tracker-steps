@@ -711,6 +711,61 @@ class TestNursery(TransactionCase):
         with self.assertRaises(ValidationError):
             model._ingest_offline_event(dict(payload, order_id=0))
 
+    def test_offline_workorder_updates_the_native_records_once(self):
+        center = self.env["mrp.workcenter"].create({"name": "QA OT móvil", "company_id": self.company.id})
+        output = self.env["product.product"].create({
+            "name": "Sustrato temporal", "step_nursery_wip_output": True,
+            "step_nursery_output_species_ids": [Command.set(self.species.ids)],
+        })
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Sustrato", "workcenter_id": center.id, "bom_id": self.bom.id,
+            "step_nursery_cycle_ids": [Command.set(self.cycle.ids)],
+            "step_nursery_output_product_id": output.id,
+        })
+        self.bom.bom_line_ids.write({"product_id": self.tray.id, "operation_id": operation.id})
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        mo.action_confirm()
+        wo = mo.workorder_ids
+        move = wo.move_raw_ids
+        candidate = wo._step_offline_data()["components"][0]
+        model = self.env["step.nursery.event"]
+        common = {"order_id": mo.id, "workorder_id": wo.id, "performed_at": "2026-12-17 12:00:00"}
+        employee = self.env["hr.employee"].create({"name": "Operario de prueba", "company_id": self.company.id})
+        if "employee_id" in self.env["mrp.workcenter.productivity"]._fields:
+            loss = self.env["mrp.workcenter.productivity.loss"].search([("loss_type", "=", "productive")], limit=1)
+            time = dict(common, id=str(uuid4()), kind="workorder_time", detail={
+                "employee": employee.id, "loss": loss.id, "shift": 2,
+                "start": "2026-12-17 11:00:00", "end": "2026-12-17 12:00:00",
+            })
+            result = model._ingest_offline_event(time)
+            self.assertEqual(model._ingest_offline_event(time), result)
+            self.assertIn(result.offline_time_id, wo.time_ids)
+            self.assertEqual(result.offline_time_id.employee_id, employee)
+            self.assertEqual(result.offline_time_id.duration, 60)
+        production = dict(common, id=str(uuid4()), kind="workorder_output", detail={
+            "product": output.id, "quantity": 12, "hours": 1, "shift": 2,
+        })
+        with self.assertRaises(ValidationError):
+            model._ingest_offline_event(dict(production, order_id=0))
+        produced = model._ingest_offline_event(production)
+        self.assertEqual(model._ingest_offline_event(production), produced)
+        self.assertEqual(wo.step_nursery_stage_output_ids, produced)
+        self.assertEqual((produced.material_id, produced.quantity), (output, 12))
+        consumed = dict(common, id=str(uuid4()), kind="workorder_component", detail={
+            "move": move.id, "quantity": 4, "revision": candidate["revision"], "previous": candidate["quantity"],
+        })
+        receipt = model._ingest_offline_event(consumed)
+        self.assertEqual(model._ingest_offline_event(consumed), receipt)
+        self.assertEqual(receipt.offline_component_id, move)
+        self.assertEqual(move.quantity, 4)
+        self.assertTrue(move.picked)
+        with self.assertRaises(ValidationError):
+            model._ingest_offline_event(dict(consumed, id=str(uuid4())))
+        self.assertNotIn(wo.state, ("done", "cancel"))
+
     def test_batch_cost_absorbs_normal_waste_after_native_production(self):
         plan = self._plan(quantity=100)
         plan.sale_line_id.order_id.action_confirm()

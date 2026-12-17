@@ -57,6 +57,36 @@ class NurseryOfflineController(Controller):
         ], limit=100, order="date_start desc, id desc")
         return request.make_json_response([{"id": item.id, "name": item.name} for item in orders], headers=PRIVATE)
 
+    @route("/nursery-offline/catalog/<int:company_id>", type="http", auth="user", methods=["GET"], sitemap=False)
+    def catalog(self, company_id):
+        user = self._user()
+        if company_id not in user.company_ids.ids:
+            raise Forbidden()
+        env = request.env(context=dict(request.env.context, allowed_company_ids=[company_id], lang="es_CL"))
+        orders = env["mrp.production"].search([
+            ("company_id", "=", company_id), ("step_is_nursery_manufacturing", "=", True),
+            ("state", "not in", ["done", "cancel"]),
+        ], limit=100, order="date_start desc, id desc")
+        # The equivalent desktop form uses employee_id when the work-order extension is installed.
+        time_available = "employee_id" in env["mrp.workcenter.productivity"]._fields
+        employees = env["hr.employee.public"].search([("company_id", "=", company_id)]) if time_available else []
+        trays = env["product.product"].search([
+            ("step_nursery_returnable_tray", "=", True), ("company_id", "in", [False, company_id]),
+        ])
+        losses = env["mrp.workcenter.productivity.loss"].search([]) if time_available else []
+
+        def choices(items):
+            return [{"id": item.id, "name": item.display_name} for item in items]
+
+        return request.make_json_response({
+            "orders": [{
+                "id": mo.id, "name": mo.name,
+                "workorders": [wo._step_offline_data() for wo in mo.workorder_ids
+                               if wo.state not in ("done", "cancel") and mo.state != "draft"],
+            } for mo in orders],
+            "employees": choices(employees), "trays": choices(trays), "losses": choices(losses),
+        }, headers=PRIVATE)
+
     @route("/nursery-offline/sync", type="http", auth="user", methods=["POST"], csrf=True, sitemap=False)
     def sync(self, uid=None, company=None, batch=None):
         user = self._user()

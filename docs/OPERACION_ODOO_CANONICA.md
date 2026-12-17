@@ -1,5 +1,22 @@
 # Operación y publicación de Odoo
 
+### T353 — Aplicación móvil de vivero
+
+Vivero móvil abre como aplicación independiente en `/nursery-offline/`.
+Descargar órdenes con el usuario de Operación de vivero antes de trabajar sin
+conexión. Seleccionar la MO y su OT. La captura puede registrar tiempo por
+trabajador, producción de etapa o el consumo de un componente pendiente.
+Las líneas se aplican a la OT y MO nativas al sincronizar. La validación final
+de la fabricación sigue en Odoo. Para componentes con lote o custodia, el
+móvil registra la cantidad ya reservada en Odoo. Las capturas previas de
+germinación, riego y observaciones se conservan.
+
+Verificar con `release_nursery_offline.py` en una copia fresca de Desarrollo.
+Ejecutar `check_nursery_offline_ui.cjs` para comprobar almacenamiento, reinicio
+sin conexión y sincronización al reconectar. Publicar el mismo paquete bajo
+bloqueo común. Verificar acceso independiente, formulario de OT, manifiesto y
+worker en Desarrollo.
+
 ### T351 — Órdenes de maquila y fabricación propia
 
 Maquila → Órdenes de fabricación muestra órdenes con semilla en custodia
