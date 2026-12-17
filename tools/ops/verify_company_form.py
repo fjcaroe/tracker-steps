@@ -3,6 +3,7 @@ import importlib
 import json
 from pathlib import Path
 from lxml import etree
+from odoo import Command
 from odoo.tools import config
 from native_business_profile import scoped_business_environment
 
@@ -79,6 +80,43 @@ try:
         finally:
             config['test_enable']=previous
         print('T130_NATIVE_COMPANY_FORM_FLOW_OK rollback_required=True')
+    if set(EXPECTED) == {'step_company_edi_readiness'}:
+        assert scoped.ref('account.menu_action_move_in_invoice_type').action.res_model == 'account.move'
+        bill_form = etree.fromstring(scoped['account.move'].get_view(view_type='form')['arch'])
+        assert bill_form.xpath('//field[@name="step_external_purchase_dte"]')
+        assert bill_form.xpath('//field[@name="l10n_latam_document_number"]')
+        if env.cr.dbname == 'CERRO_EL_PLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_t356'):
+            case = json.loads(Path('/opt/steps-validation/private-cases/t356.json').read_text())
+            bill = env['account.move'].browse(case['bill_id']).exists()
+            assert bill and bill.move_type == 'in_invoice' and bill.l10n_latam_document_type_id.code == '46'
+            assert bill.state == 'draft' and bill.payment_reference == case['folio'] and bill.amount_untaxed == case['net']
+            group = env.ref('account.group_account_user')
+            operator = (bill.company_id.user_ids & group.users).filtered(lambda user: user.active and not user.share)[:1]
+            assert operator, 'Se requiere un contador existente de la empresa'
+            accounting = env(user=operator.id, su=False, context=dict(env.context, allowed_company_ids=bill.company_id.ids))
+            bill = bill.with_env(accounting)
+            bill.check_access('read')
+            assert accounting.ref('account.menu_action_move_in_invoice_type').id in accounting['ir.ui.menu']._visible_menu_ids()
+            if env.cr.dbname.startswith('MANAGEMENT_QA_'):
+                retention = accounting['account.tax'].browse(case['tax_id']).exists()
+                assert retention.active and retention.amount == case['rate'] and retention.company_id == bill.company_id
+                bill.write({'step_external_purchase_dte': True})
+                assert bill.l10n_latam_manual_document_number
+                bill.l10n_latam_document_number = case['folio']
+                bill.invoice_line_ids.ensure_one()
+                bill.invoice_line_ids.write({'tax_ids': [Command.link(retention.id)]})
+                assert bill.amount_total == case['total']
+                attachments = bill.message_main_attachment_id
+                bill.action_post()
+                assert bill.state == 'posted' and bill.l10n_latam_document_number == case['folio']
+                assert bill.l10n_cl_dte_status == 'manual' and not bill.l10n_cl_sii_send_file
+                assert bill.message_main_attachment_id == attachments
+                assert not sum(bill.line_ids.mapped('balance'))
+                retained = bill.line_ids.filtered(lambda line: line.tax_line_id == retention)
+                retained.ensure_one()
+                assert retained.account_id and abs(retained.balance) == case['retained']
+                print('T356_EXTERNAL_DTE_POSTED_IN_COPY')
+            print('T356_EXTERNAL_DTE_FORM_OK')
     print('MANAGEMENT_REGISTRY_OK '+json.dumps({'ticket':130,'versions':EXPECTED,'existing_profile':scoped.uid,'company_id':scoped.company.id,'native_menu_and_form':True,'complete_pages':native_pages,'compact_actions_preserved':True,'writes':False}))
 finally:
     env.cr.rollback()

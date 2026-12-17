@@ -1,5 +1,20 @@
 # Operación y publicación de Odoo
 
+### T356 — Registro contable de factura de compra emitida fuera de Odoo
+
+En Contabilidad → Proveedores → Facturas, elegir el documento chileno 46 y
+marcar **Factura emitida fuera de Odoo** cuando el DTE se emitió en otro sistema.
+Capturar el folio original en Número de documento. Seleccionar en cada línea
+los impuestos de compra configurados que corresponden al documento recibido.
+El registro usa la numeración manual de Odoo y conserva el tipo 46. La
+contabilización manual no genera XML ni envía un DTE duplicado al SII.
+
+Certificar el paquete `company-form --external-purchase-dte` en copias de
+Desarrollo y Cerro. En la copia de Cerro, usar el caso privado para verificar
+el folio original, la retención, el asiento balanceado y el total. Publicar el
+mismo paquete con respaldo y bloqueo común, primero en Desarrollo. El
+comprobante productivo queda a cargo de Contabilidad.
+
 ### T353 — Aplicación móvil de vivero
 
 Vivero móvil abre como aplicación independiente en `/nursery-offline/`.

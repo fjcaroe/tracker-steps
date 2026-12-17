@@ -38,7 +38,10 @@ def main():
                         help='Include the contract valuation change for T311 monthly exclusions')
     parser.add_argument('--partner-sales-profile', action='store_true',
                         help='Build the T342 contact profile package')
+    parser.add_argument('--external-purchase-dte', action='store_true')
     args = parser.parse_args()
+    if args.external_purchase_dte and (args.kind != 'company-form' or args.environment not in ('development', 'cerro')):
+        parser.error('--external-purchase-dte requires company-form in Desarrollo or Cerro')
     if args.partner_sales_profile and args.kind != 'manual-contact':
         parser.error('--partner-sales-profile requires --kind manual-contact')
     if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
@@ -204,7 +207,8 @@ def main():
         modules = ('step_partner_sales_profile',) if args.partner_sales_profile else ('step_partner_manual_entry',)
     if args.kind == 'company-form':
         assert args.environment in ('development','cerro','qa-cerro')
-        modules = ('step_company_form_restore','step_company_form_restore_payroll','step_company_edi_readiness')
+        modules = ('step_company_edi_readiness',) if args.external_purchase_dte else (
+            'step_company_form_restore', 'step_company_form_restore_payroll', 'step_company_edi_readiness')
     if args.kind == 'species-tariff':
         assert args.environment in ('development', 'cerro', 'qa-cerro')
         modules=('step_species_tariff',)
