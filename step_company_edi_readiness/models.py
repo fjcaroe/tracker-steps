@@ -50,6 +50,7 @@ class Move(models.Model):
         return (self.step_external_purchase_dte and self.move_type == 'in_invoice'
                 and self.journal_id.type == 'purchase' and self.journal_id.l10n_latam_use_documents
                 and self.company_id.account_fiscal_country_id.code == 'CL'
+                and self.l10n_latam_document_type_id.country_id.code == 'CL'
                 and self.l10n_latam_document_type_id.code == '46')
 
     @api.depends('step_external_purchase_dte', 'move_type', 'company_id.account_fiscal_country_id')
@@ -58,6 +59,11 @@ class Move(models.Model):
 
     def _is_manual_document_number(self):
         return self._is_external_purchase_dte() or super()._is_manual_document_number()
+
+    def _external_purchase_folio(self):
+        self.ensure_one()
+        number = self.l10n_latam_document_number or ''
+        return number.lstrip('0') if re.fullmatch('[0-9]+', number) else ''
 
     @api.constrains('step_external_purchase_dte', 'move_type', 'journal_id', 'company_id', 'l10n_latam_document_type_id')
     def _check_external_purchase_dte(self):
@@ -81,15 +87,18 @@ class Move(models.Model):
         self.env.cr.execute('UPDATE res_company SET write_date=write_date WHERE id=ANY(%s)', [sorted(roots.ids)])
         seen = set()
         for move in external:
-            if not re.fullmatch('[1-9][0-9]*', move.l10n_latam_document_number or ''):
+            folio = move._external_purchase_folio()
+            if not folio:
                 raise UserError(_('Indique el folio original del DTE 46 emitido fuera de Odoo.'))
             if move.l10n_cl_sii_send_file or move.l10n_cl_dte_status not in (False, 'manual'):
                 raise UserError(_('La factura ya tiene un flujo de emisión electrónica en Odoo.'))
             root = move.company_id.root_id
-            key = (root.id, move.l10n_latam_document_number)
+            key = (root.id, folio)
+            prefix = move.l10n_latam_document_type_id.doc_code_prefix
+            unpadded = f'{prefix} {folio}' if prefix else folio
             duplicate = self.sudo().search_count([('id', '!=', move.id), ('company_id', 'child_of', root.id),
                 ('state', 'in', ('posted', 'cancel')), ('move_type', '=', 'in_invoice'),
-                ('l10n_latam_document_type_id.code', '=', '46'), ('name', '=', move.name)], limit=1)
+                ('l10n_latam_document_type_id.code', '=', '46'), ('name', 'in', [move.name, unpadded])], limit=1)
             if key in seen or duplicate:
                 raise UserError(_('Ya existe un DTE 46 con ese folio en la empresa emisora.'))
             seen.add(key)

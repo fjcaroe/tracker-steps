@@ -1,1 +1,1 @@
-{'name': 'Steps Company DTE Readiness', 'version': '18.0.1.1.0', 'license': 'AGPL-3', 'depends': ['step_company_form_restore', 'l10n_cl_edi'], 'data': ['views/company.xml', 'views/external_purchase.xml'], 'installable': True}
+{'name': 'Steps Company DTE Readiness', 'version': '18.0.1.1.1', 'license': 'AGPL-3', 'depends': ['step_company_form_restore', 'l10n_cl_edi'], 'data': ['views/company.xml', 'views/external_purchase.xml'], 'installable': True}

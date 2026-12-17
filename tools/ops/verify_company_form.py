@@ -108,7 +108,7 @@ try:
                 assert bill.amount_total == case['total']
                 attachments = bill.message_main_attachment_id
                 bill.action_post()
-                assert bill.state == 'posted' and bill.l10n_latam_document_number == case['folio']
+                assert bill.state == 'posted' and bill._external_purchase_folio() == case['folio']
                 assert bill.l10n_cl_dte_status == 'manual' and not bill.l10n_cl_sii_send_file
                 assert bill.message_main_attachment_id == attachments
                 assert not sum(bill.line_ids.mapped('balance'))
