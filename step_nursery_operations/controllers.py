@@ -1,7 +1,7 @@
 import json
 
 from psycopg2.errors import UniqueViolation
-from werkzeug.exceptions import BadRequest, Forbidden
+from werkzeug.exceptions import BadRequest, Forbidden, NotFound
 
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import Controller, request, route
@@ -9,6 +9,13 @@ from odoo.tools import file_open
 
 
 ASSETS = "step_nursery_operations/static/src/offline/"
+ASSET_TYPES = {
+    "app.js": "text/javascript; charset=utf-8",
+    "offline.css": "text/css; charset=utf-8",
+    "manifest.webmanifest": "application/manifest+json",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+}
 PRIVATE = [("Cache-Control", "private, no-store"), ("X-Content-Type-Options", "nosniff")]
 
 
@@ -28,6 +35,16 @@ class NurseryOfflineController(Controller):
         with file_open(ASSETS + "sw.js", "rb") as asset:
             return request.make_response(asset.read(), [
                 ("Content-Type", "text/javascript; charset=utf-8"), ("Cache-Control", "no-cache"),
+                ("X-Content-Type-Options", "nosniff"),
+            ])
+
+    @route("/nursery-offline/assets/<string:name>", type="http", auth="public", methods=["GET"], sitemap=False)
+    def asset(self, name):
+        if name not in ASSET_TYPES:
+            raise NotFound()
+        with file_open(ASSETS + name, "rb") as asset:
+            return request.make_response(asset.read(), [
+                ("Content-Type", ASSET_TYPES[name]), ("Cache-Control", "no-cache"),
                 ("X-Content-Type-Options", "nosniff"),
             ])
 

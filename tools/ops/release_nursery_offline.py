@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import re
+from time import sleep
+from urllib.error import URLError
 from urllib.request import urlopen
 
 from release_nursery_review import (
@@ -51,13 +53,21 @@ env.cr.rollback()
     if live:
         for path, markers in {
             "/nursery-offline/": ('id="workorder"', 'id="workorder_time"', 'manifest.webmanifest'),
-            "/nursery-offline/sw.js": ('steps-nursery-shell-v2', 'icon-512.png'),
-            "/step_nursery_operations/static/src/offline/manifest.webmanifest": ('"standalone"', '"/nursery-offline/"'),
+            "/nursery-offline/sw.js": ('steps-nursery-shell-v3', 'icon-512.png'),
+            "/nursery-offline/assets/manifest.webmanifest": ('"standalone"', '"/nursery-offline/"'),
+            "/nursery-offline/assets/app.js": ('workorder_time', 'workorder_component'),
         }.items():
-            with urlopen(PORTAL + path, timeout=30) as response:
-                assert response.status == 200
-                payload = response.read().decode()
-                assert all(marker in payload for marker in markers), path
+            for attempt in range(3):
+                try:
+                    with urlopen(PORTAL + path, timeout=35) as response:
+                        assert response.status == 200
+                        payload = response.read().decode()
+                        assert all(marker in payload for marker in markers), path
+                    break
+                except (TimeoutError, URLError):
+                    if attempt == 2:
+                        raise
+                    sleep(3)
 
 
 def main():
