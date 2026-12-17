@@ -1,5 +1,24 @@
 # Operación y publicación de Odoo
 
+### T354 — Corrección de una recepción de fruta embalada
+
+En Packing → Recepciones → Fruta embalada, abrir una recepción realizada y
+usar **Corregir recepción** con un responsable de Inventario autorizado en
+Packing. Indicar el motivo y revisar el productor, la guía, los fundos y el
+producto y embalaje por tarja. Se conservan las tarjas, kilos, cajas y movimientos
+originales. Un cambio que afecta existencias crea movimientos de corrección
+trazables. Las tarjas deben estar íntegras en la recepción y sin uso ni reservas.
+Una proforma aprobada o con factura impide la corrección. Contabilidad debe
+estar habilitada para regenerar un anticipo en borrador y sin factura con su
+lista de precios y período originales. Si falla la regeneración, se revierte
+la corrección completa.
+
+Preparar el paquete `producer-change --with-packed-receipt-correction` y usar
+el mismo indicador con `manage_management.py`. Certificar el mismo paquete en
+copias frescas de Desarrollo y Cerro. Publicar con respaldo y bloqueo común,
+primero Desarrollo. Usar el caso privado de Cerro para comprobar el formulario
+y ensayar las modificaciones únicamente en la copia.
+
 ### T353 — Aplicación móvil de vivero
 
 Vivero móvil abre como aplicación independiente en `/nursery-offline/`.

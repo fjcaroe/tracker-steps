@@ -38,7 +38,11 @@ def main():
                         help='Include the contract valuation change for T311 monthly exclusions')
     parser.add_argument('--partner-sales-profile', action='store_true',
                         help='Build the T342 contact profile package')
+    parser.add_argument('--with-packed-receipt-correction', action='store_true')
     args = parser.parse_args()
+    if args.with_packed_receipt_correction and (args.kind != 'producer-change' or
+            args.environment not in ('development', 'cerro')):
+        parser.error('--with-packed-receipt-correction requires producer-change in Desarrollo or Cerro')
     if args.partner_sales_profile and args.kind != 'manual-contact':
         parser.error('--partner-sales-profile requires --kind manual-contact')
     if args.with_inventory_order_costs and (args.kind != 'harvest-operations' or
@@ -270,6 +274,8 @@ def main():
         modules = ('step_account_balance_analytic',)
     if args.kind == 'producer-change':
         modules = ('step_packing_producer_change',)
+        if args.with_packed_receipt_correction:
+            modules += ('step_producer_advances',)
     if args.kind == 'purchase-mode':
         modules = ('step_producer_purchase_mode',)
     if args.kind == 'document-design':

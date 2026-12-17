@@ -11,7 +11,7 @@ from odoo.tools import float_compare
 from odoo.addons.step_packing_fruit_proforma.purchase import _controlled
 from odoo.addons.step_packing_fruit_proforma.species import purchase_taxes
 from .pricelist import AdvancePriceError, producer_bill_product
-from .claims import BASIS, RECEIPT_BASES, lock_companies, source_key
+from .claims import BASIS, RECEIPT_BASES, lock_companies, source_key, source_rows
 
 
 class PrepareAdvance(models.TransientModel):
@@ -190,7 +190,8 @@ class PrepareAdvance(models.TransientModel):
         # The closed OT / completed incoming receipt remains authoritative.
         company = tag.company_id or (production.company_id if production else receipt.company_id)
         origin = source or tag
-        fundo = receipt.fruit_fundo_id or origin.fundo_id
+        fundo = (origin.fundo_id if receipt.step_fruit_reception_kind == 'packed' else False) \
+            or receipt.fruit_fundo_id or origin.fundo_id
         producer = receipt.fruit_fundo_id.partner_id or receipt.partner_id
         if not receipt.fruit_fundo_id and (not producer.is_productor or origin.step_producer_id != producer
                 or fundo and fundo.partner_id != producer):
@@ -336,7 +337,12 @@ class PrepareAdvance(models.TransientModel):
                 'step_advance_net_due': self.net_due, 'step_advance_vat_due': self.vat_due,
                 'step_advance_source_currency_id': self.pricelist_id.currency_id.id, 'step_advance_exchange_rate': rate})
         order._fruit_lock()
-        all_rows = [row for line in order.order_line for row in line.step_fruit_source_rows or []] + rows
+        self._write_draft_sources(order, [*source_rows(order), *rows])
+        return order
+
+    def _write_draft_sources(self, order, all_rows):
+        if order.state != 'draft' or order.step_fruit_state != 'draft' or order.invoice_ids:
+            raise UserError(_('Solo se regeneran anticipos en borrador y sin factura.'))
         lines = defaultdict(list)
         for row in all_rows:
             lines[(row['priced_product_id'], row['product_id'], row['market_id'], row['packaging_id'],
@@ -364,7 +370,7 @@ class PrepareAdvance(models.TransientModel):
             'step_fruit_guide_refs': ', '.join(sorted({guide for row in all_rows for guide in row['receipt_guides']}))})
         order._fruit_check_sources()
         for line in order.order_line:
-            if company.currency_id.compare_amounts(line.price_subtotal,
-                    company.currency_id.round(line.product_qty * line.price_unit)):
+            if order.currency_id.compare_amounts(line.price_subtotal,
+                    order.currency_id.round(line.product_qty * line.price_unit)):
                 raise ValidationError(_('La lista expresa precios netos. Revise los impuestos incluidos en el precio y la posición fiscal; no se guardó una proforma con otro neto.'))
         return order

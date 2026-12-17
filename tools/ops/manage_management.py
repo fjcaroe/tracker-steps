@@ -552,6 +552,7 @@ def main():
     parser.add_argument('run_id')
     parser.add_argument('--kind', choices=('management', 'export', 'homepage', 'settings', 'producers', 'fruit-reception', 'packing', 'payroll-attendance', 'payroll-days', 'payroll-review', 'payroll-parameters', 'payroll-rounding', 'payroll-fixes', 'payroll-personal-time', 'payroll-movement-hours', 'payroll-contract-cause', 'previred-indicators', 'previred-fix', 'previred-simpledigital', 'previred-movement-dates', 'previred-revision', 'tarja', 'sale-format', 'client-revision', 'estimate-report', 'contract-report', 'fruit-reports', 'estimate-revision', 'fruit-categories', 'daily-estimate', 'shipment-provision', 'budget-design', 'shipping-design', 'machinery-dashboard', 'machinery-category-cost', 'job-company-cost', 'mining-project-budget', 'mining-machinery', 'mining-personnel', 'mining-ppe-catalog', 'stock-count-policy', 'document-design', 'purchase-mode', 'producer-change', 'balance-analytic', 'export-control', 'email-login', 'dispatch-improvements', 'export-dashboard', 'agro-analytics', 'harvest-planning', 'harvest-operations', 'harvest-app', 'agriculture-records', 'treasury-seasons', 'estimate-cancel-folios', 'supply-comparison', 'packing-fruit-proforma', 'producer-advances', 'advance-price-validation', 'bcch-rates', 'packing-proforma-policy', 'packing-holding-contract', 'journal-branches', 'packing-material-rules', 'packing-output-lots', 'reception-lots', 'reception-excel', 'monthly-accounting-books', 'harvest-container-control', 'packing-tag-folio', 'packing-material-consumption', 'packing-document-corrections', 'packing-producer-documents', 'packing-process-report', 'packing-tag-split', 'packing-fruit-masters', 'reception-packaging-match', 'reception-variety', 'agriculture-holding', 'reception-report', 'bpa-masters', 'bpa-inventory', 'export-branches', 'activities-company', 'activities-dashboard', 'activities-accounting-list', 'payroll-steps-layout', 'payroll-simpledigital-base', 'holding-purchase', 'packing-company', 'packing-dashboard', 'agriculture-multicompany', 'product-bpa', 'manual-contact', 'company-form', 'species-tariff', 'packaging-master', 'invoice-payments', 'packing-controls', 'packing-stock', 'reception-revision', 'packing-tare', 'export-catalog-currency', 'packing-ot-layout', 'dispatch-design', 'sag-prototype', 'sag-lot', 'traceability', 'sag-traceability'), default='management')
     parser.add_argument('--monthly-fruit-plan', type=Path, help='Private unchanged customer case; required for Cerro T170 accounting validation')
+    parser.add_argument('--with-packed-receipt-correction', action='store_true')
     parser.add_argument('--with-mixed-pallet-settlement', action='store_true',
                         help='Include Exportaciones in the mixed-pallet reception-excel release')
     parser.add_argument('--with-master-access', action='store_true', help='Include Steps application profiles with reception-excel')
@@ -592,6 +593,9 @@ def main():
     parser.add_argument('--proforma-policy-plan', type=Path, help='Private reviewed draft and unchanged configured taxes; Cerro review 1')
     parser.add_argument('--shared-producer-reception', type=Path, help='Private T194 Cerro receipt and existing operator identities')
     args = parser.parse_args()
+    if args.with_packed_receipt_correction and (args.kind != 'producer-change' or
+            args.environment not in ('development', 'cerro')):
+        parser.error('--with-packed-receipt-correction requires producer-change in Desarrollo or Cerro')
     if args.partner_sales_profile and args.kind != 'manual-contact':
         parser.error('--partner-sales-profile requires --kind manual-contact')
     if args.t267_cerro_first:
@@ -735,6 +739,10 @@ def main():
         registry = json.loads((HERE / 'environments.json').read_text())
         target_db = registry['environments'][args.environment]['database']
         SAG_PROTOTYPE_INITIAL = args.kind == 'sag-prototype' and not query(target_db, "SELECT 1 FROM ir_module_module WHERE name='step_packing_sag' AND state='installed'")
+        if args.with_packed_receipt_correction:
+            MODULES += ('step_producer_advances',)
+            assert query(target_db, "SELECT count(*) FROM ir_module_module WHERE name IN "
+                         "('step_packing_producer_change','step_producer_advances') AND state='installed'") == '2'
         TRACEABILITY_INITIAL = args.kind == 'traceability' and not query(target_db, "SELECT 1 FROM ir_module_module WHERE name='step_export_traceability' AND state='installed'")
         assert query(target_db, "SELECT count(*) FROM ir_module_module WHERE name IN ('step_producers','web_gantt','step_agriculture_catalogs') AND state='installed'") == '3'
         DOCUMENT_DESIGN_INITIAL = args.kind == 'document-design' and not query(target_db, "SELECT 1 FROM ir_module_module WHERE name='step_export_document_revision' AND state='installed'")

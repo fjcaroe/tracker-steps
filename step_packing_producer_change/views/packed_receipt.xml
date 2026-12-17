@@ -1,0 +1,61 @@
+<odoo>
+  <record id="access_packed_receipt_correction" model="ir.model.access">
+    <field name="name">Corregir recepción embalada</field>
+    <field name="model_id" ref="model_step_packed_receipt_correction"/>
+    <field name="group_id" ref="stock.group_stock_manager"/>
+    <field name="perm_read" eval="True"/><field name="perm_write" eval="True"/>
+    <field name="perm_create" eval="True"/><field name="perm_unlink" eval="True"/>
+  </record>
+  <record id="access_packed_receipt_correction_line" model="ir.model.access">
+    <field name="name">Corregir tarja de recepción embalada</field>
+    <field name="model_id" ref="model_step_packed_receipt_correction_line"/>
+    <field name="group_id" ref="stock.group_stock_manager"/>
+    <field name="perm_read" eval="True"/><field name="perm_write" eval="True"/>
+    <field name="perm_create" eval="True"/><field name="perm_unlink" eval="True"/>
+  </record>
+  <record id="packed_receipt_correction_form" model="ir.ui.view">
+    <field name="name">step.packed.receipt.correction.form</field>
+    <field name="model">step.packed.receipt.correction</field>
+    <field name="arch" type="xml">
+      <form string="Corregir recepción embalada">
+        <group>
+          <field name="picking_id"/><field name="company_id" invisible="1"/>
+          <field name="producer_id" options="{'no_create': True}"/>
+          <field name="fundo_id" domain="[('partner_id', '=', producer_id)]" options="{'no_create': True}"/>
+          <field name="guide_number"/><field name="reason" required="1"/>
+        </group>
+        <field name="line_ids">
+          <list editable="bottom" create="0" delete="0" open_form_view="0">
+            <field name="receipt_line_id"/>
+            <field name="fundo_id" domain="[('partner_id', '=', parent.producer_id)]" options="{'no_create': True}"/>
+            <field name="product_id" domain="[('is_storable', '=', True)]" options="{'no_create': True}"/>
+            <field name="packaging_id" domain="[('product_id', '=', product_id), ('step_packaging_group', '=', 'export')]"
+                   options="{'no_create': True}"/>
+          </list>
+        </field>
+        <p>Si las tarjas figuran en un anticipo en borrador y sin factura, se regenerará su detalle con la lista de precios del anticipo.</p>
+        <footer>
+          <button name="action_apply" type="object" string="Aplicar corrección" class="btn-primary"/>
+          <button string="Cancelar" special="cancel"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+  <record id="packed_receipt_button_form" model="ir.ui.view">
+    <field name="name">stock.picking.packed.receipt.correction.form</field>
+    <field name="model">stock.picking</field>
+    <field name="inherit_id" ref="step_inventory_packing.view_picking_form_steps_fruit_reception"/>
+    <field name="arch" type="xml">
+      <xpath expr="//header" position="inside">
+        <button name="action_step_correct_packed_receipt" type="object" string="Corregir recepción"
+                groups="stock.group_stock_manager" invisible="state != 'done' or step_fruit_reception_kind != 'packed'"/>
+      </xpath>
+      <xpath expr="//div[@name='button_box']" position="inside">
+        <button name="action_step_view_product_corrections" type="object" class="oe_stat_button" icon="fa-exchange"
+                invisible="step_fruit_reception_kind != 'packed' or not step_product_correction_count">
+          <field name="step_product_correction_count" widget="statinfo" string="Movimientos de corrección"/>
+        </button>
+      </xpath>
+    </field>
+  </record>
+</odoo>

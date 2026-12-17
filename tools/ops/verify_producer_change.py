@@ -37,6 +37,48 @@ try:
                  'test_pending_mixed_transfer_preserves_unowned_company_stock'):
         with env.cr.savepoint():
             getattr(receipt_case, name)()
+    if 'step_producer_advances' in EXPECTED:
+        from lxml import etree
+        from odoo.addons.step_producer_advances.claims import source_rows
+        packed = env.ref('step_inventory_packing.menu_steps_fruit_packed_reception')
+        assert packed.action.res_model == 'stock.picking'
+        form = etree.fromstring(env['stock.picking'].get_view(view_type='form')['arch'])
+        assert form.xpath('//button[@name="action_step_correct_packed_receipt"]')
+        if env.cr.dbname == 'CERRO_EL_PLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_t354'):
+            case = json.loads(Path('/opt/steps-validation/private-cases/t354.json').read_text())
+            receipt = env['stock.picking'].search([('name', '=', case['receipt']), ('state', '=', 'done'),
+                                                    ('step_fruit_reception_kind', '=', 'packed')])
+            receipt.ensure_one()
+            company = receipt.company_id
+            profile = company.user_ids & env.ref('stock.group_stock_manager').users & env.ref('account.group_account_user').users
+            profile = profile.filtered(lambda u: u.active and not u.share
+                                       and (u._step_application_levels() or {'packing': 2}).get('packing', 0) >= 2)
+            assert profile, 'Se requiere un perfil existente de Inventario, Contabilidad y Packing'
+            review = env(user=profile[:1].id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+            receipt = receipt.with_env(review)
+            assert packed.id in review['ir.ui.menu']._visible_menu_ids()
+            assert etree.fromstring(receipt.get_view(view_type='form')['arch']).xpath('//button[@name="action_step_correct_packed_receipt"]')
+            draft = review['purchase.order'].search([('company_id', '=', company.id), ('name', '=', case['advance'])])
+            draft.ensure_one()
+            assert draft.step_fruit_state == 'draft' and not draft.invoice_ids
+            if env.cr.dbname.startswith('MANAGEMENT_QA_'):
+                originals = receipt.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id'])
+                other_sources = sorted((row for row in source_rows(draft) if row['receipt_id'] != receipt.id),
+                                       key=lambda row: row['tag_line_id'])
+                action = receipt.action_step_correct_packed_receipt()
+                wizard = review[action['res_model']].browse(action['res_id'])
+                prior = receipt.fruit_guide_number or 'GUIA'
+                wizard.write({'guide_number': prior + '-QA354', 'reason': 'QA354 guía y borrador en copia'})
+                wizard.action_apply()
+                assert receipt.fruit_guide_number == prior + '-QA354'
+                assert receipt.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id']) == originals
+                affected = [row for row in source_rows(draft) if row['receipt_id'] == receipt.id]
+                assert len(affected) == case['tags'] and all(row['receipt_guides'] == [receipt.fruit_guide_number] for row in affected)
+                assert sorted((row for row in source_rows(draft) if row['receipt_id'] != receipt.id),
+                              key=lambda row: row['tag_line_id']) == other_sources
+                assert draft.step_fruit_state == 'draft' and not draft.invoice_ids
+                print('PACKED_RECEPTION_DRAFT_REGENERATED')
+            print('PACKED_RECEPTION_FORM_OK')
     if '/steps-validation/' in ROOT:
         # The private test HTTP service has stopped before this rollback probe.
         # Serve static report assets/barcodes from the existing local destination.
