@@ -1,5 +1,22 @@
 # Operación y publicación de Odoo
 
+### T351 — Órdenes de maquila y fabricación propia
+
+Maquila → Órdenes de fabricación muestra órdenes con semilla en custodia
+y órdenes de empresas de vivero cuyo producto está en una categoría marcada
+como Fabricación de maquila. Operaciones → Órdenes de fabricación muestra
+la fabricación propia. La migración habilita la categoría existente
+Maquila / Servicio maquila cuando ya tiene órdenes de vivero. Una orden
+nueva de maquila requiere la custodia antes de confirmar. Si una orden
+anterior ya está confirmada sin el vínculo, el formulario avisa para
+revisar sus reservas antes de continuar. La actualización conserva los
+movimientos y reservas existentes.
+
+Certificar y publicar con `release_nursery_sales.py` y la opción
+`--reported-maquila`. Comprobar el folio reportado en Maquila, la orden propia
+de S00642 en Operaciones y la confirmación con custodia solo en la copia de
+Desarrollo.
+
 ### T350 — Notas de venta de vivero
 
 Operación de vivero → Planificación → Notas de venta abre los pedidos

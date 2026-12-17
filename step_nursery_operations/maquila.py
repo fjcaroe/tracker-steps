@@ -13,6 +13,10 @@ _RESERVATION_SCOPE = object()
 class SeedCategory(models.Model):
     _inherit = "product.category"
 
+    step_nursery_maquila = fields.Boolean(
+        string="Fabricación de maquila",
+        help="Las órdenes de productos de esta categoría en empresas de vivero se preparan como maquila.",
+    )
     step_nursery_consigned_seed = fields.Boolean(
         string="Semilla de terceros en custodia",
         help="Los movimientos de semillas de esta categoría requieren lote y propietario de terceros.",
@@ -115,7 +119,35 @@ class MrpProduction(models.Model):
     step_nursery_customer_id = fields.Many2one(related="step_nursery_custody_id.owner_id", string="Cliente de maquila")
     step_nursery_packages = fields.One2many("stock.quant.package", "step_nursery_production_id", string="Bandejas etiquetadas")
 
+    step_is_nursery_maquila = fields.Boolean(
+        string="Orden de maquila", compute="_compute_is_nursery_maquila", search="_search_is_nursery_maquila",
+    )
+
+    @api.model
+    def _nursery_maquila_domain(self):
+        return [
+            "|", ("step_nursery_custody_id", "!=", False),
+            "&", ("company_id.step_nursery_company", "=", True), ("product_id.categ_id.step_nursery_maquila", "=", True),
+        ]
+
+    @api.depends("step_nursery_custody_id", "company_id.step_nursery_company", "product_id.categ_id.step_nursery_maquila")
+    def _compute_is_nursery_maquila(self):
+        for order in self:
+            order.step_is_nursery_maquila = bool(order.step_nursery_custody_id or (
+                order.company_id.step_nursery_company and order.product_id.categ_id.step_nursery_maquila
+            ))
+
+    @api.model
+    def _search_is_nursery_maquila(self, operator, value):
+        if operator not in ("=", "!="):
+            raise NotImplementedError(operator)
+        domain = self._nursery_maquila_domain()
+        return domain if (operator == "=") == bool(value) else ["!", *domain]
+
     def action_confirm(self):
+        if self.filtered(lambda order: order.state == "draft" and order.step_is_nursery_maquila
+                         and not order.step_nursery_custody_id):
+            raise UserError(_("Seleccione la semilla en custodia antes de confirmar una orden de maquila."))
         for order in self.filtered(lambda mo: mo.step_nursery_custody_id and mo.state == "draft"):
             custody = order.step_nursery_custody_id
             custody._check_receipt()

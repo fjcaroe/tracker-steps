@@ -85,7 +85,7 @@ class MrpProduction(models.Model):
         return expression.OR([
             [("step_nursery_order", "=", True)],
             [("step_nursery_plan_ids", "!=", False)],
-            [("step_nursery_custody_id", "!=", False)],
+            self._nursery_maquila_domain(),
             sale_manufacturing,
         ])
 
@@ -97,7 +97,7 @@ class MrpProduction(models.Model):
         return domain if (operator == "=") == bool(value) else ["!", *domain]
 
     @api.depends(
-        "step_nursery_order", "step_nursery_plan_ids", "step_nursery_custody_id",
+        "step_nursery_order", "step_nursery_plan_ids", "step_is_nursery_maquila",
         "company_id.step_nursery_company", "sale_line_id", "move_dest_ids.sale_line_id",
     )
     def _compute_is_nursery_manufacturing(self):

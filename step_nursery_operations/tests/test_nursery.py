@@ -786,6 +786,21 @@ class TestNursery(TransactionCase):
         })
         receipt.button_validate()
         custody = self.env["step.nursery.custody"].create({"receipt_line_id": received.id})
+        own_action = self.env.ref("step_nursery_operations.action_nursery_manufacturing")
+        own_domain = safe_eval(own_action.domain) + [("id", "=", native.id)]
+        maquila_domain = domain + [("id", "=", native.id)]
+        self.assertEqual(native.search(own_domain), native)
+        self.assertFalse(native.search(maquila_domain))
+        self.company.step_nursery_company = True
+        native.product_id.categ_id = self.env["product.category"].create({
+            "name": "QA Categoría de maquila", "step_nursery_maquila": True,
+        })
+        self.assertEqual(native.search(maquila_domain), native)
+        self.assertFalse(native.search(own_domain))
+        with self.assertRaises(UserError):
+            native.action_confirm()
+        self.assertEqual(native.state, "draft")
+
         self.env["stock.quant"]._update_available_quantity(
             self.seed, custody_location, 200, lot_id=seed_lot, owner_id=owner2)
         native.step_nursery_custody_id = custody
