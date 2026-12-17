@@ -1,5 +1,20 @@
 # Operación y publicación de Odoo
 
+### T356 — Registro contable de factura de compra emitida fuera de Odoo
+
+En Contabilidad → Proveedores → Facturas, elegir el documento chileno 46 y
+marcar **Factura emitida fuera de Odoo** cuando el DTE se emitió en otro sistema.
+Capturar el folio original en Número de documento. Seleccionar en cada línea
+los impuestos de compra configurados que corresponden al documento recibido.
+El registro usa la numeración manual de Odoo y conserva el tipo 46. La
+contabilización manual no genera XML ni envía un DTE duplicado al SII.
+
+Certificar el paquete `company-form --external-purchase-dte` en copias de
+Desarrollo y Cerro. En la copia de Cerro, usar el caso privado para verificar
+el folio original, la retención, el asiento balanceado y el total. Publicar el
+mismo paquete con respaldo y bloqueo común, primero en Desarrollo. El
+comprobante productivo queda a cargo de Contabilidad.
+
 ### T354 — Corrección de una recepción de fruta embalada
 
 En Packing → Recepciones → Fruta embalada, abrir una recepción realizada y
@@ -18,6 +33,25 @@ el mismo indicador con `manage_management.py`. Certificar el mismo paquete en
 copias frescas de Desarrollo y Cerro. Publicar con respaldo y bloqueo común,
 primero Desarrollo. Usar el caso privado de Cerro para comprobar el formulario
 y ensayar las modificaciones únicamente en la copia.
+
+### T352 y T355 — Maquila y menú de vivero
+
+Planificación aparece antes de Operaciones. Maquila → Notas de ventas maquila
+abre las notas confirmadas con servicios de la categoría de maquila. Desde una
+nota con fabricación vinculada, Cobros de maquila abre sus preparaciones. El
+cobro usa el servicio de la venta, el lote de la MO y los despachos seleccionados.
+Los insumos propios incluidos se muestran en la preparación. La factura de
+servicio solo incluye el servicio de la nota de venta. Para cobrar insumos
+separados, preparar su nota de venta, revisar los precios y facturar en Ventas.
+Los insumos ya consumidos en la MO no generan una segunda salida de inventario.
+
+Estado de cuenta abre documentos asociados a la MO y pagos conciliados.
+Bandejas muestra el registro de préstamos del cliente. El saldo de la
+preparación corresponde a los despachos seleccionados. Facturado requiere una
+factura contabilizada. Terminado se registra con el botón del cobro.
+
+Certificar y publicar la misma versión en Desarrollo con
+`release_nursery_billing.py`, respaldo y bloqueo común.
 
 ### T353 — Aplicación móvil de vivero
 

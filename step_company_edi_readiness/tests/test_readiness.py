@@ -1,7 +1,7 @@
 from datetime import date
 from unittest.mock import patch
 from odoo import fields
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import TransactionCase, tagged, Form
 from odoo.addons.l10n_cl_edi.models.account_move import AccountMove as NativeMove
 
@@ -54,3 +54,20 @@ class CompanyReadinessCase(TransactionCase):
         company.write({'l10n_cl_dte_resolution_number':'QA-TEST','l10n_cl_dte_resolution_date':date(2020,1,1)})
         with patch.object(NativeMove,'_l10n_cl_edi_post_validation',return_value=True) as native:
             self.assertTrue(invoice._l10n_cl_edi_post_validation());native.assert_called_once()
+
+    def test_manual_number_is_reserved_for_external_chilean_purchase_invoice(self):
+        company = self.pending_company()
+        company.account_fiscal_country_id = self.env.ref('base.cl')
+        purchase = self.env['account.journal'].new({'name': 'QA DTE externo', 'code': 'QA46',
+            'type': 'purchase', 'company_id': company.id, 'l10n_latam_use_documents': True})
+        doc = self.env['l10n_latam.document.type'].with_context(active_test=False).search([
+            ('code', '=', '46'), ('country_id', '=', self.env.ref('base.cl').id)], limit=1)
+        self.assertTrue(doc)
+        bill = self.env['account.move'].new({'move_type': 'in_invoice', 'company_id': company.id,
+            'journal_id': purchase.id, 'l10n_latam_document_type_id': doc.id, 'step_external_purchase_dte': True})
+        bill._check_external_purchase_dte()
+        self.assertTrue(bill.l10n_latam_manual_document_number)
+        self.assertTrue(doc._is_doc_type_vendor())
+        bill.move_type = 'out_invoice'
+        with self.assertRaises(ValidationError):
+            bill._check_external_purchase_dte()

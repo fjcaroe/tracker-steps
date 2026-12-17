@@ -346,7 +346,7 @@
     <menuitem id="menu_nursery_root" name="Operación de vivero" groups="group_nursery_operator" sequence="45"
               web_icon="step_nursery_operations,static/description/icon.png"/>
     <menuitem id="menu_nursery_operations" name="Operaciones" parent="menu_nursery_root" sequence="10"/>
-    <menuitem id="menu_nursery_planning" name="Planificación" parent="menu_nursery_root" sequence="12"/>
+    <menuitem id="menu_nursery_planning" name="Planificación" parent="menu_nursery_root" sequence="9"/>
     <menuitem id="menu_nursery_masters" name="Maestros" parent="menu_nursery_root" sequence="40"/>
     <menuitem id="menu_nursery_configuration" name="Configuraciones" parent="menu_nursery_root" sequence="45"/>
     <menuitem id="menu_nursery_plan" name="Planes de siembra" parent="menu_nursery_planning"

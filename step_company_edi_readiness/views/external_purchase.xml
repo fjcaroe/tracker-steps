@@ -1,0 +1,14 @@
+<odoo>
+    <record id="view_external_purchase_dte" model="ir.ui.view">
+        <field name="name">account.move.external.purchase.dte</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="l10n_latam_invoice_document.view_move_form"/>
+        <field name="arch" type="xml">
+            <field name="l10n_latam_document_number" position="before">
+                <field name="l10n_latam_document_type_id_code" invisible="1"/>
+                <field name="step_external_purchase_dte" readonly="state != 'draft'"
+                       invisible="move_type != 'in_invoice' or l10n_latam_document_type_id_code != '46' or not l10n_latam_use_documents"/>
+            </field>
+        </field>
+    </record>
+</odoo>
