@@ -1,5 +1,24 @@
 # Operación y publicación de Odoo
 
+### T352 y T355 — Maquila y menú de vivero
+
+Planificación aparece antes de Operaciones. Maquila → Notas de ventas maquila
+abre las notas confirmadas con servicios de la categoría de maquila. Desde una
+nota con fabricación vinculada, Cobros de maquila abre sus preparaciones. El
+cobro usa el servicio de la venta, el lote de la MO y los despachos seleccionados.
+Los insumos propios incluidos se muestran en la preparación. La factura de
+servicio solo incluye el servicio de la nota de venta. Para cobrar insumos
+separados, preparar su nota de venta, revisar los precios y facturar en Ventas.
+Los insumos ya consumidos en la MO no generan una segunda salida de inventario.
+
+Estado de cuenta abre documentos asociados a la MO y pagos conciliados.
+Bandejas muestra el registro de préstamos del cliente. El saldo de la
+preparación corresponde a los despachos seleccionados. Facturado requiere una
+factura contabilizada. Terminado se registra con el botón del cobro.
+
+Certificar y publicar la misma versión en Desarrollo con
+`release_nursery_billing.py`, respaldo y bloqueo común.
+
 ### T353 — Aplicación móvil de vivero
 
 Vivero móvil abre como aplicación independiente en `/nursery-offline/`.

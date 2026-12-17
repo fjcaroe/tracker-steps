@@ -1,0 +1,108 @@
+<odoo>
+    <record id="view_contracted_maquila_bill_form" model="ir.ui.view">
+        <field name="name">step.nursery.service.bill.contracted.form</field>
+        <field name="model">step.nursery.service.bill</field>
+        <field name="inherit_id" ref="view_nursery_service_bill_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_create_material_sale" type="object" string="Nota de venta de insumos"
+                        groups="sales_team.group_sale_salesman" invisible="material_billing != 'separate'"/>
+                <button name="action_finish_billing" type="object" string="Terminar" invisible="not material_billing or billing_state != 'invoiced'"/>
+                <field name="billing_state" widget="statusbar" statusbar_visible="issued,invoiced,done"/>
+            </xpath>
+            <xpath expr="//sheet/group" position="before">
+                <div class="oe_button_box" name="button_box">
+                    <button name="action_view_statement" type="object" string="Estado de cuenta" icon="fa-credit-card"
+                            class="oe_stat_button" invisible="not production_id"/>
+                    <button name="action_view_trays" type="object" string="Bandejas" icon="fa-cubes"
+                            class="oe_stat_button" groups="stock.group_stock_user" invisible="not production_id"/>
+                </div>
+            </xpath>
+            <field name="production_id" position="attributes">
+                <attribute name="domain">[('step_is_nursery_maquila', '=', True)]</attribute>
+            </field>
+            <field name="production_id" position="after">
+                <field name="sale_order_id" invisible="not material_billing"/>
+            </field>
+            <field name="shipment_id" position="attributes">
+                <attribute name="required">basis == 'plants' and not material_billing</attribute>
+                <attribute name="invisible">material_billing</attribute>
+            </field>
+            <field name="tray_loan_id" position="attributes">
+                <attribute name="invisible">material_billing</attribute>
+            </field>
+            <field name="shipment_id" position="after">
+                <field name="available_shipment_ids" invisible="1"/>
+                <field name="shipment_ids" widget="many2many_tags" options="{'no_create': True}"
+                       domain="[('id', 'in', available_shipment_ids)]" invisible="not material_billing"
+                       required="material_billing and basis == 'plants'" readonly="invoice_id"/>
+                <field name="tray_balance" invisible="not material_billing"/>
+            </field>
+            <field name="service_id" position="attributes">
+                <attribute name="readonly">invoice_id or material_billing</attribute>
+            </field>
+            <field name="service_id" position="before">
+                <field name="material_billing" readonly="invoice_id or material_sale_id" invisible="basis == 'stage'"/>
+                <field name="sale_service_line_id" domain="[('order_id', '=', sale_order_id), ('product_id.type', '=', 'service'),
+                       ('product_id.categ_id.step_nursery_maquila', '=', True), ('is_downpayment', '=', False)]"
+                       options="{'no_create': True}" invisible="not material_billing" required="material_billing"
+                       readonly="invoice_id or material_sale_id"/>
+            </field>
+            <field name="price" position="attributes"><attribute name="readonly">invoice_id or material_billing</attribute></field>
+            <field name="extra_product_id" position="attributes"><attribute name="invisible">basis == 'stage' or material_billing</attribute></field>
+            <field name="extra_price" position="attributes"><attribute name="invisible">basis == 'stage' or material_billing</attribute></field>
+            <field name="invoice_id" position="after">
+                <field name="material_sale_id" invisible="material_billing != 'separate'"/>
+            </field>
+            <xpath expr="//sheet/group" position="after">
+                <group string="Insumos propios consumidos" invisible="not material_billing">
+                    <field name="own_material_ids" readonly="1" nolabel="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="product_id"/><field name="product_uom"/><field name="quantity"/>
+                            <field name="company_currency_id" column_invisible="1"/>
+                            <field name="step_nursery_material_unit"/>
+                            <field name="step_nursery_material_cost" sum="Costo total"/>
+                        </list>
+                    </field>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_contracted_maquila_bill_list" model="ir.ui.view">
+        <field name="name">step.nursery.service.bill.contracted.list</field>
+        <field name="model">step.nursery.service.bill</field>
+        <field name="inherit_id" ref="view_nursery_service_bill_list"/>
+        <field name="arch" type="xml">
+            <field name="basis" position="after">
+                <field name="sale_order_id" optional="show"/><field name="shipment_ids" widget="many2many_tags" optional="show"/>
+            </field>
+            <field name="invoice_id" position="after"><field name="billing_state"/></field>
+        </field>
+    </record>
+    <record id="action_nursery_service_bill" model="ir.actions.act_window">
+        <field name="context">{'default_material_billing': 'included', 'default_basis': 'plants'}</field>
+    </record>
+    <record id="action_nursery_maquila_sales" model="ir.actions.act_window">
+        <field name="name">Notas de ventas maquila</field>
+        <field name="res_model">sale.order</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state', '=', 'sale'), ('company_id.step_nursery_company', '=', True),
+                               ('order_line', 'any', [('product_id.type', '=', 'service'),
+                               ('product_id.categ_id.step_nursery_maquila', '=', True)])]</field>
+    </record>
+    <menuitem id="menu_nursery_maquila_sales" name="Notas de ventas maquila" parent="menu_nursery_maquila"
+              action="action_nursery_maquila_sales" groups="sales_team.group_sale_salesman" sequence="5"/>
+    <record id="view_maquila_sale_bill_button" model="ir.ui.view">
+        <field name="name">sale.order.maquila.billing.button</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <field name="step_nursery_maquila_production_ids" invisible="1" groups="account.group_account_invoice"/>
+                <button name="action_open_maquila_billing" type="object" string="Cobros de maquila" icon="fa-credit-card"
+                        class="oe_stat_button" groups="account.group_account_invoice"
+                        invisible="state != 'sale' or not step_nursery_maquila_production_ids"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

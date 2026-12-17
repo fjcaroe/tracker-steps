@@ -1004,6 +1004,75 @@ class TestNursery(TransactionCase):
         self.assertEqual(sale_line.qty_invoiced, 2)
         self.assertEqual(second_bill.action_create_invoice()["res_id"], second_bill.invoice_id.id)
 
+    def test_contracted_maquila_uses_native_sale_delivery_and_owned_material(self):
+        plan = self._plan(quantity=25)
+        order = plan.order_id
+        category = self.env['product.category'].create({'name': 'QA352 Maquila', 'step_nursery_maquila': True})
+        service = self.env['product.product'].create({'name': 'QA352 Servicio', 'type': 'service', 'categ_id': category.id})
+        line = self.env['sale.order.line'].create({'order_id': order.id, 'product_id': service.id,
+            'product_uom_qty': 25, 'price_unit': 100, 'discount': 10})
+        order.action_confirm()
+        plan.action_create_production()
+        production = plan.production_id
+        seed_lot = self.env['stock.lot'].create({'name': 'QA352 semilla', 'product_id': self.seed.id,
+                                                'company_id': self.company.id})
+        receipt = self.env['stock.move'].create({'name': 'QA352 custodia', 'product_id': self.seed.id,
+            'product_uom': self.unit.id, 'product_uom_qty': 128, 'company_id': self.company.id,
+            'location_id': self.env.ref('stock.stock_location_suppliers').id,
+            'location_dest_id': production.location_src_id.id})
+        seed_move_line = self.env['stock.move.line'].create({'move_id': receipt.id, 'product_id': self.seed.id,
+            'product_uom_id': self.unit.id, 'quantity': 128, 'lot_id': seed_lot.id, 'owner_id': self.customer.id,
+            'location_id': receipt.location_id.id, 'location_dest_id': receipt.location_dest_id.id, 'picked': True})
+        receipt._action_confirm(merge=False)
+        receipt.picked = True
+        receipt._action_done()
+        custody = self.env['step.nursery.custody'].create({'receipt_line_id': seed_move_line.id})
+        production.write({'step_nursery_custody_id': custody.id, 'step_nursery_maquila_sale_id': order.id})
+        client = production.move_raw_ids
+        client.product_uom_qty = 120
+        own = client.copy({'product_uom_qty': 8, 'step_nursery_use_own_seed': True,
+                           'raw_material_production_id': production.id})
+        self.seed.standard_price = 2
+        self.env['stock.quant']._update_available_quantity(self.seed, production.location_src_id, 8, lot_id=seed_lot)
+        production.action_confirm()
+        production.action_assign()
+        production.lot_producing_id = self.env['stock.lot'].create({'name': 'QA352 plantines',
+            'product_id': self.plant.id, 'company_id': self.company.id})
+        production.qty_producing = 128
+        production.move_raw_ids.picked = True
+        production.button_mark_done()
+        self.assertEqual(production.state, 'done')
+        picking = order.picking_ids.filtered(lambda item: item.picking_type_code == 'outgoing')
+        picking.ensure_one()
+        picking.action_assign()
+        picking.move_ids.picked = True
+        picking.button_validate()
+        self.assertEqual(picking.state, 'done')
+        bills = self.env['step.nursery.service.bill']
+        values = {'production_id': production.id, 'basis': 'plants', 'sale_service_line_id': line.id,
+                  'shipment_ids': [Command.set(picking.ids)]}
+        with self.assertRaises(UserError), self.cr.savepoint():
+            separate = bills.create(dict(values, material_billing='separate'))
+            sale = self.env['sale.order'].browse(separate.action_create_material_sale()['res_id'])
+            self.assertEqual(sale.order_line.product_id, self.seed)
+            self.assertEqual(sale.order_line.product_uom_qty, 8)
+            sale.action_confirm()
+            self.assertFalse(sale.picking_ids)
+            self.assertEqual(sale.order_line.qty_to_invoice, 8)
+            raise UserError('Rollback separate material sale')
+        bill = bills.create(dict(values, material_billing='included'))
+        self.assertEqual(bill.own_material_ids, own)
+        self.assertEqual(own.step_nursery_material_cost, 16)
+        bill.action_create_invoice()
+        invoice_line = bill.invoice_id.invoice_line_ids
+        self.assertEqual(invoice_line.sale_line_ids, line)
+        self.assertEqual(invoice_line.quantity, 25)
+        self.assertEqual(invoice_line.price_subtotal, 2250)
+        self.assertEqual(bill.billing_state, 'issued')
+        self.assertEqual(bill.action_create_invoice()['res_id'], bill.invoice_id.id)
+        self.assertEqual(bill.action_view_statement()['domain'][0][2], bill.invoice_id.ids)
+        self.assertEqual(bill.action_view_trays()['res_model'], 'step.nursery.tray.loan')
+
     def test_combined_dispatch_uses_actual_plant_and_tray_movements(self):
         plan = self._plan(quantity=25)
         plan.sale_line_id.order_id.action_confirm()
