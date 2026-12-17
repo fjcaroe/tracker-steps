@@ -49,6 +49,9 @@ for name in ('production_id', 'sale_order_id', 'shipment_ids', 'tray_balance', '
     assert arch.xpath('//field[@name=$name]', name=name), name
 for name in ('action_create_invoice', 'action_create_material_sale', 'action_view_statement', 'action_view_trays'):
     assert arch.xpath('//button[@name=$name]', name=name), name
+statement = review.ref('{MODULE}.view_maquila_statement_list')
+ledger = etree.fromstring(review['account.move'].get_view(view_id=statement.id, view_type='list')['arch'])
+assert ledger.xpath('//field[@name="amount_residual"]')
 env.cr.rollback()
 print('NURSERY_BILLING_MENU_FORM_OK', primary.index(menu('planning').id), primary.index(menu('operations').id))
 """

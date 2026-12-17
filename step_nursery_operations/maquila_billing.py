@@ -63,8 +63,11 @@ class MaquilaBill(models.Model):
         for bill in self:
             shipments = bill.shipment_ids | bill.shipment_id
             loans = self.env['step.nursery.tray.loan']
-            if shipments and loans.has_access('read'):
-                loans = loans.search(bill._tray_domain() + [('shipment_id', 'in', shipments.ids)])
+            if bill.partner_id and loans.has_access('read'):
+                domain = bill._tray_domain()
+                if shipments:
+                    domain += [('shipment_id', 'in', shipments.ids)]
+                loans = loans.search(domain)
             bill.tray_balance = sum(loans.mapped('quantity_pending'))
 
     @api.depends('production_id.move_raw_ids.state', 'production_id.move_raw_ids.move_line_ids.owner_id')
@@ -146,6 +149,14 @@ class MaquilaBill(models.Model):
         self.invalidate_recordset()
         self._check_contracted_billing()
 
+    def _material_billing_records(self):
+        self.ensure_one()
+        related = self.search([('production_id', '=', self.production_id.id), ('id', '!=', self.id),
+                               '|', ('invoice_id', '!=', False), ('material_sale_id', '!=', False)])
+        if any(bill.material_billing and bill.material_billing != self.material_billing for bill in related):
+            raise UserError(_('Mantenga el tratamiento de insumos que ya se utilizó para esta fabricación.'))
+        return related
+
     def _invoice_action(self):
         self.invoice_id.check_access('read')
         return {'type': 'ir.actions.act_window', 'name': _('Factura de maquila'), 'res_model': 'account.move',
@@ -161,7 +172,7 @@ class MaquilaBill(models.Model):
         production = self.production_id
         if production.state != 'done' or not production.lot_producing_id:
             raise UserError(_('Termine la orden y registre el lote de salida antes de facturar.'))
-        related = self.search([('production_id', '=', production.id), ('invoice_id', '!=', False), ('id', '!=', self.id)])
+        related = self._material_billing_records().filtered('invoice_id')
         if any(bill.basis != self.basis or (bill.shipment_ids | bill.shipment_id) & self.shipment_ids for bill in related):
             raise UserError(_('Esta fabricación ya tiene un cobro por otra base o por los mismos despachos.'))
         line = self.sale_service_line_id
@@ -190,7 +201,7 @@ class MaquilaBill(models.Model):
         self._lock_contract_billing()
         if self.material_billing != 'separate' or not self.own_material_ids or self.production_id.state != 'done':
             raise UserError(_('Termine la orden y seleccione el cobro separado de los insumos propios.'))
-        existing = self.search([('production_id', '=', self.production_id.id), ('material_sale_id', '!=', False)], limit=1)
+        existing = (self | self._material_billing_records()).filtered('material_sale_id')[:1]
         if existing:
             order = existing.material_sale_id
         else:
@@ -222,8 +233,10 @@ class MaquilaBill(models.Model):
         receivables = invoices.line_ids.filtered(lambda line: line.account_id.account_type == 'asset_receivable')
         matches = receivables.matched_debit_ids.debit_move_id | receivables.matched_credit_ids.credit_move_id
         payments = matches.move_id.filtered(lambda move: move.move_type in ('entry', 'out_refund'))
+        view = self.env.ref('step_nursery_operations.view_maquila_statement_list')
         return {'type': 'ir.actions.act_window', 'name': _('Estado de cuenta de maquila'), 'res_model': 'account.move',
-                'view_mode': 'list,form', 'domain': [('id', 'in', (invoices | payments).ids),
+                'view_mode': 'list,form', 'views': [(view.id, 'list'), (False, 'form')],
+                'domain': [('id', 'in', (invoices | payments).ids),
                 ('company_id', '=', self.company_id.id)], 'context': {'create': False}}
 
     def action_view_trays(self):
@@ -235,8 +248,9 @@ class MaquilaBill(models.Model):
 
     def action_finish_billing(self):
         self._lock_contract_billing()
+        invoices = (self | self._material_billing_records()).material_sale_id.invoice_ids
         if not self.material_billing or self.invoice_id.state != 'posted' or (self.material_billing == 'separate' and self.own_material_ids
-                and not self.material_sale_id.invoice_ids.filtered(lambda invoice: invoice.state == 'posted')):
+                and not invoices.filtered(lambda invoice: invoice.state == 'posted')):
             raise UserError(_('Contabilice las facturas del servicio y los insumos separados antes de terminar el cobro.'))
         return super(BaseBill, self).write({'finished': True})
 

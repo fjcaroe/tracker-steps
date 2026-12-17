@@ -1,4 +1,17 @@
 <odoo>
+    <record id="view_maquila_statement_list" model="ir.ui.view">
+        <field name="name">account.move.maquila.statement.list</field>
+        <field name="model">account.move</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" default_order="date desc, id desc">
+                <field name="date"/><field name="name"/><field name="move_type"/>
+                <field name="partner_id"/><field name="currency_id" optional="show"/>
+                <field name="amount_total"/><field name="amount_residual" string="Saldo de factura"/>
+                <field name="payment_state" optional="show"/><field name="state"/>
+            </list>
+        </field>
+    </record>
     <record id="view_contracted_maquila_bill_form" model="ir.ui.view">
         <field name="name">step.nursery.service.bill.contracted.form</field>
         <field name="model">step.nursery.service.bill</field>
