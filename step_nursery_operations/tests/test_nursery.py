@@ -347,6 +347,12 @@ class TestNursery(TransactionCase):
         self.assertEqual(move.step_nursery_component_consumed, 10)
         self.assertEqual(move.step_nursery_component_loss, 2)
         self.assertEqual(panel._component_losses(mo, start, stop)["substrate"][self.seed], [2, 10])
+        self.assertEqual(panel._material_consumption(mo, start, stop)[self.seed], [10, 8])
+        self.assertEqual(panel._material_consumption(mo, stop, stop + timedelta(days=1)), {})
+        rows = panel._material_rows(mo, start, stop)
+        self.assertEqual(rows[0]["label"], self.seed.display_name)
+        self.assertIn("10", rows[0]["value"])
+        self.assertIn("8", rows[0]["standard"])
 
         stock = self.warehouse.lot_stock_id
         customer = self.env.ref("stock.stock_location_customers")

@@ -15,6 +15,8 @@
                         <div><dt>Planes abiertos</dt><dd t-esc="formatCount(state.data.plans)"/></div>
                         <div><dt>Bandejas previstas</dt><dd t-esc="formatCount(state.data.trays)"/></div>
                         <div><dt>Planes sin orden</dt><dd t-esc="formatCount(state.data.without_production)"/></div>
+                        <div><dt>Materiales consumidos (semana)</dt><dd t-esc="state.data.materials_consumed === null ? '—' : formatCount(state.data.materials_consumed)"/></div>
+                        <div><dt>Sobre estándar (semana)</dt><dd t-esc="state.data.materials_over_standard === null ? '—' : formatCount(state.data.materials_over_standard)"/></div>
                     </dl>
                     <div t-if="state.error" class="o_step_nursery_home_error" role="status">
                         No fue posible cargar los indicadores.

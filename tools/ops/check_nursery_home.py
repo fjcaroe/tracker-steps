@@ -47,8 +47,8 @@ else:
     assert view.xpath("//field[@name='bench_id'][not(ancestor::field[@name='slot_ids'])]")
     assert view.xpath("//field[@name='slot_ids']//field[@name='bench_id']")
     assert review["step.nursery.event"]._fields["bench_id"].comodel_name == "stock.location"
-    metrics = plan_model.get_nursery_overview()
-    assert set(("plans", "trays", "without_production")) <= metrics.keys()
+    metrics = review["step.nursery.operational.panel"].get_home_overview()
+    assert set(("plans", "trays", "without_production", "materials_consumed", "materials_over_standard")) <= metrics.keys()
     plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)
     assert plan
     path = f"/odoo/action-{{home.id}}?cids={{company.id}}"

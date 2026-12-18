@@ -432,6 +432,54 @@ class NurseryOperationalPanel(models.TransientModel):
             for customer, (returned, plan_ids) in customers.items()
         }
 
+    def _material_consumption(self, orders, start, stop):
+        """Use completed native component movements in their product's reference unit."""
+        totals = defaultdict(lambda: [0.0, 0.0])
+        moves = orders.move_raw_ids.filtered(
+            lambda move: move.state == "done" and move.date and start <= move.date < stop
+        )
+        for move in moves:
+            product = move.product_id
+            actual = move.product_uom._compute_quantity(move.step_nursery_component_consumed, product.uom_id, round=False)
+            standard = move.product_uom._compute_quantity(move.step_nursery_component_standard, product.uom_id, round=False)
+            totals[product][0] += actual
+            totals[product][1] += standard
+        return totals
+
+    def _material_rows(self, orders, start, stop):
+        rows = []
+        for product, (actual, standard) in sorted(
+            self._material_consumption(orders, start, stop).items(), key=lambda item: item[0].display_name
+        ):
+            deviation = actual - standard
+            detail = _("Desviación: %s %s", formatLang(self.env, deviation, digits=2), product.uom_id.name)
+            rows.append(self._row(product.display_name, actual, product.uom_id.name,
+                                  standard=standard, detail=detail))
+        return rows or [self._row(_("Sin consumos de materia prima registrados en el período"))]
+
+    @api.model
+    def get_home_overview(self):
+        if not self.env.user.has_group("step_nursery_operations.group_nursery_operator"):
+            raise AccessError(_("Se requiere acceso a Operación de vivero."))
+        data = self.env["step.nursery.plan"].get_nursery_overview()
+        data.update(materials_consumed=None, materials_over_standard=None)
+        if not self.env.company.step_nursery_company:
+            return data
+        panel = self.with_context(allowed_company_ids=self.env.company.ids).new({"period": "week"})
+        first, last = panel._period_dates()
+        start, stop = panel._utc_bounds(first, last)
+        try:
+            _plans, orders = panel._plans_and_orders()
+            totals = panel._material_consumption(orders, start, stop)
+        except AccessError:
+            return data
+        data.update(
+            materials_consumed=sum(actual > 0 for actual, standard in totals.values()),
+            materials_over_standard=sum(actual - standard > 0.000001
+                                        for actual, standard in totals.values()),
+        )
+        return data
+
     def _component_losses(self, orders, start, stop):
         results = defaultdict(lambda: defaultdict(lambda: [0, 0]))
         moves = orders.move_raw_ids.filtered(
@@ -572,6 +620,7 @@ class NurseryOperationalPanel(models.TransientModel):
                           self._location_rate(plans, first, last, "chamber_id"), "%"),
             ], True),
             (_("Planificación"), self._planning(plans, start, stop, first, last), False),
+            (_("Consumo de materia prima"), self._material_rows(orders, start, stop), True),
             (_("Costos"), self._cost_rows(plans, orders, start, stop), True),
             (_("Calidad"), self._quality(plans, orders, start, stop), True),
         ]

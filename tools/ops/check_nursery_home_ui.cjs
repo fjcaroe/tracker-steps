@@ -25,7 +25,10 @@ async function main() {
     try {
         await open();
         assert.equal(await home.getByRole("heading", { level: 1 }).innerText(), "Operación de vivero");
-        assert.equal(await home.locator(".o_step_nursery_home_metrics dd").count(), 3);
+        assert.equal(await home.locator(".o_step_nursery_home_metrics dd").count(), 5);
+        assert.equal(await home.locator(".o_step_nursery_home_hero").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(23, 63, 51)");
+        assert.equal(await home.locator(".o_step_nursery_home_grid").evaluate(el => getComputedStyle(el).display), "grid");
+        assert.equal(await page.locator("css_error_message").count(), 0);
         assert(await home.getByRole("heading", { name: "Planificación", exact: true }).isVisible());
         assert(await home.getByRole("heading", { name: "Operaciones", exact: true }).isVisible());
         assert(await home.getByRole("button", { name: "Planes de siembra", exact: true }).isVisible());

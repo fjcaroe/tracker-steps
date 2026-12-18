@@ -13,14 +13,14 @@ class TestNurseryOperationalPanel(TransactionCase):
         cls.env.company.step_nursery_company = True
         cls.panel = cls.env["step.nursery.operational.panel"].with_context(tz="America/Santiago")
 
-    def test_refresh_shows_four_sections(self):
+    def test_refresh_shows_material_consumption_and_other_sections(self):
         panel = self.panel.create({"period": "week"})
         with patch("odoo.fields.Date.context_today", return_value=date(2026, 12, 14)):
             action = panel.action_refresh()
 
         self.assertEqual(action["res_id"], panel.id)
         self.assertEqual((panel.date_from, panel.date_to), (date(2026, 12, 14), date(2026, 12, 20)))
-        for section in ("Producción", "Planificación", "Costos", "Calidad"):
+        for section in ("Producción", "Planificación", "Consumo de materia prima", "Costos", "Calidad"):
             self.assertIn(section, panel.panel)
 
     def test_local_dates_end_at_next_midnight(self):

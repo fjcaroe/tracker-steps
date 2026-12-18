@@ -40,7 +40,7 @@ class NurseryHome extends Component {
     async loadOverview() {
         this.state.error = false;
         try {
-            this.state.data = await this.orm.call("step.nursery.plan", "get_nursery_overview", []);
+            this.state.data = await this.orm.call("step.nursery.operational.panel", "get_home_overview", []);
         } catch {
             this.state.error = true;
         }
