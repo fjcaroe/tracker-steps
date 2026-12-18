@@ -53,7 +53,7 @@ env.cr.rollback()
     if live:
         for path, markers in {
             "/nursery-offline/": ('id="workorder"', 'id="workorder_time"', 'manifest.webmanifest'),
-            "/nursery-offline/sw.js": ('steps-nursery-shell-v3', 'icon-512.png'),
+            "/nursery-offline/sw.js": ('steps-nursery-shell-v4', 'icon-512.png'),
             "/nursery-offline/assets/manifest.webmanifest": ('"standalone"', '"/nursery-offline/"'),
             "/nursery-offline/assets/app.js": ('workorder_time', 'workorder_component'),
         }.items():

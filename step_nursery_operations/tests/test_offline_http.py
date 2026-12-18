@@ -8,9 +8,10 @@ class TestNurseryOfflineHttp(HttpCase):
         shell = self.url_open("/nursery-offline/")
         self.assertEqual(shell.status_code, 200)
         self.assertIn("Bitácora de vivero", shell.text)
+        self.assertIn('id="seeds-used"', shell.text)
         worker = self.url_open("/nursery-offline/sw.js")
         self.assertEqual(worker.status_code, 200)
-        self.assertIn("steps-nursery-shell-v3", worker.text)
+        self.assertIn("steps-nursery-shell-v4", worker.text)
         manifest = self.url_open("/nursery-offline/assets/manifest.webmanifest", timeout=90)
         self.assertEqual(manifest.status_code, 200)
         self.assertEqual(manifest.headers["Content-Type"], "application/manifest+json")
@@ -22,6 +23,7 @@ class TestNurseryOfflineHttp(HttpCase):
         app = self.url_open("/nursery-offline/assets/app.js", timeout=90)
         self.assertEqual(app.status_code, 200)
         self.assertIn("workorder_component", app.text)
+        self.assertIn("seeds_used", app.text)
         login = "qa-nursery-offline-http"
         user = self.env["res.users"].with_context(no_reset_password=True).create({
             "name": "QA Bitácora", "login": login, "password": login,
