@@ -27,6 +27,7 @@ class NurseryWorkorder(models.Model):
         return {
             "id": self.id,
             "name": f"{self.step_nursery_reference} · {self.name}",
+            "assigned_to_me": self.env.user in self.employee_assigned_ids.sudo().user_id,
             "output": {"id": output.id, "name": output.display_name, "unit": output.uom_id.name} if output else None,
             "components": [{
                 "id": move.id, "name": move.product_id.display_name, "unit": move.product_uom.name,
@@ -63,10 +64,13 @@ class NurseryWorkorder(models.Model):
             _number(quantity, 0, 1000000000)
         if bool(quantity) != bool(tray):
             raise ValidationError(_("Indique el producto de bandejas y su cantidad."))
+        seeds = payload.get("seeds_used", 0)
+        if type(seeds) is not int or not 0 <= seeds <= 1000000000:
+            raise ValidationError(_("Revise el número de semillas utilizadas en la jornada."))
         return self.env["mrp.workcenter.productivity"].create({
             "workorder_id": self.id, "workcenter_id": self.workcenter_id.id, "employee_id": employee.id,
             "user_id": self.env.uid, "loss_id": loss.id, "date_start": start, "date_end": end,
-            "step_nursery_shift_number": shift, "step_nursery_tray_product_id": tray.id,
+            "step_nursery_shift_number": shift, "step_nursery_daily_seeds_used": seeds, "step_nursery_tray_product_id": tray.id,
             "step_nursery_tray_qty": quantity,
         })
 
@@ -142,6 +146,7 @@ class NurseryOfflineWorkorderEvent(models.Model):
             production.invalidate_recordset()
             if order.state in ("done", "cancel") or production.state in ("draft", "done", "cancel"):
                 raise ValidationError(_("La OT o su orden de fabricación no admite más registros."))
+            order._check_nursery_approval()
             values = {
                 "production_id": production.id, "workorder_id": order.id, "performed_at": performed,
                 "offline_key": event_key, "offline_fingerprint": fingerprint, "kind": "workorder_capture",

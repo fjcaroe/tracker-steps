@@ -1,0 +1,28 @@
+<odoo>
+    <record id="view_nursery_operation_approval" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.form.nursery.approval</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="inherit_id" ref="mrp.mrp_routing_workcenter_form_view"/>
+        <field name="arch" type="xml">
+            <field name="time_cycle" position="before"><field name="step_nursery_requires_approval" groups="step_nursery_operations.group_nursery_manager"/></field>
+        </field>
+    </record>
+    <record id="view_nursery_workorder_assignments" model="ir.ui.view">
+        <field name="name">mrp.workorder.form.nursery.assignments</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_manufacturing_workorder_form"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_shift_count" position="before">
+                <field name="employee_assigned_ids" widget="many2many_tags" invisible="not step_is_nursery_manufacturing" readonly="state in ('done', 'cancel')"/>
+                <field name="step_nursery_requires_approval" invisible="not step_is_nursery_manufacturing"/>
+                <field name="step_nursery_approved_by" invisible="not step_nursery_requires_approval"/>
+                <field name="step_nursery_approved_at" invisible="not step_nursery_requires_approval"/>
+                <button name="action_nursery_approve" type="object" string="Autorizar etapa" class="btn-primary" groups="step_nursery_operations.group_nursery_manager"
+                        invisible="not step_is_nursery_manufacturing or not step_nursery_requires_approval or step_nursery_approved_by or state in ('done', 'cancel')"/>
+            </field>
+            <xpath expr="//page[@name='time_tracking']/field[@name='time_ids']/list/field[@name='step_nursery_tray_qty']" position="after">
+                <field name="step_nursery_daily_seeds_used" column_invisible="not parent.step_is_nursery_manufacturing" optional="show"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

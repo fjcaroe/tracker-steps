@@ -6,7 +6,7 @@
     "author": "Steps Consulting",
     "category": "Operations/Agriculture",
     "depends": ["web", "sale_mrp", "mrp", "product_expiry", "step_agriculture_catalogs",
-                "hr", "mrp_account", "mrp_maintenance", "purchase", "quality_mrp", "step_nursery_shared_costs"],
+                "hr", "mrp_account", "mrp_maintenance", "purchase", "quality_mrp", "step_nursery_shared_costs", "step_export_receiver_profile"],
     "data": [
         "security/nursery_rules.xml",
         "security/nursery_quality.xml",
@@ -15,6 +15,7 @@
         "views/nursery_views.xml",
         "views/nursery_progress.xml",
         "views/nursery_procurement.xml",
+        "views/nursery_generic_production.xml",
         "views/nursery_planning_reports.xml",
         "views/nursery_forecast.xml",
         "views/nursery_budget_reports.xml",
@@ -31,6 +32,8 @@
         "views/nursery_standard_cost.xml",
         "views/nursery_operational_panel.xml",
         "views/nursery_stage_output.xml",
+        "views/nursery_losses.xml",
+        "views/nursery_workorder_controls.xml",
     ],
     "assets": {
         "web.assets_backend": [

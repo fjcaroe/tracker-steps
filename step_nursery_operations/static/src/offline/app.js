@@ -76,7 +76,7 @@ function showWorkorder() {
 }
 function showOrder() {
     const items = selectedOrder()?.workorders || [];
-    choices(workorder, items, "Seleccione una OT");
+    choices(workorder, items.map(item => ({...item, name: item.assigned_to_me ? `${item.name} · Asignada a mí` : item.name})), "Seleccione una OT");
     workorder.disabled = !items.length;
     showWorkorder();
 }
@@ -188,7 +188,7 @@ function workDetail(kind, selected) {
         const tray = number("tray"), quantity = number("tray-quantity");
         if (!!tray !== !!quantity) throw new Error("Indique el producto y la cantidad de bandejas.");
         return {employee:number("employee"), start:formatDate(start), end:formatDate(end),
-            shift:number("time-shift"), loss:number("loss"), tray, tray_quantity:quantity};
+            shift:number("time-shift"), loss:number("loss"), tray, tray_quantity:quantity, seeds_used:number("seeds-used")};
     }
     if (kind === "workorder_output") return {product:selected.output.id, quantity:number("output-quantity"),
         shift:number("output-shift"), hours:number("output-hours")};

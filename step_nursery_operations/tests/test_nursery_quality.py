@@ -61,6 +61,21 @@ class TestNurseryQuality(TransactionCase):
             measurement.variable_id = other
         self.assertEqual(measurement.variable_id, offered)
 
+    def test_configured_sample_alerts_without_waiting_for_final_count(self):
+        variable = self.env["step.nursery.quality.variable"].create({"name": "QA Germinación", "control_stage": "production"})
+        self.check.point_id = self.env["quality.point"].create({
+            "team_id": self.check.team_id.id, "company_id": self.env.company.id,
+            "step_nursery_variable_ids": [(0, 0, {"variable_id": variable.id, "acceptance_rate": .85,
+                                                 "lot_sample_rate": .05, "step_nursery_loss_count": True})],
+        })
+        line = self.env["step.nursery.quality.measurement"].create(dict(self.values, variable_id=variable.id))
+        self.assertTrue(line.step_nursery_under_standard)
+        self.assertAlmostEqual(line.step_nursery_sample_coverage, 12 / 96)
+        alerts = self.env["quality.alert"].search([("step_nursery_measurement_id", "=", line.id)])
+        self.assertEqual(len(alerts), 1)
+        line.failure_qty = 4
+        self.assertEqual(self.env["quality.alert"].search_count([("step_nursery_measurement_id", "=", line.id)]), 1)
+
     def test_development_mortality_is_measured_separately(self):
         env = self.env
         center = env["mrp.workcenter"].create({"name": "QA Invernadero", "company_id": env.company.id})

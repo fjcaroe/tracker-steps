@@ -96,7 +96,15 @@ class TestNursery(TransactionCase):
         self.assertEqual(first.location_src_id, second.location_src_id)
         lot = self.env["stock.lot"].create({"name": "QA-SUPPLY-LOT", "product_id": self.seed.id, "company_id": self.company.id})
         self.env["stock.quant"]._update_available_quantity(self.seed, first.location_src_id, 1200, lot_id=lot)
-        report = self.env["step.nursery.purchase.requirements"].create({"date_to": later.promised_at.date()})
+        reviewer = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Compras de vivero", "login": "nursery-purchase-qa", "company_id": self.company.id,
+            "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
+                self.env.ref("step_nursery_operations.group_nursery_operator").id,
+                self.env.ref("purchase.group_purchase_manager").id, self.env.ref("stock.group_stock_manager").id,
+                self.env.ref("sales_team.group_sale_salesman_all_leads").id,
+            ])],
+        })
+        report = self.env["step.nursery.purchase.requirements"].with_user(reviewer).create({"date_to": later.promised_at.date()})
         rows = report._requirements()
         first_row = next(row for row in rows if row["production_id"] == first.id)
         second_row = next(row for row in rows if row["production_id"] == second.id)
@@ -110,6 +118,95 @@ class TestNursery(TransactionCase):
         action = report.line_ids.action_open_purchase()
         self.assertEqual(action["res_model"], "purchase.order")
         self.assertEqual(action["context"]["default_order_line"][0][2]["product_qty"], second_row["purchase_qty"])
+
+    def test_generic_lot_proposes_partial_allocations_by_delivery_and_market(self):
+        self.company.step_nursery_company = True
+        market, other_market = self.env["step.fruit.market"].create([
+            {"name": "QA Asia", "code": "QAMK1", "abbreviation": "QA1"},
+            {"name": "QA Otro", "code": "QAMK2", "abbreviation": "QA2"},
+        ])
+        source = self._plan(quantity=1000)
+        generic_customer = self.env["res.partner"].create({
+            "name": "QA Pedido general", "step_export_generic_receiver": True, "step_export_market_id": market.id,
+        })
+        source.order_id.write({"partner_id": generic_customer.id, "step_nursery_generic_order": True,
+                               "step_nursery_market_id": market.id})
+        source.sale_line_id.price_unit = 0
+        source.order_id.action_confirm()
+        self.assertFalse(source.order_id.picking_ids)
+        self.assertEqual(source.order_id.invoice_status, "no")
+        source.action_create_production()
+        targets = self.env["step.nursery.plan"]
+        for customer_name, customer_market, delay in (("First", market, 0), ("Second", market, 7), ("Other", other_market, -1)):
+            target = self._plan(quantity=700, delivery=self.delivery + timedelta(days=delay))
+            target.order_id.partner_id = self.env["res.partner"].create({"name": customer_name, "step_export_market_id": customer_market.id})
+            target.order_id.action_confirm()
+            targets |= target
+        first, second, incompatible = targets
+        production = source.production_id
+        seed_lot = self.env["stock.lot"].create({"name": "QA-GENERIC-SEED", "product_id": self.seed.id, "company_id": self.company.id})
+        finished_lot = self.env["stock.lot"].create({"name": "QA-GENERIC-LOT", "product_id": self.plant.id, "company_id": self.company.id})
+        self.env["stock.quant"]._update_available_quantity(self.seed, production.location_src_id, source.sowing_units, lot_id=seed_lot)
+        production.action_confirm()
+        production.action_assign()
+        production.lot_producing_id = finished_lot
+        production.qty_producing = source.sowing_units
+        production.move_raw_ids.picked = True
+        production.button_mark_done()
+        self.assertEqual(production.state, "done")
+        self.assertEqual(finished_lot.step_nursery_generic_production_id, production)
+        moves = targets.sale_line_id.move_ids
+        moves._action_assign()
+        self.assertFalse(moves.move_line_ids.filtered(lambda item: item.lot_id == finished_lot))
+        reviewer = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Asignaciones de vivero", "login": "nursery-generic-qa", "company_id": self.company.id,
+            "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
+                self.env.ref("step_nursery_operations.group_nursery_operator").id,
+                self.env.ref("stock.group_stock_manager").id, self.env.ref("sales_team.group_sale_salesman_all_leads").id,
+            ])],
+        })
+        wizard = self.env["step.nursery.generic.allocation"].with_user(reviewer).create({
+            "production_id": production.id, "lot_id": finished_lot.id,
+        })
+        wizard.action_propose()
+        self.assertEqual(wizard.available_qty, 1152)
+        self.assertEqual(wizard.line_ids.mapped("sale_id"), (first | second).order_id)
+        self.assertEqual(wizard.line_ids.mapped("proposed_qty"), [700, 452])
+        wizard.action_confirm()
+        self.assertEqual(first.sale_line_id.step_nursery_generic_allocated_qty, 700)
+        self.assertEqual(second.sale_line_id.step_nursery_generic_allocated_qty, 452)
+        self.assertEqual(incompatible.sale_line_id.step_nursery_generic_allocated_qty, 0)
+        self.assertEqual(first.sowing_units, 0)
+        self.assertEqual(second.sowing_units, 384)
+        self.assertEqual(wizard._proposal(), (0, []))
+
+    def test_supplier_germination_alert_and_sample_loss(self):
+        self.company.step_nursery_company = True
+        plan = self._plan(quantity=100)
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        production = plan.production_id
+        lot = self.env["stock.lot"].create({"name": "QA-SUPPLIER-GERM", "product_id": self.seed.id, "company_id": self.company.id,
+            "step_nursery_seed": True, "step_nursery_declared_germination_known": True, "step_nursery_declared_germination_pct": 85})
+        self.seed.standard_price = 2
+        self.env["stock.quant"]._update_available_quantity(self.seed, production.location_src_id, plan.sowing_units, lot_id=lot)
+        production.action_confirm()
+        production.action_assign()
+        self.env["quality.alert.team"].create({"name": "QA Germinación", "company_id": self.company.id})
+        event = self.env["step.nursery.event"].create({"production_id": production.id, "kind": "germination",
+            "sample_count": 20, "germinated_count": 14, "step_nursery_seed_lot_id": lot.id})
+        self.assertEqual(event.step_nursery_declared_pct, 85)
+        alerts = self.env["quality.alert"].search([("step_nursery_germination_event_id", "=", event.id)])
+        self.assertEqual(len(alerts), 1)
+        event.germinated_count = 15
+        self.assertEqual(self.env["quality.alert"].search_count([("step_nursery_germination_event_id", "=", event.id)]), 1)
+        report = self.env["step.nursery.loss.report"].create({"production_id": production.id})
+        row, = report._loss_rows(production)
+        self.assertEqual(row["stage"], "germination")
+        self.assertEqual(row["method"], "sample")
+        self.assertEqual(row["failure_rate"], .25)
+        self.assertAlmostEqual(row["estimated_loss_qty"], plan.sowing_units * .25)
+        self.assertAlmostEqual(row["standard_loss_cost"], plan.sowing_units * 2 * .25)
 
     def test_production_progress_follows_native_workorders(self):
         self.company.step_nursery_company = True

@@ -1,4 +1,4 @@
-const cacheName = "steps-nursery-shell-v3";
+const cacheName = "steps-nursery-shell-v4";
 const shell = "/nursery-offline/";
 const assets = [shell, "/nursery-offline/assets/app.js",
     "/nursery-offline/assets/offline.css",

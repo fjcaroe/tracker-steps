@@ -21,3 +21,7 @@ from . import stage_output
 from . import executive
 from . import production_progress
 from . import procurement
+from . import generic_production
+from . import workorder_controls
+from . import quality_loss
+from . import loss_reporting

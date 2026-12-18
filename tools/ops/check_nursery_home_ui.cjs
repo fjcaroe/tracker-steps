@@ -46,6 +46,18 @@ async function main() {
         await page.screenshot({ path: path.join(output, "seguimiento-produccion.png") });
         await open();
         await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
+        await home.getByRole("button", { name: "Necesidades de compra", exact: true }).click();
+        await page.getByRole("button", { name: "Calcular", exact: true }).click();
+        await page.locator('.o_list_view th[data-name="purchase_qty"]').waitFor();
+        await page.screenshot({ path: path.join(output, "necesidades-compra.png") });
+        await open();
+        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
+        await home.getByRole("button", { name: "Mermas por etapa", exact: true }).click();
+        await page.getByRole("button", { name: "Consultar", exact: true }).click();
+        await page.locator('.o_list_view th[data-name="standard_loss_cost"]').waitFor();
+        await page.screenshot({ path: path.join(output, "mermas-por-etapa.png") });
+        await open();
+        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
         await home.getByRole("button", { name: "Planes de siembra", exact: true }).click();
         await page.locator(".o_step_nursery_overview").waitFor();
         await page.locator(".o_list_view .o_data_row").first().waitFor();
@@ -61,7 +73,7 @@ async function main() {
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
             target: request.database,
-            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress"],
+            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report"],
         }));
         console.log("NURSERY_HOME_BROWSER_OK");
     } finally {

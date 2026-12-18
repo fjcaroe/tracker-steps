@@ -32,10 +32,12 @@ class NurseryPurchaseRequirements(models.TransientModel):
         self._check_requirements_access()
         company = self.company_id
         orders = self.env["mrp.production"].search([
-            ("company_id", "=", company.id), ("state", "not in", ["draft", "done", "cancel"]),
-            ("step_is_nursery_manufacturing", "=", True),
+            ("company_id", "=", company.id), ("state", "not in", ["done", "cancel"]),
+            ("step_is_nursery_manufacturing", "=", True), "|", "|",
+            ("state", "!=", "draft"), ("sale_line_id.order_id.state", "=", "sale"),
+            ("step_nursery_plan_ids.sale_line_id.order_id.state", "=", "sale"),
         ])
-        moves = orders.move_raw_ids.filtered(lambda move: move.state not in ("draft", "done", "cancel")
+        moves = orders.move_raw_ids.filtered(lambda move: move.state not in ("done", "cancel")
                                              and move.product_id.purchase_ok and move.location_id.usage == "internal")
         def promised(move):
             production = move.raw_material_production_id

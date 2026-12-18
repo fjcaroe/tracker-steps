@@ -1,0 +1,104 @@
+<odoo>
+    <record id="view_nursery_seed_germination_declaration" model="ir.ui.view">
+        <field name="name">stock.lot.form.nursery.germination.declaration</field>
+        <field name="model">stock.lot</field>
+        <field name="inherit_id" ref="view_nursery_lot"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_germination_pct" position="before">
+                <field name="step_nursery_declared_germination_known"/>
+                <field name="step_nursery_declared_germination_pct" invisible="not step_nursery_declared_germination_known"/>
+            </field>
+            <field name="step_nursery_germination_pct" position="attributes"><attribute name="string">Germinación de la muestra (%)</attribute></field>
+        </field>
+    </record>
+    <record id="view_nursery_germination_event_standard" model="ir.ui.view">
+        <field name="name">mrp.production.form.nursery.germination.standard</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="view_nursery_mrp_production"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='step_nursery_event_ids']/form//field[@name='sample_count']" position="before">
+                <field name="step_nursery_seed_lot_ids" invisible="1"/>
+                <field name="step_nursery_seed_lot_id" domain="[('id', 'in', step_nursery_seed_lot_ids)]" invisible="kind != 'germination'" options="{'no_create': True}"/>
+                <field name="step_nursery_declared_known" invisible="1"/>
+                <field name="step_nursery_declared_pct" invisible="kind != 'germination' or not step_nursery_declared_known"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_quality_loss_configuration" model="ir.ui.view">
+        <field name="name">quality.point.form.nursery.loss.configuration</field>
+        <field name="model">quality.point</field>
+        <field name="inherit_id" ref="view_nursery_quality_point_variables"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='step_nursery_variable_ids']/list/field[@name='lot_sample_rate']" position="after">
+                <field name="step_nursery_loss_count"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_quality_threshold" model="ir.ui.view">
+        <field name="name">quality.check.form.nursery.threshold</field>
+        <field name="model">quality.check</field>
+        <field name="inherit_id" ref="view_nursery_quality_measurements"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='step_nursery_measurement_ids']/list/field[@name='failure_rate']" position="after">
+                <field name="step_nursery_acceptance_known" column_invisible="1"/>
+                <field name="step_nursery_expected_acceptance" widget="percentage" invisible="not step_nursery_acceptance_known"/>
+                <field name="step_nursery_sample_coverage" widget="percentage"/>
+                <field name="step_nursery_expected_sample" widget="percentage"/>
+                <field name="step_nursery_under_standard" decoration-danger="step_nursery_under_standard" widget="boolean"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_loss_form" model="ir.ui.view">
+        <field name="name">step.nursery.loss.report.form</field>
+        <field name="model">step.nursery.loss.report</field>
+        <field name="arch" type="xml">
+            <form string="Detalle de mermas por etapa">
+                <group>
+                    <field name="company_id" invisible="1"/>
+                    <field name="production_id" domain="[('company_id', '=', company_id), ('step_is_nursery_manufacturing', '=', True)]" options="{'no_create': True}"/>
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                </group>
+                <p>El costo de las mermas normales se mantiene en las plantas útiles. Los importes de este informe son informativos.</p>
+                <footer>
+                    <button name="action_open" type="object" string="Consultar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_nursery_loss_list" model="ir.ui.view">
+        <field name="name">step.nursery.loss.line.list</field>
+        <field name="model">step.nursery.loss.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-warning="method == 'sample'" decoration-danger="method == 'incomplete'">
+                <field name="date"/><field name="production_id"/><field name="lot_id"/><field name="product_id"/>
+                <field name="stage"/><field name="basis"/><field name="method"/>
+                <field name="sample_qty"/><field name="failure_qty"/><field name="failure_rate" widget="percentage"/>
+                <field name="population_qty"/><field name="estimated_loss_qty"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="actual_loss_cost" sum="Costo informativo real"/><field name="standard_loss_cost" sum="Costo informativo estándar"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_loss_pivot" model="ir.ui.view">
+        <field name="name">step.nursery.loss.line.pivot</field>
+        <field name="model">step.nursery.loss.line</field>
+        <field name="arch" type="xml">
+            <pivot string="Mermas por etapa">
+                <field name="stage" type="row"/><field name="method" type="row"/>
+                <field name="date" type="col" interval="month"/>
+                <field name="actual_loss_cost" type="measure"/><field name="standard_loss_cost" type="measure"/>
+                <field name="failure_rate" invisible="1"/><field name="sample_qty" invisible="1"/><field name="failure_qty" invisible="1"/>
+                <field name="population_qty" invisible="1"/><field name="estimated_loss_qty" invisible="1"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="action_nursery_loss_report" model="ir.actions.act_window">
+        <field name="name">Mermas por etapa</field><field name="res_model">step.nursery.loss.report</field>
+        <field name="view_mode">form</field><field name="target">new</field>
+        <field name="view_id" ref="view_nursery_loss_form"/>
+    </record>
+    <menuitem id="menu_nursery_loss_report" name="Mermas por etapa" parent="menu_nursery_operations" action="action_nursery_loss_report"
+              groups="account.group_account_user" sequence="24"/>
+</odoo>

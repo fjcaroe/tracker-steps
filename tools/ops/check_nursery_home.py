@@ -9,7 +9,7 @@ from pathlib import Path
 
 from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 
-CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress"}
+CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report"}
 
 
 def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
@@ -33,7 +33,8 @@ if {revoke!r}:
 else:
     company = env["res.company"].browse({company_id}).exists()
     possible = company.user_ids & env.ref("{MODULE}.group_nursery_operator").users & env.ref("mrp.group_mrp_manager").users
-    reviewer = possible.filtered(lambda u: u.active and not u.share and u.has_group("account.group_account_user"))[:1]
+    reviewer = possible.filtered(lambda u: u.active and not u.share and u.has_group("account.group_account_user")
+                                 and u.has_group("purchase.group_purchase_user"))[:1]
     assert company.step_nursery_company and reviewer
     review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
     root = review.ref("{MODULE}.menu_nursery_root")
@@ -61,6 +62,12 @@ else:
     assert list_arch.xpath("//field[@name='step_nursery_progress_pct']")
     form_arch = etree.fromstring(production.get_view(view_type="form")["arch"])
     assert form_arch.xpath("//page[@name='step_nursery']//field[@name='step_nursery_current_workorder_id']")
+    assert form_arch.xpath("//button[@name='action_nursery_generic_allocate']")
+    for key in ("menu_nursery_purchase_requirements", "menu_nursery_loss_report"):
+        selected = review.ref("{MODULE}." + key)
+        assert selected.id in review["ir.ui.menu"].load_menus(False)[selected.parent_id.id]["children"]
+        wizard = review[selected.action.res_model]
+        assert etree.fromstring(wizard.get_view(view_type="form")["arch"]).xpath("//button[@name='action_open']")
     plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)
     assert plan
     path = f"/odoo/action-{{home.id}}?cids={{company.id}}"

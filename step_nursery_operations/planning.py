@@ -151,6 +151,7 @@ class NurseryPlan(models.Model):
     promised_at = fields.Datetime(string="Entrega comprometida", required=True)
     sowing_at = fields.Datetime(string="Siembra calculada", compute="_compute_targets", store=True)
     promised_units = fields.Integer(string="Plantines vendidos", compute="_compute_targets", store=True)
+    step_nursery_generic_allocated_qty = fields.Float(related="sale_line_id.step_nursery_generic_allocated_qty", string="Unidades del pedido asignadas de producción genérica")
     sowing_units = fields.Integer(string="Plantines a sembrar", compute="_compute_targets", store=True)
     tray_count = fields.Integer(string="Bandejas previstas", compute="_compute_targets", store=True)
     bom_id = fields.Many2one("mrp.bom", string="Receta", required=True, check_company=True, ondelete="restrict")
@@ -201,7 +202,7 @@ class NurseryPlan(models.Model):
     def _onchange_sale_line(self):
         self.promised_at = self.sale_line_id.order_id.commitment_date or False
 
-    @api.depends("sale_line_id.product_uom_qty", "sale_line_id.product_uom",
+    @api.depends("sale_line_id.product_uom_qty", "sale_line_id.product_uom", "sale_line_id.step_nursery_generic_allocated_qty",
                  "promised_at", "cycle_id.cycle_days", "cycle_id.extra_pct", "cycle_id.cells_per_tray",
                  "cycle_id.quantity_basis", "cycle_id.seeds_per_tray", "stage_ids.start_date")
     def _compute_targets(self):
@@ -218,14 +219,17 @@ class NurseryPlan(models.Model):
                 ordered = plan.sale_line_id.product_uom._compute_quantity(
                     plan.sale_line_id.product_uom_qty, unit, round=False)
             quantity = ceil(round(max(0, ordered), 6))
+            allocated = plan.sale_line_id.product_uom._compute_quantity(
+                plan.sale_line_id.step_nursery_generic_allocated_qty, unit, round=False) if ordered else 0
+            remaining = ceil(round(max(0, ordered - allocated), 6))
             cycle = plan.cycle_id
             if cycle.quantity_basis == "trays":
-                plan.tray_count = quantity
+                plan.tray_count = remaining
                 plan.promised_units = quantity * cycle.cells_per_tray
-                plan.sowing_units = quantity * (cycle.seeds_per_tray or cycle.cells_per_tray)
+                plan.sowing_units = remaining * (cycle.seeds_per_tray or cycle.cells_per_tray)
             else:
                 plan.promised_units = quantity
-                required = ceil(round(quantity * (1 + cycle.extra_pct / 100), 6))
+                required = ceil(round(remaining * (1 + cycle.extra_pct / 100), 6))
                 plan.tray_count = ceil(required / cycle.cells_per_tray) if cycle.cells_per_tray else 0
                 plan.sowing_units = plan.tray_count * cycle.cells_per_tray
 

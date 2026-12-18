@@ -2,7 +2,7 @@ from collections import defaultdict
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
-from odoo.tools import format_amount, formatLang
+from odoo.tools import float_compare, format_amount, formatLang
 
 
 class NurseryExecutivePanel(models.TransientModel):
@@ -37,7 +37,7 @@ class NurseryExecutivePanel(models.TransientModel):
         start, stop = self._utc_bounds(first, last)
         confirmed = [("company_id", "=", company.id), ("order_id.state", "=", "sale"),
                      ("order_id.date_order", ">=", start), ("order_id.date_order", "<", stop), ("display_type", "=", False),
-                     ("is_downpayment", "=", False)]
+                     ("is_downpayment", "=", False), ("order_id.step_nursery_generic_order", "=", False)]
         lines = self.env["sale.order.line"].search(confirmed)
         plans = self.env["step.nursery.plan"].search([
             ("company_id", "=", company.id), ("order_id.state", "=", "sale"),
@@ -62,13 +62,32 @@ class NurseryExecutivePanel(models.TransientModel):
             elif related & lines:
                 ambiguous += 1
                 ambiguous_lines |= related & lines
+        generic_costs = {}
         for line in lines:
             row = groups[line.product_id]
             row["lines"] += 1
             row["sales"] += line.currency_id._convert(line.price_subtotal, currency, company,
                                                        fields.Date.to_date(line.order_id.date_order), round=False)
             mos = orders_by_line[line.id]
-            if not mos or line in ambiguous_lines:
+            covered = bool(mos) or float_compare(line.step_nursery_generic_allocated_qty, line.product_uom_qty,
+                                                 precision_rounding=line.product_uom.rounding) >= 0
+            allocations = line.move_ids.filtered(lambda move: move.state != "cancel" and not move.origin_returned_move_id
+                                                 and move.location_dest_id.usage == "customer").move_line_ids.filtered("step_nursery_generic_production_id")
+            for source, items in allocations.grouped("step_nursery_generic_production_id").items():
+                if source.id not in generic_costs:
+                    try:
+                        generic_costs[source.id] = source._step_nursery_cost_values()
+                    except UserError:
+                        generic_costs[source.id] = False
+                cost = generic_costs[source.id]
+                if not cost:
+                    covered = False
+                    continue
+                unit = self.env.ref("uom.product_uom_unit")
+                quantity = sum(item.product_uom_id._compute_quantity(item.quantity, unit, round=False) for item in items)
+                row["actual"] += quantity * cost["unit_cost"]
+                row["budget"] += quantity * source.step_nursery_standard_total / cost["useful"]
+            if not covered or line in ambiguous_lines:
                 row["unplanned"] += 1
             if not mos:
                 continue

@@ -330,7 +330,7 @@ class NurseryOperationalPanel(models.TransientModel):
             except (UserError, AccessError):
                 continue
             trays, _plants = order._step_nursery_quality_totals()
-            costs[order.id] = (sum(values[k] for k in ("material_cost", "work_cost", "overhead_cost")), trays)
+            costs[order.id] = (sum(values[k] for k in ("material_cost", "work_cost", "overhead_cost")), trays, values["useful"])
 
         def per_tray(mos):
             ids = mos.ids
@@ -348,6 +348,20 @@ class NurseryOperationalPanel(models.TransientModel):
         rows = [self._row(_("Costo por bandeja"), per_tray(completed), "currency",
                           standard=standard_per_tray(completed))]
         active_plans = plans.filtered(lambda p: p.production_id in completed)
+        if completed and all(order.id in costs and costs[order.id][2] for order in completed):
+            useful_cost = ratio(sum(costs[order.id][0] for order in completed), sum(costs[order.id][2] for order in completed))
+        else:
+            useful_cost = None
+        promised_units = sum(active_plans.mapped("promised_units"))
+        rows.append(self._row(_("Costo por planta útil"), useful_cost, "currency",
+                              standard=ratio(sum(completed.mapped("step_nursery_standard_total")), promised_units)))
+        for greenhouse in active_plans.greenhouse_id:
+            matching = active_plans.filtered(lambda plan: plan.greenhouse_id == greenhouse).production_id
+            unique = matching.filtered(lambda mo: mo.step_nursery_plan_ids.greenhouse_id == greenhouse)
+            area = greenhouse.step_nursery_area_m2
+            current = ratio(sum(costs[order.id][0] for order in unique), area) if area and unique == matching and all(order.id in costs for order in unique) else None
+            budget = ratio(sum(unique.mapped("step_nursery_standard_total")), area) if area and unique == matching else None
+            rows.append(self._row(_("Costo por m² · %s", greenhouse.display_name), current, "currency", standard=budget))
         for label, records, field in (
             (_("Costo por especie"), active_plans.cycle_id.species_id, "cycle_id.species_id"),
             (_("Costo por cliente"), active_plans.partner_id.commercial_partner_id, "partner_id.commercial_partner_id"),
@@ -545,7 +559,7 @@ class NurseryOperationalPanel(models.TransientModel):
     def _sowing_losses(self, orders, start, stop):
         sowing = orders.workorder_ids.filtered(
             lambda order: order.step_nursery_kpi_stage == "sow"
-            and order.step_nursery_seeds_used > 0
+            and order._nursery_total_seeds_used() > 0
         )
         losses = actual_cells = 0
         for order in sowing:
@@ -557,7 +571,7 @@ class NurseryOperationalPanel(models.TransientModel):
                 continue
             cells = sum(line.step_nursery_tray_qty * line.step_nursery_tray_product_id.step_nursery_tray_cells
                         for line in trays)
-            losses += order.step_nursery_seeds_used - cells
+            losses += order._nursery_total_seeds_used() - cells
             actual_cells += cells
         return losses, actual_cells
 
