@@ -80,6 +80,30 @@ class NurseryOccupancy(models.TransientModel):
             rows[(period, location_id, partner_id, species_id)] += log.step_nursery_tray_qty
         return rows
 
+    def _planned_trays(self, periods):
+        intervals = [(period, fields.Date.end_of(period, self.period)) for period in periods]
+        domain = [
+            ("company_id", "=", self.company_id.id), ("plan_id.order_state", "=", "sale"),
+            ("plan_id.production_id", "!=", False), ("plan_id.production_id.state", "!=", "cancel"),
+            ("start_date", "<=", intervals[-1][1]), ("end_date", ">=", intervals[0][0]),
+        ]
+        if self.location_id:
+            domain.append(("location_id", "=", self.location_id.id))
+        if self.partner_id:
+            domain.append(("plan_id.partner_id", "=", self.partner_id.id))
+        if self.species_id:
+            domain.append(("plan_id.cycle_id.species_id", "=", self.species_id.id))
+        rows = defaultdict(int)
+        for slot in self.env["step.nursery.slot"].search(domain):
+            plan = slot.plan_id
+            for period, period_end in intervals:
+                first = max(slot.start_date, period)
+                last = min(slot.end_date, period_end)
+                if first <= last:
+                    key = (period, slot.location_id.id, plan.partner_id.id, plan.cycle_id.species_id.id)
+                    rows[key] += slot.trays * ((last - first).days + 1)
+        return rows
+
     def _build_lines(self):
         self.ensure_one()
         self.check_access("write")
@@ -96,23 +120,30 @@ class NurseryOccupancy(models.TransientModel):
         self = self.with_context(allowed_company_ids=self.company_id.ids)
         periods, start, stop = self._dates()
         actuals = self._recorded_trays(start, stop)
+        planned = self._planned_trays(periods)
         days = 7 if self.period == "week" else 30
         capacities = {location.id: location.step_nursery_tray_capacity * days for location in locations}
         totals = defaultdict(float)
+        planned_totals = defaultdict(int)
         details = []
-        for (period, location_id, partner_id, species_id), trays in actuals.items():
-            totals[(period, location_id)] += trays
+        for key in actuals.keys() | planned.keys():
+            period, location_id, partner_id, species_id = key
+            actual_qty = actuals.get(key, 0)
+            planned_qty = planned.get(key, 0)
+            totals[(period, location_id)] += actual_qty
+            planned_totals[(period, location_id)] += planned_qty
             details.append({
                 "wizard_id": self.id, "line_kind": "detail", "period_date": period, "location_id": location_id,
-                "partner_id": partner_id, "species_id": species_id, "tray_qty": trays,
-                "capacity_qty": capacities.get(location_id, 0),
+                "partner_id": partner_id, "species_id": species_id, "tray_qty": actual_qty,
+                "planned_tray_qty": planned_qty, "capacity_qty": capacities.get(location_id, 0),
             })
         summary = []
         for period in periods:
             for location_id, capacity in capacities.items():
                 summary.append({
                     "wizard_id": self.id, "line_kind": "summary", "period_date": period, "location_id": location_id,
-                    "tray_qty": totals.pop((period, location_id), 0), "capacity_qty": capacity,
+                    "tray_qty": totals.pop((period, location_id), 0),
+                    "planned_tray_qty": planned_totals.pop((period, location_id), 0), "capacity_qty": capacity,
                 })
                 # One baseline supports locations without activity in comparative views.
                 details.append({
@@ -121,8 +152,9 @@ class NurseryOccupancy(models.TransientModel):
                 })
         summary.extend({
             "wizard_id": self.id, "line_kind": "summary", "period_date": period,
-            "location_id": location_id, "tray_qty": trays,
-        } for (period, location_id), trays in totals.items())
+            "location_id": location_id, "tray_qty": totals.get((period, location_id), 0),
+            "planned_tray_qty": planned_totals.get((period, location_id), 0),
+        } for period, location_id in totals.keys() | planned_totals.keys())
         self.line_ids.unlink()
         self.env["step.nursery.occupancy.line"].with_context(nursery_occupancy_build=_OCCUPANCY_BUILD).create(summary + details)
 
@@ -154,6 +186,10 @@ class NurseryOccupancyLine(models.TransientModel):
     partner_id = fields.Many2one("res.partner", string="Cliente")
     species_id = fields.Many2one("step.especie", string="Especie")
     tray_qty = fields.Float(string="Bandejas reales", digits="Product Unit of Measure")
+    planned_tray_qty = fields.Integer(
+        string="Bandejas planificadas",
+        help="Bandejas de la ocupación planificada de las MO, multiplicadas por los días del intervalo incluidos en el período.",
+    )
     capacity_qty = fields.Integer(string="Bandejas máximas")
 
     @api.model_create_multi

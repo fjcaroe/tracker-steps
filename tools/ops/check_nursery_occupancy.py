@@ -3,7 +3,7 @@
 from release_nursery_review import MODULE, ODOO, odoo
 
 CHECKS = {"occupancy_menus", "occupancy_sources", "weekly_capacity", "monthly_capacity",
-          "occupancy_group_totals", "occupancy_public_read_group"}
+          "occupancy_group_totals", "occupancy_public_read_group", "planned_occupancy_source"}
 
 
 def verify(config, database, user, stage, company_id, *, live, report_case=None):
@@ -109,14 +109,32 @@ if {report_case!r}:
     result = selected.action_open()
     assert result["views"][0][1] == "pivot" and result["views"][1][1] == "list"
     pivot = etree.fromstring(lines.get_view(view_id=result["views"][0][0], view_type="pivot")["arch"])
-    assert pivot.xpath("//field[@name='capacity_qty']")
-    measures = ["tray_qty:sum", "capacity_qty:sum"]
+    listing = etree.fromstring(lines.get_view(view_id=result["views"][1][0], view_type="list")["arch"])
+    for view in (pivot, listing):
+        assert view.xpath("//field[@name='capacity_qty']")
+        assert view.xpath("//field[@name='planned_tray_qty']")
+    measures = ["tray_qty:sum", "planned_tray_qty:sum", "capacity_qty:sum"]
     native, = lines._read_group(result["domain"], aggregates=measures)
+    remains = selected._dates()[0]
+    first, last = remains[0], fields.Date.end_of(remains[-1], "month")
+    slots = review["step.nursery.slot"].search([
+        ("company_id", "=", company.id), ("location_id", "=", location.id),
+        ("plan_id.order_state", "=", "sale"), ("plan_id.production_id", "!=", False),
+        ("plan_id.production_id.state", "!=", "cancel"), ("start_date", "<=", last), ("end_date", ">=", first),
+    ])
+    dates = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    expected = sum(slot.trays for day in dates for slot in slots if slot.start_date <= day <= slot.end_date)
+    assert native[1] == expected
     for groupby in ([], ["location_id"], ["period_date:day"], ["location_id", "period_date:day"]):
         rows = lines.read_group(result["domain"], measures, groupby, lazy=False)
         assert rows and sum(row["tray_qty"] for row in rows) == native[0]
-        assert sum(row["capacity_qty"] for row in rows) == native[1]
-    assert native[1] == location.step_nursery_tray_capacity * 30 * len(selected._dates()[0])
+        assert sum(row["planned_tray_qty"] for row in rows) == expected
+        assert sum(row["capacity_qty"] for row in rows) == native[2]
+    assert native[2] == location.step_nursery_tray_capacity * 30 * len(remains)
+    summary = selected.with_context(nursery_comparative=False).action_open()
+    summary_total, = lines._read_group(summary["domain"], aggregates=measures)
+    assert summary_total == native
+    print("NURSERY_OCCUPANCY_PLANNED_OK", expected)
     print("NURSERY_OCCUPANCY_PUBLIC_REPORT_OK")
 print("NURSERY_OCCUPANCY_VERIFIED", plan.greenhouse_id.id, weekly_capacity, monthly_capacity)
 env.cr.rollback()
@@ -127,4 +145,6 @@ env.cr.rollback()
     print(marker, flush=True)
     if report_case:
         assert "NURSERY_OCCUPANCY_PUBLIC_REPORT_OK" in output
+        planned, = (line for line in output.splitlines() if line.startswith("NURSERY_OCCUPANCY_PLANNED_OK "))
+        print(planned, flush=True)
         print("NURSERY_OCCUPANCY_PUBLIC_REPORT_OK", flush=True)

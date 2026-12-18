@@ -37,6 +37,7 @@
                 <field name="partner_id" optional="hide"/>
                 <field name="species_id" optional="hide"/>
                 <field name="tray_qty"/>
+                <field name="planned_tray_qty"/>
                 <field name="capacity_qty"/>
             </list>
         </field>
@@ -50,6 +51,7 @@
                 <field name="location_id" type="row"/>
                 <field name="period_date" type="col" interval="day"/>
                 <field name="tray_qty" type="measure"/>
+                <field name="planned_tray_qty" type="measure"/>
                 <field name="capacity_qty" type="measure"/>
             </pivot>
         </field>

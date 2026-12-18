@@ -459,6 +459,44 @@ class TestNursery(TransactionCase):
         self.assertEqual(action["res_model"], "stock.quant")
         self.assertTrue(action["context"]["inventory_mode"])
 
+    def test_occupancy_planned_trays_from_manufacturing_slots(self):
+        self.company.step_nursery_company = True
+        plan, other, unlinked = [self._plan() for _ in range(3)]
+        other.order_id.partner_id = self.env['res.partner'].create({'name': 'QA Cliente de otra siembra'})
+        (plan.order_id | other.order_id | unlinked.order_id).action_confirm()
+        plan.action_create_production()
+        other.action_create_production()
+        self.env['step.nursery.slot'].create([
+            {'plan_id': plan.id, 'location_id': self.location.id, 'trays': 5,
+             'start_date': '2026-12-30', 'end_date': '2027-01-02'},
+            {'plan_id': other.id, 'location_id': self.location.id, 'trays': 3,
+             'start_date': '2027-01-02', 'end_date': '2027-01-04'},
+            {'plan_id': unlinked.id, 'location_id': self.location.id, 'trays': 7,
+             'start_date': '2027-01-03', 'end_date': '2027-01-05'},
+        ])
+        wizard = self.env['step.nursery.occupancy'].create({
+            'location_id': self.location.id, 'period': 'month',
+            'date_from': '2026-12-01', 'date_to': '2027-01-31',
+        })
+        action = wizard.with_context(nursery_comparative=True).action_open()
+        lines = self.env[action['res_model']]
+        measures = ['tray_qty:sum', 'planned_tray_qty:sum', 'capacity_qty:sum']
+        total, = lines.read_group(action['domain'], measures, [], lazy=False)
+        self.assertEqual((total['tray_qty'], total['planned_tray_qty'], total['capacity_qty']), (0, 29, 600))
+        summary = wizard.action_open()
+        self.assertEqual(lines.search(summary['domain'], order='period_date').mapped('planned_tray_qty'), [10, 19])
+        wizard.write({'period': 'week', 'date_from': '2026-12-28', 'date_to': '2027-01-10'})
+        weekly = wizard.action_open()
+        self.assertEqual(lines.search(weekly['domain'], order='period_date').mapped('planned_tray_qty'), [26, 3])
+        wizard.partner_id = self.customer
+        filtered = wizard.action_open()
+        self.assertEqual(lines.search(filtered['domain'], order='period_date').mapped('planned_tray_qty'), [20, 0])
+        wizard.partner_id = False
+        wizard.species_id = self.species
+        self.assertEqual(sum(lines.search(wizard.action_open()['domain']).mapped('planned_tray_qty')), 29)
+        other.production_id.action_cancel()
+        self.assertEqual(sum(lines.search(wizard.action_open()['domain']).mapped('planned_tray_qty')), 20)
+
     def test_comparative_occupancy_public_read_group(self):
         self.company.step_nursery_company = True
         wizard = self.env['step.nursery.occupancy'].create({
