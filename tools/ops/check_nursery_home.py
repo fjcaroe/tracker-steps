@@ -9,7 +9,7 @@ from pathlib import Path
 
 from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 
-CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile"}
+CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress"}
 
 
 def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
@@ -33,7 +33,7 @@ if {revoke!r}:
 else:
     company = env["res.company"].browse({company_id}).exists()
     possible = company.user_ids & env.ref("{MODULE}.group_nursery_operator").users & env.ref("mrp.group_mrp_manager").users
-    reviewer = possible.filtered(lambda u: u.active and not u.share)[:1]
+    reviewer = possible.filtered(lambda u: u.active and not u.share and u.has_group("account.group_account_user"))[:1]
     assert company.step_nursery_company and reviewer
     review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
     root = review.ref("{MODULE}.menu_nursery_root")
@@ -49,6 +49,18 @@ else:
     assert review["step.nursery.event"]._fields["bench_id"].comodel_name == "stock.location"
     metrics = review["step.nursery.operational.panel"].get_home_overview()
     assert set(("plans", "trays", "without_production", "materials_consumed", "materials_over_standard")) <= metrics.keys()
+    assert metrics["executive_allowed"]
+    summary = review["step.nursery.operational.panel"].get_executive_overview()
+    assert {{"amounts", "sales_ranking", "margin_ranking", "budget", "cost"}} <= summary.keys()
+    progress = review.ref("{MODULE}.menu_nursery_progress")
+    operations = review.ref("{MODULE}.menu_nursery_operations")
+    assert progress.id in review["ir.ui.menu"].load_menus(False)[operations.id]["children"]
+    production = review["mrp.production"]
+    list_arch = etree.fromstring(production.get_view(view_id=progress.action.view_id.id, view_type="list")["arch"])
+    assert list_arch.xpath("//field[@name='step_nursery_current_workorder_id']")
+    assert list_arch.xpath("//field[@name='step_nursery_progress_pct']")
+    form_arch = etree.fromstring(production.get_view(view_type="form")["arch"])
+    assert form_arch.xpath("//page[@name='step_nursery']//field[@name='step_nursery_current_workorder_id']")
     plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)
     assert plan
     path = f"/odoo/action-{{home.id}}?cids={{company.id}}"

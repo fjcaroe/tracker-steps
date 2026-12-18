@@ -61,6 +61,56 @@ class TestNursery(TransactionCase):
         self.assertEqual(start.parent_id, root)
         self.assertEqual(root.child_id.sorted("sequence")[:1], start)
 
+    def test_executive_summary_includes_confirmed_sales_and_cost_coverage(self):
+        self.company.step_nursery_company = True
+        self.seed.standard_price = 2
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.order_id.date_order = datetime(2050, 1, 15, 15)
+        plan.action_create_production()
+        panel = self.env["step.nursery.operational.panel"]
+        day = fields.Date.to_date("2050-01-15")
+        expected_cost = sum(plan.production_id.move_raw_ids.mapped("step_nursery_standard_component_total"))
+        summary = panel._executive_totals(day, day)["amounts"]
+        self.assertEqual(summary["sales"], plan.sale_line_id.price_subtotal)
+        self.assertEqual(summary["budget"], expected_cost)
+        self.assertEqual(summary["unplanned"], 0)
+        self.assertAlmostEqual(summary["margin"], summary["sales"] - expected_cost)
+        other = self._plan(quantity=250)
+        other.order_id.action_confirm()
+        other.order_id.date_order = datetime(2050, 1, 15, 15)
+        summary = panel._executive_totals(day, day)["amounts"]
+        self.assertEqual(summary["sales"], sum((plan | other).sale_line_id.mapped("price_subtotal")))
+        self.assertEqual(summary["unplanned"], 1)
+        self.assertIsNone(summary["margin"])
+
+    def test_production_progress_follows_native_workorders(self):
+        self.company.step_nursery_company = True
+        center = self.env["mrp.workcenter"].create({"name": "QA Seguimiento", "company_id": self.company.id})
+        prepare, grow = self.env["mrp.routing.workcenter"].create([
+            {"name": "Preparar", "workcenter_id": center.id, "bom_id": self.bom.id,
+             "sequence": 10, "step_nursery_days": 2},
+            {"name": "Desarrollar", "workcenter_id": center.id, "bom_id": self.bom.id,
+             "sequence": 20, "step_nursery_days": 3},
+        ])
+        self.cycle.operation_ids = prepare | grow
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        production = plan.production_id
+        first = production.workorder_ids.filtered(lambda order: order.operation_id == prepare)
+        second = production.workorder_ids.filtered(lambda order: order.operation_id == grow)
+        self.assertEqual(production.step_nursery_current_workorder_id, first)
+        self.assertEqual(production.step_nursery_workorders_total, 2)
+        self.assertEqual(production.step_nursery_progress_partner_ids, self.customer)
+        self.assertEqual(production.step_nursery_stage_end, plan.stage_ids[0].end_date)
+        self.assertEqual(production.step_nursery_progress_pct, 0)
+        first.state = "done"
+        self.assertEqual(production.step_nursery_current_workorder_id, second)
+        self.assertEqual(production.step_nursery_workorders_done, 1)
+        self.assertEqual(production.step_nursery_progress_pct, 50)
+        self.assertEqual(production.step_nursery_stage_end, plan.stage_ids[1].end_date)
+
     def test_sowing_from_order_without_increasing_commitment(self):
         plan = self._plan()
         plan.sale_line_id.order_id.action_confirm()

@@ -98,3 +98,22 @@
         .o_step_nursery_home_title img { width: 42px; height: 42px; }
     }
 }
+
+.o_step_nursery_executive {
+    margin-top: 20px;
+    .o_step_nursery_exec_header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: end; margin-bottom: 16px; }
+    h2 { font-size: 1.4rem; margin-bottom: 3px; }
+    .o_step_nursery_exec_filters, .o_step_nursery_exec_links { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+    .o_step_nursery_exec_filters label { font-size: .8rem; font-weight: 600; }
+    .o_step_nursery_exec_metrics, .o_step_nursery_exec_rankings { display: grid; gap: 16px; margin-bottom: 16px; }
+    .o_step_nursery_exec_metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .o_step_nursery_exec_rankings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .o_step_nursery_exec_metrics article { color: #183d32; background: #fff; border: 1px solid #d8e3da; border-radius: 14px; padding: 20px; }
+    h3 { font-size: .95rem; font-weight: 600; }
+    strong { font-size: clamp(1.35rem, 3vw, 2rem); font-variant-numeric: tabular-nums; display: block; margin: 10px 0; }
+    small { color: #426553; }
+    th { font-weight: 500; }
+    @media (max-width: 720px) {
+        .o_step_nursery_exec_metrics, .o_step_nursery_exec_rankings { grid-template-columns: 1fr; }
+    }
+}

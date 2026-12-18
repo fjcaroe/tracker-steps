@@ -1,0 +1,78 @@
+<odoo>
+    <record id="view_nursery_progress_list" model="ir.ui.view">
+        <field name="name">mrp.production.nursery.progress.list</field>
+        <field name="model">mrp.production</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="step_nursery_stage_delay &gt; 0">
+                <field name="name" string="Orden de fabricación"/>
+                <field name="product_id"/>
+                <field name="lot_producing_id" string="Lote"/>
+                <field name="step_nursery_progress_partner_ids" widget="many2many_tags"/>
+                <field name="step_nursery_progress_location_ids" widget="many2many_tags"/>
+                <field name="step_nursery_current_workorder_id"/>
+                <field name="step_nursery_progress_pct" widget="progressbar"/>
+                <field name="step_nursery_stage_days_elapsed"/>
+                <field name="step_nursery_stage_end"/>
+                <field name="step_nursery_days_remaining"/>
+                <field name="step_nursery_stage_delay"/>
+                <field name="step_nursery_delivery_date"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_progress_search" model="ir.ui.view">
+        <field name="name">mrp.production.nursery.progress.search</field>
+        <field name="model">mrp.production</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="product_id"/>
+                <field name="lot_producing_id"/>
+                <field name="sale_line_id"/>
+                <filter name="open_orders" string="Órdenes abiertas" domain="[('state', 'not in', ['done', 'cancel'])]"/>
+                <filter name="finished_orders" string="Terminadas" domain="[('state', '=', 'done')]"/>
+                <group string="Agrupar por" expand="0">
+                    <filter name="product" string="Producto" context="{'group_by': 'product_id'}"/>
+                    <filter name="state" string="Estado" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_nursery_progress" model="ir.actions.act_window">
+        <field name="name">Seguimiento de producción</field>
+        <field name="res_model">mrp.production</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_nursery_progress_list"/>
+        <field name="search_view_id" ref="view_nursery_progress_search"/>
+        <field name="domain">[('company_id.step_nursery_company', '=', True), ('step_is_nursery_manufacturing', '=', True), ('state', '!=', 'cancel')]</field>
+        <field name="context">{'search_default_open_orders': 1, 'create': False}</field>
+    </record>
+    <menuitem id="menu_nursery_progress" name="Seguimiento de producción" parent="menu_nursery_operations"
+              action="action_nursery_progress" groups="mrp.group_mrp_user" sequence="16"/>
+    <record id="view_nursery_progress_form_extension" model="ir.ui.view">
+        <field name="name">mrp.production.form.nursery.progress</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="view_nursery_mrp_production"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='step_nursery']/group[1]" position="after">
+                <group string="Seguimiento de la partida" invisible="not step_is_nursery_manufacturing">
+                    <group>
+                        <field name="step_nursery_current_workorder_id"/>
+                        <field name="step_nursery_workorders_done"/>
+                        <field name="step_nursery_workorders_total"/>
+                        <field name="step_nursery_progress_pct" widget="progressbar"/>
+                        <field name="step_nursery_progress_location_ids" widget="many2many_tags"/>
+                    </group>
+                    <group>
+                        <field name="step_nursery_stage_days_elapsed" invisible="not step_nursery_current_workorder_id"/>
+                        <field name="step_nursery_stage_end"/>
+                        <field name="step_nursery_days_remaining" invisible="not step_nursery_stage_end"/>
+                        <field name="step_nursery_stage_delay" invisible="not step_nursery_stage_end"/>
+                        <field name="step_nursery_delivery_date"/>
+                        <field name="step_nursery_progress_partner_ids" widget="many2many_tags"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

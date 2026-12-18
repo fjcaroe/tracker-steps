@@ -25,6 +25,14 @@ async function main() {
     try {
         await open();
         assert.equal(await home.getByRole("heading", { level: 1 }).innerText(), "Operación de vivero");
+        await home.locator(".o_step_nursery_exec_metrics article").first().waitFor();
+        assert.equal(await home.locator(".o_step_nursery_exec_metrics article").count(), 3);
+        assert(await home.getByRole("heading", { name: "Productos con mayores ventas", exact: true }).isVisible());
+        assert(await home.getByRole("heading", { name: "Productos con mayor margen previsto", exact: true }).isVisible());
+        await home.getByRole("button", { name: "Aplicar", exact: true }).click();
+        await home.getByRole("button", { name: "Aplicar", exact: true }).waitFor();
+        await page.screenshot({ path: path.join(output, "resumen-ejecutivo.png") });
+        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
         assert.equal(await home.locator(".o_step_nursery_home_metrics dd").count(), 5);
         assert.equal(await home.locator(".o_step_nursery_home_hero").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(23, 63, 51)");
         assert.equal(await home.locator(".o_step_nursery_home_grid").evaluate(el => getComputedStyle(el).display), "grid");
@@ -33,6 +41,11 @@ async function main() {
         assert(await home.getByRole("heading", { name: "Operaciones", exact: true }).isVisible());
         assert(await home.getByRole("button", { name: "Planes de siembra", exact: true }).isVisible());
         await page.screenshot({ path: path.join(output, "inicio-vivero.png") });
+        await home.getByRole("button", { name: "Seguimiento de producción", exact: true }).click();
+        await page.locator('.o_list_view th[data-name="step_nursery_current_workorder_id"]').waitFor();
+        await page.screenshot({ path: path.join(output, "seguimiento-produccion.png") });
+        await open();
+        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
         await home.getByRole("button", { name: "Planes de siembra", exact: true }).click();
         await page.locator(".o_step_nursery_overview").waitFor();
         await page.locator(".o_list_view .o_data_row").first().waitFor();
@@ -48,7 +61,7 @@ async function main() {
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
             target: request.database,
-            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile"],
+            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress"],
         }));
         console.log("NURSERY_HOME_BROWSER_OK");
     } finally {

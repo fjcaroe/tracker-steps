@@ -33,7 +33,10 @@ class NurseryHome extends Component {
         this.menu = useService("menu");
         this.company = useService("company").currentCompany;
         this.orm = useService("orm");
-        this.state = useState({ data: null, error: false });
+        this.state = useState({
+            data: null, error: false, mode: "operation", executive: null,
+            executiveError: false, loading: false, first: "", last: "",
+        });
         onWillStart(() => this.loadOverview());
     }
 
@@ -41,9 +44,47 @@ class NurseryHome extends Component {
         this.state.error = false;
         try {
             this.state.data = await this.orm.call("step.nursery.operational.panel", "get_home_overview", []);
+            if (this.state.data.executive_allowed) {
+                this.state.mode = "executive";
+                await this.loadExecutive();
+            }
         } catch {
             this.state.error = true;
         }
+    }
+
+    async loadExecutive() {
+        this.state.loading = true;
+        this.state.executiveError = false;
+        try {
+            const result = await this.orm.call("step.nursery.operational.panel", "get_executive_overview", [
+                this.state.first || false, this.state.last || false,
+            ]);
+            this.state.executive = result;
+            this.state.first = result.date_from;
+            this.state.last = result.date_to;
+        } catch {
+            this.state.executiveError = true;
+        } finally {
+            this.state.loading = false;
+        }
+    }
+
+    get executiveMode() {
+        return this.state.mode === "executive" && this.state.data?.executive_allowed;
+    }
+
+    toggleMode() {
+        this.state.mode = this.executiveMode ? "operation" : "executive";
+    }
+
+    get executiveLinks() {
+        const names = new Set([
+            "step_nursery_operations.menu_nursery_forecast",
+            "step_nursery_operations.menu_nursery_budget_report",
+            "step_nursery_operations.menu_nursery_operational_panel",
+        ]);
+        return this.menu.getAll().filter(menu => names.has(menu.xmlid) && menu.actionID);
     }
 
     get app() {

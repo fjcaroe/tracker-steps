@@ -11,7 +11,10 @@
                             <h1>Operación de vivero</h1>
                         </div>
                     </div>
-                    <dl t-if="state.data" class="o_step_nursery_home_metrics">
+                    <button t-if="state.data?.executive_allowed" type="button" t-on-click="toggleMode" class="btn btn-outline-light">
+                        <t t-esc="executiveMode ? 'Vista operacional' : 'Resumen ejecutivo'"/>
+                    </button>
+                    <dl t-if="state.data &amp;&amp; !executiveMode" class="o_step_nursery_home_metrics">
                         <div><dt>Planes abiertos</dt><dd t-esc="formatCount(state.data.plans)"/></div>
                         <div><dt>Bandejas previstas</dt><dd t-esc="formatCount(state.data.trays)"/></div>
                         <div><dt>Planes sin orden</dt><dd t-esc="formatCount(state.data.without_production)"/></div>
@@ -23,7 +26,52 @@
                         <button type="button" class="btn btn-sm btn-light" t-on-click="loadOverview">Reintentar</button>
                     </div>
                 </header>
-                <div class="o_step_nursery_home_grid">
+                <section t-if="executiveMode" class="o_step_nursery_executive">
+                    <div class="o_step_nursery_exec_header">
+                        <div>
+                            <h2>Resumen ejecutivo</h2>
+                            <small>Pedidos confirmados en el período, facturas y costos acumulados a la fecha.</small>
+                        </div>
+                        <div class="o_step_nursery_exec_filters">
+                            <label>Desde <input type="date" class="form-control" t-model="state.first"/></label>
+                            <label>Hasta <input type="date" class="form-control" t-model="state.last"/></label>
+                            <button class="btn btn-primary" t-on-click="loadExecutive" t-att-disabled="state.loading">Aplicar</button>
+                        </div>
+                    </div>
+                    <div t-if="state.executiveError" class="alert alert-warning" role="status">No se pudo calcular el resumen. Revise las fechas o reintente.</div>
+                    <t t-if="state.executive &amp;&amp; !state.executiveError">
+                        <t t-set="summary" t-value="state.executive"/>
+                        <div t-if="summary.unplanned || summary.ambiguous || summary.excluded_invoices" class="alert alert-info">
+                            El margen previsto requiere cobertura de costos completa. Líneas sin fabricación: <t t-esc="summary.unplanned"/>.
+                            Órdenes con vínculo compartido: <t t-esc="summary.ambiguous"/>.
+                            Líneas facturadas sin asignación única al período: <t t-esc="summary.excluded_invoices"/>.
+                        </div>
+                        <div class="o_step_nursery_exec_metrics">
+                            <article><h3>Ventas netas confirmadas</h3><strong t-esc="summary.sales"/><small>Facturado <t t-esc="summary.invoiced"/></small></article>
+                            <article><h3>Costos incurridos</h3><strong t-esc="summary.cost"/><small>Presupuesto <t t-esc="summary.budget"/> · Desviación <t t-esc="summary.cost_deviation"/></small></article>
+                            <article><h3>Margen previsto</h3><strong t-esc="summary.margin"/><small><t t-esc="summary.margin_pct"/> · Facturado menos costos <t t-esc="summary.actual_margin"/></small></article>
+                        </div>
+                        <div class="o_step_nursery_exec_rankings">
+                            <article class="o_step_nursery_home_card">
+                                <h2>Productos con mayores ventas</h2>
+                                <table class="table table-sm mb-0" t-if="summary.sales_ranking.length">
+                                    <tbody><tr t-foreach="summary.sales_ranking" t-as="row" t-key="row.product_id"><th scope="row" t-esc="row.product"/><td class="text-end" t-esc="row.sales_display"/></tr></tbody>
+                                </table><p t-else="" class="text-muted">Sin ventas en el período.</p>
+                            </article>
+                            <article class="o_step_nursery_home_card">
+                                <h2>Productos con mayor margen previsto</h2>
+                                <table class="table table-sm mb-0" t-if="summary.margin_ranking.length">
+                                    <tbody><tr t-foreach="summary.margin_ranking" t-as="row" t-key="row.product_id"><th scope="row" t-esc="row.product"/><td class="text-end" t-esc="row.margin_display"/><td class="text-end" t-esc="row.margin_pct"/></tr></tbody>
+                                </table><p t-else="" class="text-muted">Sin costos presupuestados completos en el período.</p>
+                            </article>
+                        </div>
+                    </t>
+                    <div class="o_step_nursery_exec_links">
+                        <button t-foreach="executiveLinks" t-as="link" t-key="link.id" class="btn btn-outline-secondary"
+                                t-on-click="() => this.openMenu(link.id)" t-esc="link.name"/>
+                    </div>
+                </section>
+                <div t-else="" class="o_step_nursery_home_grid">
                     <section t-foreach="sections" t-as="section" t-key="section.id" class="o_step_nursery_home_card">
                         <h2><span class="o_step_nursery_home_icon"><i t-att-class="'fa ' + section.icon" aria-hidden="true"/></span><t t-esc="section.name"/></h2>
                         <ul>
