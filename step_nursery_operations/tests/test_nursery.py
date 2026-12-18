@@ -575,10 +575,18 @@ class TestNursery(TransactionCase):
         greenhouse = self.location.copy({"name": "QA Invernadero", "step_nursery_capacity_stage": "grow",
                                         "step_nursery_tray_capacity": 250000})
         self.cycle.write({"chamber_days": 3, "growing_days": 25})
-        species = self.species.copy({"name": "QA Brócoli"})
+        species = self.env["step.especie"].create({
+            "name": "QA Brócoli", "type_especie": "frutal", "group_especie": "baya",
+        })
         second_tray = self.tray.copy({"name": "QA Bandeja 200"})
-        self.cycle.copy({"species_id": species.id, "chamber_days": 4, "growing_days": 26})
-        self.cycle.copy({"tray_id": second_tray.id, "chamber_days": 3, "growing_days": 28})
+        self.env["step.nursery.cycle"].create([
+            {"name": "QA Ciclo alternativo", "species_id": species.id, "season_id": self.season.id,
+             "cycle_days": 30, "extra_pct": 10, "tray_id": self.tray.id, "cells_per_tray": 128,
+             "chamber_days": 4, "growing_days": 26},
+            {"name": "QA Ciclo bandeja 200", "species_id": self.species.id, "season_id": self.season.id,
+             "cycle_days": 31, "extra_pct": 10, "tray_id": second_tray.id, "cells_per_tray": 200,
+             "chamber_days": 3, "growing_days": 28},
+        ])
         wizard = self.env["step.nursery.occupancy"].create({
             "season_id": self.season.id, "period": "month",
             "date_from": self.delivery.date(), "date_to": self.delivery.date(),

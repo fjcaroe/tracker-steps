@@ -78,7 +78,9 @@ if not {live!r}:
         and row.species_id == plan.cycle_id.species_id and row.location_id == plan.greenhouse_id
     )
     comparative = wizard.with_context(nursery_comparative=True).action_open()
-    detail = wizard.line_ids.filtered(lambda row: row.line_kind == "detail")[:1]
+    detail = wizard.line_ids.filtered(lambda row: row.line_kind == "detail"
+                                      and row.partner_id == plan.partner_id
+                                      and row.species_id == plan.cycle_id.species_id)[:1]
     other_partner = review["res.partner"].search([("id", "!=", detail.partner_id.id)], limit=1)
     lines.with_context(nursery_occupancy_build=_OCCUPANCY_BUILD).create({{
         "wizard_id": wizard.id, "line_kind": "detail", "period_date": detail.period_date,
@@ -150,7 +152,7 @@ if {report_case!r}:
     selected.location_id = False
     result_all = selected.action_open()
     for stage_name, duration in (("germination", "chamber_days"), ("grow", "growing_days")):
-        all_capacity, = lines._read_group(result_all["domain"] + [("stage", "=", stage_name)],
+        (all_capacity,), = lines._read_group(result_all["domain"] + [("stage", "=", stage_name)],
                                          aggregates=["capacity_qty:sum"])
         print("NURSERY_MIX_STAGE", stage_name, all_capacity)
     selected.mix_mode = "custom"
@@ -162,7 +164,7 @@ if {report_case!r}:
         mix[:1].percentage = 100
     custom = selected.action_open()
     for stage_name in ("germination", "grow"):
-        value, = lines._read_group(custom["domain"] + [("stage", "=", stage_name)], aggregates=["capacity_qty:sum"])
+        (value,), = lines._read_group(custom["domain"] + [("stage", "=", stage_name)], aggregates=["capacity_qty:sum"])
         assert value > 0
         print("NURSERY_CUSTOM_STAGE", stage_name, value)
     selected.write({{"mix_mode": "equal", "location_id": location.id}})
@@ -184,3 +186,6 @@ env.cr.rollback()
         planned, = (line for line in output.splitlines() if line.startswith("NURSERY_OCCUPANCY_PLANNED_OK "))
         print(planned, flush=True)
         print("NURSERY_OCCUPANCY_PUBLIC_REPORT_OK", flush=True)
+        for line in output.splitlines():
+            if line.startswith(("NURSERY_MIX_CAPACITY ", "NURSERY_MIX_STAGE ", "NURSERY_CUSTOM_STAGE ")):
+                print(line, flush=True)
