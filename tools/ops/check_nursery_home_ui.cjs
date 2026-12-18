@@ -64,7 +64,7 @@ async function main() {
         await showOperations();
         await home.getByRole("button", { name: "Programa de ventas", exact: true }).click();
         await page.locator('.o_list_view th[data-name="series_code"]').waitFor();
-        await page.getByRole("button", { name: "Nuevo", exact: true }).click();
+        await page.locator(".o_list_view .o_list_button_add, .o_control_panel .o_list_button_add").first().click();
         await page.locator('.o_form_view .o_field_widget[name="generic"]').waitFor();
         assert(await page.locator('.o_form_view .o_field_widget[name="species_id"]').isVisible());
         assert(await page.getByRole("button", { name: "Agregar producto y semanas", exact: true }).isVisible());
