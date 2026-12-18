@@ -19,14 +19,16 @@ from move_ecoplantas_to_development import (
 MODULE = "step_nursery_operations"
 ODOO = "/opt/odoo18/odoo-bin"
 CANONICAL_UPGRADE = str(HERE / "run_canonical_fruit_upgrade.py")
-NATIVE_REFRESH_TABLES = ("purchase_order", "sale_order", "sale_order_line", "stock_quant", "stock_lot")
+AUDIT_REFRESH_TABLES = ("purchase_order", "sale_order", "sale_order_line", "stock_quant", "stock_lot", "step_nursery_plan")
 
 
 def historical_audit(database, rows):
-    """Capture native audit fields separately from the historical business data."""
+    """Capture audit stamps refreshed by stored field recomputations during upgrades."""
     metadata = dict(rows)
     audit = {}
-    for table in NATIVE_REFRESH_TABLES:
+    for table in AUDIT_REFRESH_TABLES:
+        if table not in rows:
+            continue
         info = rows[table]
         metadata[table] = dict(info, columns=[column for column in info["columns"]
                                              if column not in ("write_uid", "write_date")])
@@ -34,17 +36,18 @@ def historical_audit(database, rows):
             SELECT coalesce(json_agg(json_build_array(id, write_uid, write_date)), '[]')
             FROM {table} WHERE id <= {info['max_id']}
         """)
-    return snapshot(database, metadata), audit
+    return snapshot(database, metadata, tables=tuple(metadata)), audit
 
 
 def restore_historical_audit(database, business, audit):
     """Restore cache-refresh stamps after confirming no original business value moved."""
-    actual = snapshot(database, business)
+    actual = snapshot(database, business, tables=tuple(business))
     assert actual == business, "Changed existing business fields: " + ", ".join(
         table for table in business if business[table] != actual[table]
     )
     statements = ["BEGIN;"]
-    for table in NATIVE_REFRESH_TABLES:
+    for table in audit:
+        assert table in AUDIT_REFRESH_TABLES
         expected = json.dumps(json.loads(audit[table]), separators=(",", ":"))
         assert "'" not in expected
         statements.append(f"""
@@ -121,7 +124,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             uuid = "SELECT value FROM ir_config_parameter WHERE key='database.uuid'"
             assert query(db, uuid) != query(TARGET["database"], uuid)
             rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
-            business, audit = historical_audit(db, {name: data for name, data in rows.items() if name in TABLES})
+            business, audit = historical_audit(db, rows)
             install = ",".join(upgrade_modules) if upgrade_modules else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
             odoo(conf, db, os_user, CANONICAL_UPGRADE if upgrade_modules else ODOO, stage / "test.log",
                  args=("-u" if upgrade_modules else "-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))

@@ -175,7 +175,7 @@ def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TAB
         run("pg_restore", "--file=/dev/null", backup / "development.dump")
         store_copy(cfg, db, backup / "development-filestore")
         rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
-        business, audit = historical_audit(db, snapshot(db))
+        business, audit = historical_audit(db, rows)
         put_overlay(cfg, release)
         write_config(cfg, conf)
         odoo(conf, db, user, CANONICAL_UPGRADE, backup / "upgrade.log",
