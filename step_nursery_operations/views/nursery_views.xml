@@ -111,9 +111,9 @@
                     <page string="Ocupación">
                         <group>
                             <field name="chamber_id" readonly="slot_ids"
-                                   domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
+                                   domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0), '|', ('location_id', '=', False), ('location_id.step_nursery_tray_capacity', '&lt;=', 0)]"/>
                             <field name="greenhouse_id" readonly="slot_ids"
-                                   domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
+                                   domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0), '|', ('location_id', '=', False), ('location_id.step_nursery_tray_capacity', '&lt;=', 0)]"/>
                             <field name="bench_id" readonly="not greenhouse_id"
                                    domain="[('location_id', '=', greenhouse_id), ('usage', '=', 'internal'), ('company_id', '=', company_id)]"
                                    context="{'default_location_id': greenhouse_id, 'default_usage': 'internal', 'default_company_id': company_id}"
@@ -122,7 +122,7 @@
                         <field name="slot_ids">
                             <list editable="bottom" decoration-danger="over_capacity">
                                 <field name="operation_id" domain="[('bom_id', '=', parent.bom_id)]"/>
-                                <field name="location_id" domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
+                                <field name="location_id" domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0), '|', ('location_id', '=', False), ('location_id.step_nursery_tray_capacity', '&lt;=', 0)]"/>
                                 <field name="bench_id" readonly="not location_id"
                                        domain="[('location_id', '=', location_id), ('usage', '=', 'internal'), ('company_id', '=', parent.company_id)]"
                                        context="{'default_location_id': location_id, 'default_usage': 'internal', 'default_company_id': parent.company_id}"

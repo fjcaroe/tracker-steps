@@ -1,0 +1,56 @@
+/** Browser verification through a temporary existing reviewer session. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+async function main() {
+    const request = JSON.parse(fs.readFileSync(0, "utf8"));
+    const [executablePath, output, localPort] = process.argv.slice(2);
+    assert(path.isAbsolute(output));
+    const origin = localPort ? `http://127.0.0.1:${localPort}` : request.origin;
+    assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || origin === "https://desarrollo.stepsapp.cl");
+    fs.mkdirSync(output, { recursive: true });
+    const browser = await chromium.launch({ executablePath, headless: true });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 940 } });
+    page.setDefaultTimeout(65000);
+    await page.context().addCookies([{ name: "session_id", value: request.session_id, url: origin, httpOnly: true }]);
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const home = page.locator(".o_step_nursery_home");
+    const open = async () => {
+        await page.goto(new URL(request.path, origin).href, { waitUntil: "domcontentloaded", timeout: 120000 });
+        await home.waitFor({ timeout: 120000 });
+    };
+    try {
+        await open();
+        assert.equal(await home.getByRole("heading", { level: 1 }).innerText(), "Operación de vivero");
+        assert.equal(await home.locator(".o_step_nursery_home_metrics dd").count(), 3);
+        assert(await home.getByRole("heading", { name: "Planificación", exact: true }).isVisible());
+        assert(await home.getByRole("heading", { name: "Operaciones", exact: true }).isVisible());
+        assert(await home.getByRole("button", { name: "Planes de siembra", exact: true }).isVisible());
+        await page.screenshot({ path: path.join(output, "inicio-vivero.png") });
+        await home.getByRole("button", { name: "Planes de siembra", exact: true }).click();
+        await page.locator(".o_step_nursery_overview").waitFor();
+        await page.locator(".o_list_view .o_data_row").first().waitFor();
+        await page.locator(".o_list_view .o_data_row").first().click();
+        await page.getByRole("tab", { name: "Ocupación", exact: true }).click();
+        await page.locator('.o_field_widget[name="bench_id"]').first().waitFor();
+        assert(await page.locator('.o_field_widget[name="slot_ids"] th[data-name="bench_id"]').isVisible());
+        await page.screenshot({ path: path.join(output, "mesones-vivero.png") });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await open();
+        assert(await home.evaluate(el => el.scrollWidth <= el.clientWidth + 2));
+        await page.screenshot({ path: path.join(output, "inicio-vivero-movil.png"), fullPage: true });
+        assert.deepEqual(errors, []);
+        fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
+            target: request.database,
+            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile"],
+        }));
+        console.log("NURSERY_HOME_BROWSER_OK");
+    } finally {
+        await browser.close();
+    }
+}
+
+main().catch(error => { console.error(error.message); process.exitCode = 1; });

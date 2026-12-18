@@ -1,0 +1,106 @@
+"""Verify the nursery home and native bench fields under an existing reviewer."""
+import json
+import os
+import pwd
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+from release_nursery_review import MODULE, ODOO, PORTAL, odoo
+
+CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile"}
+
+
+def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
+    secret = stage / ("home-qa-session.json" if port else "home-live-session.json")
+    if not revoke:
+        account = pwd.getpwnam(user)
+        with secret.open("x"):
+            secret.chmod(0o600)
+        os.chown(secret, account.pw_uid, account.pw_gid)
+    source = f"""
+import json
+from pathlib import Path
+from lxml import etree
+from odoo import http
+file = Path({str(secret)!r})
+if {revoke!r}:
+    if file.stat().st_size:
+        browser_session = http.root.session_store.get(json.loads(file.read_text())["session_id"])
+        if browser_session.get("db") == env.cr.dbname:
+            http.root.session_store.delete(browser_session)
+else:
+    company = env["res.company"].browse({company_id}).exists()
+    possible = company.user_ids & env.ref("{MODULE}.group_nursery_operator").users & env.ref("mrp.group_mrp_manager").users
+    reviewer = possible.filtered(lambda u: u.active and not u.share)[:1]
+    assert company.step_nursery_company and reviewer
+    review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+    root = review.ref("{MODULE}.menu_nursery_root")
+    start = review.ref("{MODULE}.menu_nursery_home")
+    home = review.ref("{MODULE}.action_nursery_home")
+    assert root.action == start.action == home and home.tag == "step_nursery_home"
+    assert start.id in review["ir.ui.menu"].load_menus(False)[root.id]["children"]
+    plan_model = review["step.nursery.plan"]
+    view = etree.fromstring(plan_model.get_view(view_id=review.ref("{MODULE}.view_nursery_plan_form").id,
+                                              view_type="form")["arch"])
+    assert view.xpath("//field[@name='bench_id'][not(ancestor::field[@name='slot_ids'])]")
+    assert view.xpath("//field[@name='slot_ids']//field[@name='bench_id']")
+    assert review["step.nursery.event"]._fields["bench_id"].comodel_name == "stock.location"
+    metrics = plan_model.get_nursery_overview()
+    assert set(("plans", "trays", "without_production")) <= metrics.keys()
+    plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)
+    assert plan
+    path = f"/odoo/action-{{home.id}}?cids={{company.id}}"
+    browser_session = http.root.session_store.new()
+    browser_session.update({{"db": env.cr.dbname, "uid": reviewer.id, "login": reviewer.login,
+        "context": dict(reviewer.with_user(reviewer).context_get(), allowed_company_ids=company.ids),
+        "session_token": reviewer._compute_session_token(browser_session.sid)}})
+    http.root.session_store.save(browser_session)
+    file.write_text(json.dumps({{"session_id": browser_session.sid, "company": company.id, "database": env.cr.dbname,
+                                "origin": {"http://127.0.0.1:" + str(port) if port else PORTAL!r},
+                                "path": path, "plan_id": plan.id, "counts": metrics}}))
+    print("NURSERY_HOME_FORM_OK")
+env.cr.rollback()
+"""
+    log = stage / (secret.stem + ("-revoke.log" if revoke else "-session.log"))
+    result = odoo(conf, db, user, ODOO, log, source)
+    if revoke:
+        secret.unlink()
+    else:
+        assert "NURSERY_HOME_FORM_OK" in result
+        print("NURSERY_HOME_FORM_OK", flush=True)
+
+
+def browse_copy(conf, db, user, stage, company_id, port):
+    session(conf, db, user, stage, company_id, port=port)
+    proof_path = stage / "home-browser-proof.json"
+    ready = stage / "home-browser-port"
+    with (stage / "home-browser-server.log").open("w") as log:
+        server = subprocess.Popen(
+            ["sudo", "-u", user, "/usr/bin/python3.10", ODOO, "-c", str(conf), "-d", db],
+            stdout=log, stderr=subprocess.STDOUT, cwd="/tmp", start_new_session=True,
+        )
+        try:
+            ready.write_text(str(port))
+            print("NURSERY_HOME_BROWSER_READY", port, flush=True)
+            for _ in range(180):
+                assert server.poll() is None, "QA browser server exited"
+                if proof_path.is_file():
+                    proof = json.loads(proof_path.read_text())
+                    assert proof["target"] == db and CHECKS <= set(proof["passed"])
+                    return proof
+                time.sleep(5)
+            raise TimeoutError("Home browser verification was not received")
+        finally:
+            try:
+                if server.poll() is None:
+                    os.killpg(server.pid, signal.SIGTERM)
+                    try:
+                        server.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(server.pid, signal.SIGKILL)
+                        server.wait(timeout=10)
+            finally:
+                session(conf, db, user, stage, company_id, port=port, revoke=True)
+                ready.unlink(missing_ok=True)

@@ -136,6 +136,7 @@ def main():
     parser.add_argument("--company-id", type=int, required=True)
     parser.add_argument("--order-id", type=int)
     parser.add_argument("--occupancy-only", action="store_true")
+    parser.add_argument("--home-review", action="store_true")
     parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
     if not args.occupancy_only and not args.order_id:
@@ -145,6 +146,9 @@ def main():
         location, start, stop = args.occupancy_case
         report_case = (int(location), date.fromisoformat(start).isoformat(), date.fromisoformat(stop).isoformat())
     checks = OCCUPANCY_CHECKS if args.occupancy_only else CHECKS
+    if args.home_review:
+        from check_nursery_home import CHECKS as HOME_CHECKS, browse_copy, session
+        checks = checks | HOME_CHECKS
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
     assert os.path.ismount("/srv/odoo-data")
@@ -157,6 +161,11 @@ def main():
                 "occupancy_check_sha256": file_hash(Path(__file__).with_name("check_nursery_occupancy.py")),
                 "occupancy_only": args.occupancy_only, "occupancy_case": list(report_case) if report_case else None}
 
+    if args.home_review:
+        identity["home_review"] = True
+        identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
+        identity["home_browser_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home_ui.cjs"))
+
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         assert_idle()
@@ -167,6 +176,8 @@ def main():
                 if not args.occupancy_only:
                     verify(config, database, user, work, args.company_id, args.order_id, live=False)
                 verify_occupancy(config, database, user, work, args.company_id, live=False, report_case=report_case)
+                if args.home_review:
+                    browse_copy(config, database, user, work, args.company_id, _port)
                 assert modules(DATABASE) == installed
                 return {"passed": sorted(checks), "source_modules": installed, **identity}
 
@@ -187,6 +198,8 @@ def main():
         if not args.occupancy_only:
             verify(config, DATABASE, user, stage, args.company_id, args.order_id, live=True)
         verify_occupancy(config, DATABASE, user, stage, args.company_id, live=True, report_case=report_case)
+        if args.home_review:
+            session(config, DATABASE, user, stage, args.company_id)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)
 
 
