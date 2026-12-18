@@ -459,6 +459,59 @@ class TestNursery(TransactionCase):
         self.assertEqual(action["res_model"], "stock.quant")
         self.assertTrue(action["context"]["inventory_mode"])
 
+    def test_forecast_budget_reports_use_planned_dates_and_source_totals(self):
+        self.company.step_nursery_company = True
+        self.env.user.write({'groups_id': [Command.link(self.env.ref('step_nursery_operations.group_nursery_operator').id),
+                                           Command.link(self.env.ref('account.group_account_user').id)]})
+        center = self.env['mrp.workcenter'].create({'name': 'QA Presupuesto', 'company_id': self.company.id})
+        operation = self.env['mrp.routing.workcenter'].create({
+            'name': 'QA Desarrollo', 'workcenter_id': center.id, 'bom_id': self.bom.id,
+            'step_nursery_days': 40, 'step_nursery_standard_tray_cost': 50,
+        })
+        self.cycle.operation_ids = operation
+        self.bom.bom_line_ids = [Command.create({'product_id': self.tray.id, 'product_qty': 1})]
+        self.seed.standard_price = 2
+        self.tray.standard_price = 3
+        plan = self._plan(delivery=datetime(2027, 2, 3, 13))
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        mo.date_start = datetime(2027, 1, 10, 12)
+        seed_move = mo.move_raw_ids.filtered(lambda move: move.product_id == self.seed)
+        seed_move.operation_id = operation
+        forecast = self.env['step.nursery.forecast'].create({'sale_id': plan.order_id.id})
+        forecast.action_validate()
+        forecast.action_value()
+        wizard = self.env['step.nursery.budget.report'].create({'kind': 'budget', 'season_id': self.season.id})
+        action = wizard.action_open()
+        self.assertEqual(action['views'][0][1], 'pivot')
+        lines = self.env[action['res_model']]
+        domain = action['domain'] + [('forecast_id', '=', forecast.id)]
+        budget = lines.search(domain)
+        stage = budget.filtered(lambda row: row.concept == operation.name)
+        stage_date = plan.stage_ids.start_date
+        self.assertEqual(stage.planned_date, stage_date)
+        self.assertEqual(stage.amount, mo.workorder_ids.step_nursery_standard_stage_total)
+        self.assertEqual(sum(budget.mapped('amount')), forecast.result_ids.filtered(lambda row: row.sequence == 40).standard_amount)
+        self.assertTrue(all(row.species_id == self.species and row.season_id == self.season for row in budget))
+        grouped = lines.read_group(domain, ['amount:sum'], ['planned_date:month'], lazy=False)
+        self.assertEqual(sum(row['amount'] for row in grouped), sum(budget.mapped('amount')))
+        wizard.action_open()
+        self.assertEqual(len(lines.search(domain)), len(budget))
+
+        report = self.env['step.nursery.budget.report'].create({'kind': 'materials', 'season_id': self.season.id})
+        materials = lines.search(report.action_open()['domain'] + [('forecast_id', '=', forecast.id)])
+        self.assertEqual(materials.filtered(lambda row: row.material_id == self.seed).planned_date, stage_date)
+        self.assertEqual(materials.filtered(lambda row: row.material_id == self.tray).planned_date,
+                         fields.Date.context_today(report, mo.date_start))
+        for source in forecast.material_ids:
+            matching = materials.filtered(lambda row: row.material_id == source.product_id)
+            self.assertEqual(sum(matching.mapped('quantity')), source.standard_qty)
+            self.assertEqual(sum(matching.mapped('amount')), source.consumption_amount)
+            self.assertEqual(matching.uom_id, source.uom_id)
+        with self.assertRaises(AccessError):
+            lines.create({'report_id': report.id})
+
     def test_occupancy_planned_trays_from_manufacturing_slots(self):
         self.company.step_nursery_company = True
         plan, other, unlinked = [self._plan() for _ in range(3)]

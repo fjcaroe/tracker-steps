@@ -1,6 +1,7 @@
 from . import planning
 from . import planning_reports
 from . import forecast
+from . import budget_report
 from . import occupancy_report
 from . import traceability
 from . import deliveries

@@ -99,4 +99,14 @@
         <field name="model_id" ref="model_step_nursery_forecast_material"/>
         <field name="domain_force">[('company_id', 'in', company_ids)]</field>
     </record>
+    <record id="rule_nursery_budget_report_company" model="ir.rule">
+        <field name="name">Vivero: empresa autorizada (presupuesto)</field>
+        <field name="model_id" ref="model_step_nursery_budget_report"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="rule_nursery_budget_line_company" model="ir.rule">
+        <field name="name">Vivero: empresa autorizada (detalle de presupuesto)</field>
+        <field name="model_id" ref="model_step_nursery_budget_line"/>
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
 </odoo>

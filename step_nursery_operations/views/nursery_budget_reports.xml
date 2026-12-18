@@ -1,0 +1,155 @@
+<odoo>
+    <record id="view_nursery_budget_report_form" model="ir.ui.view">
+        <field name="name">step.nursery.budget.report.form</field>
+        <field name="model">step.nursery.budget.report</field>
+        <field name="arch" type="xml">
+            <form string="Consultar presupuesto">
+                <group>
+                    <field name="company_id" invisible="1"/>
+                    <field name="kind" invisible="1"/>
+                    <field name="season_id" options="{'no_create': True, 'no_open': True}"/>
+                    <field name="date_from"/>
+                    <field name="date_to"/>
+                </group>
+                <footer>
+                    <button name="action_open" type="object" string="Consultar" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_nursery_budget_pivot" model="ir.ui.view">
+        <field name="name">step.nursery.budget.line.budget.pivot</field>
+        <field name="model">step.nursery.budget.line</field>
+        <field name="arch" type="xml">
+            <pivot string="Presupuesto de siembra">
+                <field name="concept" type="row"/>
+                <field name="planned_date" type="col" interval="month"/>
+                <field name="amount" type="measure"/>
+                <field name="quantity" invisible="1"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_nursery_budget_list" model="ir.ui.view">
+        <field name="name">step.nursery.budget.line.budget.list</field>
+        <field name="model">step.nursery.budget.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="planned_date"/>
+                <field name="season_id"/>
+                <field name="concept"/>
+                <field name="species_id"/>
+                <field name="product_id"/>
+                <field name="partner_id"/>
+                <field name="production_id"/>
+                <field name="forecast_id"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount" sum="Total estándar"/>
+                <button name="action_open_forecast" type="object" string="Abrir Forecast"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_budget_search" model="ir.ui.view">
+        <field name="name">step.nursery.budget.line.budget.search</field>
+        <field name="model">step.nursery.budget.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="concept"/><field name="season_id"/><field name="species_id"/>
+                <field name="product_id"/><field name="partner_id"/><field name="forecast_id"/>
+                <filter name="planned_dates" string="Fecha planificada" date="planned_date"/>
+                <filter name="undated" string="Sin fecha planificada" domain="[('planned_date', '=', False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_concept" string="Etapa o concepto" context="{'group_by': 'concept'}"/>
+                    <filter name="by_species" string="Especie" context="{'group_by': 'species_id'}"/>
+                    <filter name="by_season" string="Temporada" context="{'group_by': 'season_id'}"/>
+                    <filter name="by_year" string="Año" context="{'group_by': 'planned_date:year'}"/>
+                    <filter name="by_quarter" string="Trimestre" context="{'group_by': 'planned_date:quarter'}"/>
+                    <filter name="by_month" string="Mes" context="{'group_by': 'planned_date:month'}"/>
+                    <filter name="by_week" string="Semana" context="{'group_by': 'planned_date:week'}"/>
+                    <filter name="by_product" string="Producto" context="{'group_by': 'product_id'}"/>
+                    <filter name="by_customer" string="Cliente" context="{'group_by': 'partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="view_nursery_materials_pivot" model="ir.ui.view">
+        <field name="name">step.nursery.budget.line.materials.pivot</field>
+        <field name="model">step.nursery.budget.line</field>
+        <field name="arch" type="xml">
+            <pivot string="Informe consolidado de materiales">
+                <field name="material_id" type="row"/>
+                <field name="uom_id" type="row"/>
+                <field name="planned_date" type="col" interval="month"/>
+                <field name="quantity" type="measure"/>
+                <field name="amount" type="measure" string="Valor estándar"/>
+            </pivot>
+        </field>
+    </record>
+    <record id="view_nursery_materials_list" model="ir.ui.view">
+        <field name="name">step.nursery.budget.line.materials.list</field>
+        <field name="model">step.nursery.budget.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="planned_date"/>
+                <field name="season_id"/>
+                <field name="material_id"/>
+                <field name="uom_id"/>
+                <field name="quantity"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="amount" string="Valor estándar" sum="Total valorizado"/>
+                <field name="product_id"/>
+                <field name="species_id"/>
+                <field name="partner_id"/>
+                <field name="production_id"/>
+                <field name="forecast_id"/>
+                <button name="action_open_forecast" type="object" string="Abrir Forecast"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_materials_search" model="ir.ui.view">
+        <field name="name">step.nursery.budget.line.materials.search</field>
+        <field name="model">step.nursery.budget.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="material_id"/><field name="season_id"/><field name="species_id"/>
+                <field name="product_id"/><field name="partner_id"/><field name="forecast_id"/>
+                <filter name="planned_dates" string="Fecha planificada" date="planned_date"/>
+                <filter name="undated" string="Sin fecha planificada" domain="[('planned_date', '=', False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_material" string="Material" context="{'group_by': 'material_id'}"/>
+                    <filter name="by_uom" string="Unidad de medida" context="{'group_by': 'uom_id'}"/>
+                    <filter name="by_customer" string="Cliente" context="{'group_by': 'partner_id'}"/>
+                    <filter name="by_product" string="Producto (almácigos)" context="{'group_by': 'product_id'}"/>
+                    <filter name="by_species" string="Especie" context="{'group_by': 'species_id'}"/>
+                    <filter name="by_season" string="Temporada" context="{'group_by': 'season_id'}"/>
+                    <filter name="by_year" string="Año" context="{'group_by': 'planned_date:year'}"/>
+                    <filter name="by_quarter" string="Trimestre" context="{'group_by': 'planned_date:quarter'}"/>
+                    <filter name="by_month" string="Mes" context="{'group_by': 'planned_date:month'}"/>
+                    <filter name="by_week" string="Semana" context="{'group_by': 'planned_date:week'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_nursery_budget_report" model="ir.actions.act_window">
+        <field name="name">Presupuesto de siembra</field>
+        <field name="res_model">step.nursery.budget.report</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_nursery_budget_report_form"/>
+        <field name="target">new</field>
+        <field name="context">{'default_kind': 'budget'}</field>
+    </record>
+    <record id="action_nursery_materials_report" model="ir.actions.act_window">
+        <field name="name">Informe consolidado de materiales</field>
+        <field name="res_model">step.nursery.budget.report</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_nursery_budget_report_form"/>
+        <field name="target">new</field>
+        <field name="context">{'default_kind': 'materials'}</field>
+    </record>
+    <menuitem id="menu_nursery_budget_reports" name="Informe de presupuesto" parent="menu_nursery_planning"
+              groups="account.group_account_user" sequence="35"/>
+    <menuitem id="menu_nursery_budget_report" name="Presupuesto de siembra" parent="menu_nursery_budget_reports"
+              action="action_nursery_budget_report" sequence="10"/>
+    <menuitem id="menu_nursery_materials_report" name="Informe consolidado de materiales" parent="menu_nursery_budget_reports"
+              action="action_nursery_materials_report" sequence="15"/>
+</odoo>
