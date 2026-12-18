@@ -22,6 +22,10 @@ async function main() {
         await page.goto(new URL(request.path, origin).href, { waitUntil: "domcontentloaded", timeout: 120000 });
         await home.waitFor({ timeout: 120000 });
     };
+    const showOperations = async () => {
+        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
+        await home.locator(".o_step_nursery_home_metrics dd").first().waitFor();
+    };
     try {
         await open();
         assert.equal(await home.getByRole("heading", { level: 1 }).innerText(), "Operación de vivero");
@@ -30,9 +34,9 @@ async function main() {
         assert(await home.getByRole("heading", { name: "Productos con mayores ventas", exact: true }).isVisible());
         assert(await home.getByRole("heading", { name: "Productos con mayor margen previsto", exact: true }).isVisible());
         await home.getByRole("button", { name: "Aplicar", exact: true }).click();
-        await home.getByRole("button", { name: "Aplicar", exact: true }).waitFor();
+        await page.waitForFunction(() => !document.querySelector(".o_step_nursery_exec_filters button")?.disabled);
         await page.screenshot({ path: path.join(output, "resumen-ejecutivo.png") });
-        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
+        await showOperations();
         assert.equal(await home.locator(".o_step_nursery_home_metrics dd").count(), 5);
         assert.equal(await home.locator(".o_step_nursery_home_hero").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(23, 63, 51)");
         assert.equal(await home.locator(".o_step_nursery_home_grid").evaluate(el => getComputedStyle(el).display), "grid");
@@ -45,19 +49,19 @@ async function main() {
         await page.locator('.o_list_view th[data-name="step_nursery_current_workorder_id"]').waitFor();
         await page.screenshot({ path: path.join(output, "seguimiento-produccion.png") });
         await open();
-        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
+        await showOperations();
         await home.getByRole("button", { name: "Necesidades de compra", exact: true }).click();
         await page.getByRole("button", { name: "Calcular", exact: true }).click();
         await page.locator('.o_list_view th[data-name="purchase_qty"]').waitFor();
         await page.screenshot({ path: path.join(output, "necesidades-compra.png") });
         await open();
-        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
+        await showOperations();
         await home.getByRole("button", { name: "Mermas por etapa", exact: true }).click();
         await page.getByRole("button", { name: "Consultar", exact: true }).click();
         await page.locator('.o_list_view th[data-name="standard_loss_cost"]').waitFor();
         await page.screenshot({ path: path.join(output, "mermas-por-etapa.png") });
         await open();
-        await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
+        await showOperations();
         await home.getByRole("button", { name: "Planes de siembra", exact: true }).click();
         await page.locator(".o_step_nursery_overview").waitFor();
         await page.locator(".o_list_view .o_data_row").first().waitFor();
