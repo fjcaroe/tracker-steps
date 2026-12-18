@@ -9,7 +9,7 @@ from pathlib import Path
 
 from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 
-CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report"}
+CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors"}
 
 
 def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
@@ -33,6 +33,7 @@ if {revoke!r}:
 else:
     company = env["res.company"].browse({company_id}).exists()
     possible = company.user_ids & env.ref("{MODULE}.group_nursery_operator").users & env.ref("mrp.group_mrp_manager").users
+    possible &= env.ref("{MODULE}.group_nursery_manager").users
     reviewer = possible.filtered(lambda u: u.active and not u.share and u.has_group("account.group_account_user")
                                  and u.has_group("purchase.group_purchase_user"))[:1]
     assert company.step_nursery_company and reviewer
@@ -68,6 +69,14 @@ else:
         assert selected.id in review["ir.ui.menu"].load_menus(False)[selected.parent_id.id]["children"]
         wizard = review[selected.action.res_model]
         assert etree.fromstring(wizard.get_view(view_type="form")["arch"]).xpath("//button[@name='action_open']")
+    location = review["stock.location"]
+    location_form = etree.fromstring(location.get_view(view_type="form")["arch"])
+    locations = location_form.xpath("//page[@name='nursery_sectors']//field[@name='child_ids']")
+    assert locations
+    for field in ("step_nursery_sector_number", "barcode", "name", "step_nursery_area_m2", "step_nursery_tray_capacity"):
+        assert locations[0].xpath(".//field[@name=$name]", name=field), field
+    location_menu = review.ref("{MODULE}.menu_nursery_growing_locations")
+    assert location_menu.action.res_model == "stock.location"
     plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)
     assert plan
     path = f"/odoo/action-{{home.id}}?cids={{company.id}}"

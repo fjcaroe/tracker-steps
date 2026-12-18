@@ -62,6 +62,17 @@ async function main() {
         await page.screenshot({ path: path.join(output, "mermas-por-etapa.png") });
         await open();
         await showOperations();
+        await home.getByRole("button", { name: "Naves o mesones", exact: true }).click();
+        await page.locator(".o_list_view .o_data_row").filter({hasText: "Invernadero 1"}).first().click();
+        await page.getByRole("tab", { name: "Ubicaciones", exact: true }).click();
+        const sectorGrid = page.locator('.o_field_widget[name="child_ids"]');
+        await sectorGrid.locator('th[data-name="step_nursery_sector_number"]').waitFor();
+        for (const field of ["barcode", "name", "step_nursery_area_m2", "step_nursery_tray_capacity"]) {
+            assert(await sectorGrid.locator(`th[data-name="${field}"]`).isVisible());
+        }
+        await page.screenshot({path: path.join(output, "ubicaciones-naves.png")});
+        await open();
+        await showOperations();
         await home.getByRole("button", { name: "Planes de siembra", exact: true }).click();
         await page.locator(".o_step_nursery_overview").waitFor();
         await page.locator(".o_list_view .o_data_row").first().waitFor();
@@ -77,7 +88,7 @@ async function main() {
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
             target: request.database,
-            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report"],
+            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors"],
         }));
         console.log("NURSERY_HOME_BROWSER_OK");
     } finally {

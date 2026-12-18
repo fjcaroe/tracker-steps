@@ -183,6 +183,25 @@
                 <field name="step_nursery_area_m2" groups="step_nursery_operations.group_nursery_manager"
                        invisible="usage != 'internal' or step_nursery_tray_capacity &lt;= 0"/>
             </field>
+            <xpath expr="//sheet" position="inside">
+                <field name="step_nursery_parent_capacity" invisible="1"/>
+                <field name="company_id" invisible="1"/>
+                <notebook groups="step_nursery_operations.group_nursery_manager"
+                          invisible="usage != 'internal' or step_nursery_tray_capacity &lt;= 0 or step_nursery_parent_capacity &gt; 0">
+                    <page string="Ubicaciones" name="nursery_sectors">
+                        <field name="child_ids" domain="[('usage', '=', 'internal'), ('company_id', '=', company_id)]"
+                               context="{'default_usage': 'internal', 'default_company_id': company_id, 'default_location_id': id}">
+                            <list editable="bottom" default_order="step_nursery_sector_number asc, id asc" delete="0">
+                                <field name="step_nursery_sector_number" string="Num"/>
+                                <field name="barcode" string="Código"/>
+                                <field name="name" string="Ubicación"/>
+                                <field name="step_nursery_area_m2" string="Metros cuadrados" sum="Superficie total"/>
+                                <field name="step_nursery_tray_capacity" string="Capacidad bandejas" sum="Capacidad total"/>
+                            </list>
+                        </field>
+                    </page>
+                </notebook>
+            </xpath>
         </field>
     </record>
     <record id="view_nursery_lot" model="ir.ui.view">

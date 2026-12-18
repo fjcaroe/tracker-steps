@@ -737,6 +737,33 @@ class TestNursery(TransactionCase):
         with self.assertRaises(AccessError):
             lines.create({'report_id': report.id})
 
+    def test_nursery_location_sheet_creates_native_sectors(self):
+        self.company.step_nursery_company = True
+        parent = self.location
+        parent.step_nursery_area_m2 = 20
+        parent.write({"child_ids": [
+            Command.create({"name": "QA Sector A", "barcode": "QA-SEC-A", "usage": "internal", "company_id": self.company.id,
+                            "step_nursery_area_m2": 10, "step_nursery_tray_capacity": 6}),
+            Command.create({"name": "QA Sector B", "barcode": "QA-SEC-B", "usage": "internal", "company_id": self.company.id,
+                            "step_nursery_area_m2": 10, "step_nursery_tray_capacity": 4}),
+        ]})
+        children = parent.child_ids.sorted("step_nursery_sector_number")
+        self.assertEqual(children.mapped("step_nursery_sector_number"), [1, 2])
+        self.assertEqual(sum(children.mapped("step_nursery_tray_capacity")), parent.step_nursery_tray_capacity)
+        self.assertEqual(sum(children.mapped("step_nursery_area_m2")), parent.step_nursery_area_m2)
+        plan = self._plan()
+        plan.write({"greenhouse_id": parent.id, "bench_id": children[0].id})
+        self.assertEqual(plan.bench_id.location_id, parent)
+        manager = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Ubicaciones de vivero", "login": "nursery-sectors-qa", "company_id": self.company.id,
+            "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
+                self.env.ref("step_nursery_operations.group_nursery_manager").id,
+                self.env.ref("stock.group_stock_manager").id,
+            ])],
+        })
+        arch = etree.fromstring(self.env["stock.location"].with_user(manager).get_view(view_type="form")["arch"])
+        self.assertTrue(arch.xpath("//page[@name='nursery_sectors']//field[@name='child_ids']"))
+
     def test_plan_bench_and_sector_traceability(self):
         Location = self.env["stock.location"]
         greenhouse = self.location.copy({"name": "QA Invernadero"})

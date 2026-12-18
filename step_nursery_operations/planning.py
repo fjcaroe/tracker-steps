@@ -465,6 +465,26 @@ class NurseryPlan(models.Model):
 class StockLocation(models.Model):
     _inherit = "stock.location"
 
+    step_nursery_sector_number = fields.Integer(string="Número de ubicación", copy=False)
+    step_nursery_parent_capacity = fields.Integer(related="location_id.step_nursery_tray_capacity")
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        parent_ids = {vals.get("location_id") for vals in vals_list if vals.get("location_id")}
+        parents = self.browse(sorted(parent_ids)).filtered("step_nursery_tray_capacity")
+        if parents:
+            self.env.cr.execute("SELECT id FROM stock_location WHERE id IN %s ORDER BY id FOR UPDATE", (tuple(sorted(parents.ids)),))
+            parents.invalidate_recordset(["child_ids"])
+            next_number = {parent.id: max(parent.with_context(active_test=False).child_ids.mapped("step_nursery_sector_number"), default=0)
+                           for parent in parents}
+            for vals in vals_list:
+                parent_id = vals.get("location_id")
+                if parent_id in next_number and vals.get("usage", "internal") == "internal":
+                    if not vals.get("step_nursery_sector_number"):
+                        vals["step_nursery_sector_number"] = next_number[parent_id] + 1
+                    next_number[parent_id] = max(next_number[parent_id], vals["step_nursery_sector_number"])
+        return super().create(vals_list)
+
     step_nursery_capacity_stage = fields.Selection(
         [("germination", "Germinación"), ("grow", "Desarrollo")], string="Etapa de capacidad de vivero",
         help="Defina la etapa cuando no pueda deducirse de los planes de siembra o de la ubicación.",
@@ -475,6 +495,8 @@ class StockLocation(models.Model):
         help="Superficie de la nave o mesón, expresada en m².",
     )
     _sql_constraints = [
+        ("step_nursery_sector_number_nonnegative", "CHECK(step_nursery_sector_number >= 0)",
+         "El número de ubicación no puede ser negativo."),
         ("step_nursery_nonnegative_capacity", "CHECK(step_nursery_tray_capacity >= 0)",
          "La capacidad de bandejas no puede ser negativa."),
         ("step_nursery_nonnegative_area", "CHECK(step_nursery_area_m2 >= 0)",
