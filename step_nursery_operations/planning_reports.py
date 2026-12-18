@@ -3,13 +3,11 @@ from odoo.tools import SQL
 
 
 _PLAN_COLUMNS = SQL("""
-    plan.id AS plan_id, plan.company_id, sale.partner_id, cycle.species_id,
+    plan.id AS plan_id, plan.company_id, plan.partner_id, cycle.species_id,
     plan.promised_at, plan.tray_count, plan.promised_units
 """)
 _PLAN_SOURCE = SQL("""
     FROM step_nursery_plan plan
-    JOIN sale_order_line line ON line.id = plan.sale_line_id
-    JOIN sale_order sale ON sale.id = line.order_id
     JOIN step_nursery_cycle cycle ON cycle.id = plan.cycle_id
 """)
 
@@ -55,7 +53,7 @@ class NurseryPlanReport(models.Model):
             CREATE OR REPLACE VIEW step_nursery_plan_report AS
             SELECT plan.id, %s, plan.sowing_at
             %s
-            WHERE sale.state != 'cancel'
+            WHERE plan.order_state != 'cancel'
         """, _PLAN_COLUMNS, _PLAN_SOURCE))
 
 
@@ -79,5 +77,5 @@ class NurseryPlanStageReport(models.Model):
             SELECT stage.id, %s, stage.operation_id, stage.start_date, stage.end_date
             %s
             JOIN step_nursery_plan_stage stage ON stage.plan_id = plan.id
-            WHERE sale.state != 'cancel'
+            WHERE plan.order_state != 'cancel'
         """, _PLAN_COLUMNS, _PLAN_SOURCE))

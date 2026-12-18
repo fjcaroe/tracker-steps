@@ -181,6 +181,81 @@ class TestNursery(TransactionCase):
         self.assertEqual(second.sowing_units, 384)
         self.assertEqual(wizard._proposal(), (0, []))
 
+    def test_sales_program_generates_weeks_and_sows_without_sale_order(self):
+        self.company.step_nursery_company = True
+        self.cycle.product_id = self.plant
+        market = self.env["step.fruit.market"].create({"name": "QA Programa Asia", "code": "QAPROG", "abbreviation": "QAP"})
+        program = self.env["step.nursery.sales.program"].create({
+            "name": "QA Programa Generic", "generic": True, "market_id": market.id, "company_id": self.company.id,
+            "warehouse_id": self.warehouse.id, "season_id": self.season.id, "species_id": self.species.id,
+            "date_start": "2027-01-04", "date_end": "2027-01-17", "currency_id": self.company.currency_id.id,
+        })
+        self.assertIn(self.plant, program.allowed_product_ids)
+        generator = self.env["step.nursery.sales.program.generate"].create({"program_id": program.id, "product_id": self.plant.id,
+            "cycle_id": self.cycle.id, "tray_qty": 10, "price_tray": 1000})
+        generator.action_generate()
+        generator.action_generate()
+        self.assertEqual(len(program.line_ids), 2)
+        self.assertEqual(program.line_ids.mapped("week_start"), [fields.Date.to_date("2027-01-04"), fields.Date.to_date("2027-01-11")])
+        self.assertEqual((program.tray_qty, program.plant_qty, program.amount_currency), (20, 2560, 20000))
+        program.action_validate()
+        program.action_current()
+        line = program.line_ids[0]
+        action = line.action_open_plan()
+        self.assertEqual(action["context"]["default_program_line_id"], line.id)
+        plan = self.env["step.nursery.plan"].create({"program_line_id": line.id, "bom_id": self.bom.id})
+        self.assertFalse(plan.sale_line_id)
+        self.assertFalse(plan.partner_id)
+        self.assertEqual(plan.company_id, self.company)
+        self.assertEqual(plan.product_id, self.plant)
+        self.assertEqual(plan.promised_units, 1280)
+        self.assertEqual(plan.order_state, "sale")
+        plan.action_create_production()
+        production = plan.production_id
+        self.assertFalse(production.sale_line_id)
+        self.assertTrue(production.step_nursery_generic_order)
+        self.assertEqual(production.step_nursery_generic_market_id, market)
+        self.assertEqual(plan.action_create_production()["res_id"], production.id)
+        self.assertTrue(self.env["step.nursery.plan.report"].search([("plan_id", "=", plan.id)]))
+        report = self.env.ref("step_nursery_operations.action_nursery_sales_program_report")
+        self.assertEqual(report.view_mode, "gantt,pivot,list")
+        seed_lot = self.env["stock.lot"].create({"name": "QA-PROGRAM-SEED", "product_id": self.seed.id, "company_id": self.company.id})
+        finished_lot = self.env["stock.lot"].create({"name": "QA-PROGRAM-LOT", "product_id": self.plant.id, "company_id": self.company.id})
+        self.env["stock.quant"]._update_available_quantity(self.seed, production.location_src_id, plan.sowing_units, lot_id=seed_lot)
+        production.action_confirm()
+        production.action_assign()
+        production.lot_producing_id = finished_lot
+        production.qty_producing = plan.sowing_units
+        production.move_raw_ids.picked = True
+        production.button_mark_done()
+        self.assertEqual(finished_lot.step_nursery_generic_production_id, production)
+        target = self._plan(quantity=500)
+        customer = self.env["res.partner"].create({"name": "QA Cliente del programa", "step_export_market_id": market.id})
+        target.order_id.partner_id = customer
+        target.sale_line_id.step_nursery_use_generic_stock = True
+        target.order_id.action_confirm()
+        reviewer = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Programa", "login": "nursery-program-qa", "company_id": self.company.id,
+            "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
+                self.env.ref("step_nursery_operations.group_nursery_operator").id,
+                self.env.ref("stock.group_stock_manager").id, self.env.ref("sales_team.group_sale_salesman_all_leads").id,
+            ])],
+        })
+        allocation = self.env["step.nursery.generic.allocation"].with_user(reviewer).create({"production_id": production.id, "lot_id": finished_lot.id})
+        allocation.action_propose()
+        self.assertEqual(allocation.line_ids.sale_id, target.order_id)
+        allocation.action_confirm()
+        self.assertEqual(target.sale_line_id.step_nursery_generic_allocated_qty, 500)
+        version = self.env["step.nursery.sales.program"].browse(program.action_new_version()["res_id"])
+        self.assertEqual(version.version, 2)
+        self.assertEqual(version.tray_qty, 20)
+        version.action_validate()
+        version.action_current()
+        self.assertEqual(program.state, "replaced")
+        self.assertEqual(plan.order_state, "sale")
+        with self.assertRaises(UserError):
+            self.env["step.nursery.plan"].create({"program_line_id": version.line_ids[0].id, "bom_id": self.bom.id})
+
     def test_supplier_germination_alert_and_sample_loss(self):
         self.company.step_nursery_company = True
         plan = self._plan(quantity=100)

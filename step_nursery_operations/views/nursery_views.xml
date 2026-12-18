@@ -16,7 +16,7 @@
         <field name="model">step.nursery.cycle</field>
         <field name="arch" type="xml">
             <list><field name="name"/><field name="company_id" groups="base.group_multi_company"/>
-                <field name="species_id"/><field name="season_id"/><field name="cycle_days"/>
+                <field name="species_id"/><field name="season_id"/><field name="product_id" optional="show"/><field name="cycle_days"/>
                 <field name="extra_pct"/><field name="tray_id"/><field name="cells_per_tray"/>
             </list>
         </field>
@@ -26,7 +26,7 @@
         <field name="model">step.nursery.cycle</field>
         <field name="arch" type="xml">
             <form><sheet><group><group><field name="name"/><field name="company_id" groups="base.group_multi_company"/>
-                <field name="species_id"/><field name="season_id"/></group>
+                <field name="species_id"/><field name="season_id"/><field name="product_id" options="{'no_create': True}"/></group>
                 <group><field name="cycle_days"/><field name="extra_pct"/><field name="tray_id"/>
                 <field name="cells_per_tray"/><field name="quantity_basis"/>
                 <field name="seeds_per_tray" invisible="quantity_basis == 'plants'"/>
@@ -46,7 +46,7 @@
         <field name="model">step.nursery.plan</field>
         <field name="arch" type="xml">
             <list js_class="step_nursery_plans">
-                <field name="order_id"/><field name="order_ref" optional="hide"/>
+                <field name="order_id"/><field name="program_line_id" optional="show"/><field name="order_ref" optional="hide"/>
                 <field name="product_id" string="Producto"/><field name="partner_id" string="Cliente" optional="show"/>
                 <field name="order_state" widget="badge" decoration-success="order_state == 'sale'"
                        decoration-info="order_state in ['draft', 'sent']" decoration-muted="order_state == 'cancel'"/>
@@ -88,10 +88,11 @@
                         <div><label for="sowing_units" string="Unidades a sembrar"/><field name="sowing_units"/></div>
                     </div>
                     <field name="company_id" invisible="1"/>
-                    <group><group string="Pedido">
+                    <group><group string="Origen comercial">
                         <field name="company_id" groups="base.group_multi_company"/>
-                        <field name="sale_line_id" readonly="production_id" domain="[('display_type', '=', False)]"/>
-                        <field name="order_id"/>
+                        <field name="sale_line_id" readonly="production_id or program_line_id" invisible="program_line_id" required="not program_line_id" domain="[('display_type', '=', False)]"/>
+                        <field name="program_line_id" readonly="id" invisible="sale_line_id" required="not sale_line_id" domain="[('program_id.generic', '=', True), ('state', '=', 'current'), ('tray_qty', '&gt;', 0)]" options="{'no_create': True}"/>
+                        <field name="order_id" invisible="program_line_id"/>
                         <field name="order_ref" invisible="not order_ref"/>
                         <field name="partner_id" string="Cliente"/>
                         <field name="promised_at" readonly="production_id"/><field name="promised_units"/>
@@ -142,6 +143,7 @@
         <field name="arch" type="xml">
             <search>
                 <field name="order_id" filter_domain="['|', ('order_id.name', 'ilike', self), ('order_ref', 'ilike', self)]"/>
+                <field name="program_line_id"/>
                 <field name="product_id" string="Producto"/><field name="partner_id" string="Cliente"/>
                 <field name="greenhouse_id"/><field name="bench_id"/>
                 <filter name="draft" string="Cotizaciones" domain="[('order_state', 'in', ['draft', 'sent'])]"/>

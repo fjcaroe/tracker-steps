@@ -9,7 +9,7 @@ from pathlib import Path
 
 from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 
-CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors"}
+CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program"}
 
 
 def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
@@ -77,6 +77,15 @@ else:
         assert locations[0].xpath(".//field[@name=$name]", name=field), field
     location_menu = review.ref("{MODULE}.menu_nursery_growing_locations")
     assert location_menu.action.res_model == "stock.location"
+    program_menu = review.ref("{MODULE}.menu_nursery_sales_program")
+    sale_menu = review.ref("{MODULE}.menu_nursery_sale_orders")
+    assert program_menu.sequence < sale_menu.sequence and program_menu.parent_id == sale_menu.parent_id
+    report_action = review.ref("{MODULE}.action_nursery_sales_program_report")
+    program = review[program_menu.action.res_model]
+    form = etree.fromstring(program.get_view(view_type="form")["arch"])
+    assert form.xpath("//field[@name='generic']") and form.xpath("//button[@name='action_add_product']")
+    program_report = review[report_action.res_model].get_views(report_action.views, options={{"action_id": report_action.id}})["views"]
+    assert {{"gantt", "pivot", "list"}} <= program_report.keys()
     plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)
     assert plan
     path = f"/odoo/action-{{home.id}}?cids={{company.id}}"

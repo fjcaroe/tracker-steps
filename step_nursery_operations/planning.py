@@ -29,6 +29,7 @@ class NurseryCycle(models.Model):
     company_id = fields.Many2one("res.company", required=True, default=lambda self: self.env.company)
     species_id = fields.Many2one("step.especie", required=True, check_company=True, ondelete="restrict")
     season_id = fields.Many2one("step.temporada", required=True, check_company=True, ondelete="restrict")
+    product_id = fields.Many2one("product.product", string="Producto del ciclo", check_company=True, ondelete="restrict")
     cycle_days = fields.Integer(required=True)
     extra_pct = fields.Float(string="Sobresiembra (%)", required=True, digits=(8, 2))
     tray_id = fields.Many2one("product.product", string="Bandeja retornable", required=True,
@@ -133,19 +134,23 @@ class NurseryPlanStage(models.Model):
 
 class NurseryPlan(models.Model):
     _name = "step.nursery.plan"
-    _description = "Plan de siembra por línea de venta"
+    _description = "Plan de siembra por pedido o programa de ventas"
     _rec_name = "sale_line_id"
     _order = "sowing_at, id"
     _check_company_auto = True
 
-    sale_line_id = fields.Many2one("sale.order.line", string="Línea de venta", required=True,
+    sale_line_id = fields.Many2one("sale.order.line", string="Línea de venta",
                                     check_company=True, ondelete="restrict", index=True)
-    company_id = fields.Many2one(related="sale_line_id.company_id", store=True, index=True)
+    program_line_id = fields.Many2one("step.nursery.sales.program.line", string="Semana del programa de ventas",
+                                      check_company=True, ondelete="restrict", index=True)
+    company_id = fields.Many2one("res.company", compute="_compute_source", store=True, index=True)
     order_id = fields.Many2one(related="sale_line_id.order_id", string="Pedido")
-    order_state = fields.Selection(related="sale_line_id.order_id.state", string="Estado del pedido")
-    order_ref = fields.Char(related="sale_line_id.order_id.client_order_ref", string="Referencia del cliente")
-    product_id = fields.Many2one(related="sale_line_id.product_id")
-    partner_id = fields.Many2one(related="sale_line_id.order_id.partner_id")
+    order_state = fields.Selection([("draft", "Presupuesto"), ("sent", "Enviado"), ("sale", "Confirmado / Vigente"),
+                                    ("done", "Terminado"), ("cancel", "Cancelado")], string="Estado del origen",
+                                    compute="_compute_source", store=True, index=True)
+    order_ref = fields.Char(string="Referencia del origen", compute="_compute_source", store=True)
+    product_id = fields.Many2one("product.product", compute="_compute_source", store=True)
+    partner_id = fields.Many2one("res.partner", compute="_compute_source", store=True)
     cycle_id = fields.Many2one("step.nursery.cycle", string="Ciclo de siembra", required=True,
                                check_company=True, ondelete="restrict")
     promised_at = fields.Datetime(string="Entrega comprometida", required=True)
@@ -166,6 +171,34 @@ class NurseryPlan(models.Model):
         help="Mesón o sector dentro del invernadero. Se aplica a las nuevas reservas de desarrollo.",
     )
 
+    @api.depends("sale_line_id.company_id", "sale_line_id.product_id", "sale_line_id.order_id.state",
+                 "sale_line_id.order_id.partner_id", "sale_line_id.order_id.client_order_ref", "program_line_id.company_id",
+                 "program_line_id.product_id", "program_line_id.program_id.state", "program_line_id.program_id.series_code",
+                 "program_line_id.program_id.partner_id", "production_id.state")
+    def _compute_source(self):
+        for plan in self:
+            if plan.program_line_id:
+                program = plan.program_line_id.program_id
+                plan.company_id = program.company_id
+                plan.product_id = plan.program_line_id.product_id
+                plan.partner_id = program.partner_id
+                plan.order_ref = program.series_code
+                if program.state == "current" or (program.state == "replaced" and plan.production_id and plan.production_id.state != "cancel"):
+                    plan.order_state = "sale"
+                else:
+                    plan.order_state = "cancel" if program.state == "replaced" else "draft"
+            else:
+                plan.company_id = plan.sale_line_id.company_id
+                plan.product_id = plan.sale_line_id.product_id
+                plan.partner_id = plan.sale_line_id.order_id.partner_id
+                plan.order_ref = plan.sale_line_id.order_id.client_order_ref
+                plan.order_state = plan.sale_line_id.order_id.state
+
+    @api.depends("sale_line_id.display_name", "program_line_id.display_name")
+    def _compute_display_name(self):
+        for plan in self:
+            plan.display_name = (plan.sale_line_id.display_name or plan.program_line_id.display_name or _("Plan de siembra"))
+
     @api.onchange("greenhouse_id")
     def _onchange_greenhouse_bench(self):
         if self.bench_id and self.bench_id.location_id != self.greenhouse_id:
@@ -182,6 +215,8 @@ class NurseryPlan(models.Model):
 
     _sql_constraints = [
         ("sale_line_key", "UNIQUE(sale_line_id)", "Esta línea ya tiene un plan de siembra."),
+        ("program_line_key", "UNIQUE(program_line_id)", "Esta semana del programa ya tiene un plan de siembra."),
+        ("one_plan_source", "CHECK((sale_line_id IS NOT NULL) <> (program_line_id IS NOT NULL))", "Seleccione un pedido o una semana del programa."),
     ]
 
     @api.model
@@ -200,9 +235,24 @@ class NurseryPlan(models.Model):
 
     @api.onchange("sale_line_id")
     def _onchange_sale_line(self):
-        self.promised_at = self.sale_line_id.order_id.commitment_date or False
+        if self.sale_line_id:
+            self.program_line_id = False
+            self.promised_at = self.sale_line_id.order_id.commitment_date or False
+
+    @api.onchange("program_line_id")
+    def _onchange_program_line(self):
+        if self.program_line_id:
+            self.sale_line_id = False
+            self.cycle_id = self.program_line_id.cycle_id
+            self.promised_at = self._program_delivery()
+
+    def _program_delivery(self):
+        self.ensure_one()
+        return (datetime.combine(self.program_line_id.week_start, datetime.min.time().replace(hour=12),
+                                 ZoneInfo("America/Santiago")).astimezone(timezone.utc).replace(tzinfo=None)) if self.program_line_id.week_start else False
 
     @api.depends("sale_line_id.product_uom_qty", "sale_line_id.product_uom", "sale_line_id.step_nursery_generic_allocated_qty",
+                 "program_line_id.tray_qty", "program_line_id.plant_qty",
                  "promised_at", "cycle_id.cycle_days", "cycle_id.extra_pct", "cycle_id.cells_per_tray",
                  "cycle_id.quantity_basis", "cycle_id.seeds_per_tray", "stage_ids.start_date")
     def _compute_targets(self):
@@ -218,9 +268,11 @@ class NurseryPlan(models.Model):
             if plan.sale_line_id.product_uom.category_id == unit.category_id:
                 ordered = plan.sale_line_id.product_uom._compute_quantity(
                     plan.sale_line_id.product_uom_qty, unit, round=False)
+            if plan.program_line_id:
+                ordered = plan.program_line_id.tray_qty if plan.cycle_id.quantity_basis == "trays" else plan.program_line_id.plant_qty
             quantity = ceil(round(max(0, ordered), 6))
             allocated = plan.sale_line_id.product_uom._compute_quantity(
-                plan.sale_line_id.step_nursery_generic_allocated_qty, unit, round=False) if ordered else 0
+                plan.sale_line_id.step_nursery_generic_allocated_qty, unit, round=False) if plan.sale_line_id and ordered else 0
             remaining = ceil(round(max(0, ordered - allocated), 6))
             cycle = plan.cycle_id
             if cycle.quantity_basis == "trays":
@@ -233,11 +285,19 @@ class NurseryPlan(models.Model):
                 plan.tray_count = ceil(required / cycle.cells_per_tray) if cycle.cells_per_tray else 0
                 plan.sowing_units = plan.tray_count * cycle.cells_per_tray
 
-    @api.constrains("sale_line_id", "cycle_id", "bom_id", "promised_at")
+    @api.constrains("sale_line_id", "program_line_id", "cycle_id", "bom_id", "promised_at")
     def _check_recipe(self):
         unit = self.env.ref("uom.product_uom_unit")
         for plan in self:
-            if (not plan.product_id or plan.sale_line_id.display_type
+            if plan.program_line_id:
+                line = plan.program_line_id
+                if (not line.program_id.generic or line.tray_qty <= 0 or plan.cycle_id != line.cycle_id
+                        or plan.product_id.uom_id.category_id != unit.category_id):
+                    raise ValidationError(_("Seleccione una semana genérica con bandejas, producto y ciclo compatibles."))
+                delivery = fields.Datetime.context_timestamp(plan.with_context(tz="America/Santiago"), plan.promised_at).date()
+                if not line.week_start <= delivery <= line.week_end:
+                    raise ValidationError(_("La entrega del plan debe estar dentro de la semana del programa."))
+            elif (not plan.product_id or plan.sale_line_id.display_type
                     or plan.sale_line_id.product_uom.category_id != unit.category_id
                     or plan.sale_line_id.product_uom_qty <= 0):
                 raise ValidationError(_("Seleccione una línea de plantines con cantidad positiva en unidades."))
@@ -250,10 +310,26 @@ class NurseryPlan(models.Model):
         if self.env.context.get("default_production_id") or any(vals.get("production_id") for vals in values_list):
             raise UserError(_("Genere la orden desde el plan de siembra."))
         for vals in values_list:
-            line = self.env["sale.order.line"].browse(vals.get("sale_line_id"))
-            line.check_access("read")
-            if line.order_id.commitment_date:
-                vals.setdefault("promised_at", line.order_id.commitment_date)
+            if not vals.get("sale_line_id") and self.env.context.get("default_program_line_id"):
+                vals.setdefault("program_line_id", self.env.context["default_program_line_id"])
+            if vals.get("program_line_id"):
+                line = self.env["step.nursery.sales.program.line"].browse(vals["program_line_id"])
+                line.check_access("read")
+                line._check_plan_source()
+                line.program_id._lock_series()
+                previous = self.search_count([("program_line_id.program_id.series_code", "=", line.program_id.series_code),
+                    ("program_line_id.company_id", "=", line.company_id.id), ("program_line_id.product_id", "=", line.product_id.id),
+                    ("program_line_id.week_start", "=", line.week_start), ("order_state", "!=", "cancel")])
+                if previous:
+                    raise UserError(_("Ya existe un plan activo de esta semana del programa. Revise la versión anterior."))
+                vals.setdefault("cycle_id", line.cycle_id.id)
+                draft = self.new({"program_line_id": line.id})
+                vals.setdefault("promised_at", draft._program_delivery())
+            else:
+                line = self.env["sale.order.line"].browse(vals.get("sale_line_id"))
+                line.check_access("read")
+                if line.order_id.commitment_date:
+                    vals.setdefault("promised_at", line.order_id.commitment_date)
         for vals in values_list:
             vals.pop("stage_ids", None)
         plans = super().create(values_list)
@@ -307,7 +383,9 @@ class NurseryPlan(models.Model):
         return True
 
     def write(self, vals):
-        scheduling_fields = {"sale_line_id", "cycle_id", "bom_id", "promised_at"}
+        if "program_line_id" in vals and self.filtered(lambda plan: plan.program_line_id.id != vals["program_line_id"]):
+            raise UserError(_("El plan conserva su línea de programa; cree un plan nuevo si cambia el origen."))
+        scheduling_fields = {"sale_line_id", "program_line_id", "cycle_id", "bom_id", "promised_at"}
         changes_schedule = bool(scheduling_fields & vals.keys())
         if {"production_id", "stage_ids"} & vals.keys() or (changes_schedule and self.filtered("production_id")):
             raise UserError(_("El plan conserva su pedido, ciclo y receta después de crear la orden."))
@@ -321,19 +399,22 @@ class NurseryPlan(models.Model):
     def action_create_production(self):
         self.ensure_one()
         self.check_access("write")
-        self.sale_line_id.check_access("read")
+        (self.program_line_id or self.sale_line_id).check_access("read")
         self.env.cr.execute("SELECT id FROM step_nursery_plan WHERE id = %s FOR UPDATE", (self.id,))
         self.invalidate_recordset(["production_id"])
         if self.production_id:
             return self._production_action()
-        if self.sale_line_id.order_id.state != "sale":
+        if self.program_line_id:
+            self.program_line_id._check_plan_source()
+        elif self.sale_line_id.order_id.state != "sale":
             raise UserError(_("Confirme el pedido antes de crear la orden de siembra."))
         self._check_recipe()
         if not self.sowing_units or not self.sowing_at:
             raise UserError(_("Revise el ciclo, las unidades y la fecha de entrega."))
         unit = self.env.ref("uom.product_uom_unit")
         order = self.sale_line_id.order_id
-        picking_type = order.warehouse_id.manu_type_id
+        program = self.program_line_id.program_id
+        picking_type = (program.warehouse_id or order.warehouse_id).manu_type_id
         if not picking_type:
             raise UserError(_("Configure un tipo de fabricación en la bodega del pedido."))
         manufacturing_quantity = self.tray_count if self.cycle_id.quantity_basis == "trays" else self.sowing_units
@@ -345,17 +426,19 @@ class NurseryPlan(models.Model):
             day = min(chamber_slots.mapped("start_date"))
             start = datetime.combine(day, local.time(), calendar).astimezone(timezone.utc).replace(tzinfo=None)
         productions = self.env["mrp.production"].with_company(self.company_id)
-        existing = productions.search([
-            ("sale_line_id", "=", self.sale_line_id.id), ("company_id", "=", self.company_id.id),
-            ("product_id", "=", self.product_id.id), ("state", "!=", "cancel"),
-        ])
-        # Stock rules can create the manufacturing order without copying the
-        # sale line. In that case the native move chain still owns the demand.
-        demand = self.sale_line_id.move_ids.filtered(lambda move: move.state != "cancel" and not move.origin_returned_move_id)
-        upstream = demand.browse(list(demand._rollup_move_origs()))
-        connected = upstream.created_production_id | upstream.production_id
-        existing |= connected.filtered(lambda mo: mo.company_id == self.company_id
-                                       and mo.product_id == self.product_id and mo.state != "cancel")
+        existing = productions
+        if self.sale_line_id:
+            existing = productions.search([
+                ("sale_line_id", "=", self.sale_line_id.id), ("company_id", "=", self.company_id.id),
+                ("product_id", "=", self.product_id.id), ("state", "!=", "cancel"),
+            ])
+            # Stock rules can create the manufacturing order without copying the
+            # sale line. In that case the native move chain still owns the demand.
+            demand = self.sale_line_id.move_ids.filtered(lambda move: move.state != "cancel" and not move.origin_returned_move_id)
+            upstream = demand.browse(list(demand._rollup_move_origs()))
+            connected = upstream.created_production_id | upstream.production_id
+            existing |= connected.filtered(lambda mo: mo.company_id == self.company_id
+                                           and mo.product_id == self.product_id and mo.state != "cancel")
         if existing:
             planned = sum(mo.product_uom_id._compute_quantity(mo.product_qty, unit, round=False) for mo in existing)
             if (len(existing) != 1 or existing.bom_id != self.bom_id
@@ -377,7 +460,8 @@ class NurseryPlan(models.Model):
             "sale_line_id": self.sale_line_id.id,
             "bom_id": self.bom_id.id,
             "picking_type_id": picking_type.id,
-            "origin": order.name,
+            "origin": self.program_line_id.display_name if program else order.name,
+            "step_nursery_order": bool(program),
             "date_start": start,
             "date_deadline": self.promised_at,
         })
@@ -387,7 +471,7 @@ class NurseryPlan(models.Model):
     def action_reserve_capacity(self):
         self.ensure_one()
         self.check_access("write")
-        if self.sale_line_id.order_id.state != "sale" or not self.sowing_at:
+        if self.order_state != "sale" or not self.sowing_at:
             raise UserError(_("Confirme el pedido y su fecha antes de reservar capacidad."))
         cycle = self.cycle_id
         chamber, greenhouse = self.chamber_id, self.greenhouse_id
@@ -414,7 +498,7 @@ class NurseryPlan(models.Model):
         last = latest + timedelta(days=cycle.chamber_days + cycle.growing_days - 1)
         reservations = self.env["step.nursery.slot"].search([
             ("location_id", "in", locations.ids), ("start_date", "<=", last), ("end_date", ">=", earliest),
-            ("plan_id.sale_line_id.order_id.state", "!=", "cancel"),
+            ("plan_id.order_state", "!=", "cancel"),
             "|", ("plan_id.production_id", "=", False),
             ("plan_id.production_id.state", "not in", ("cancel", "done")),
         ])
@@ -568,7 +652,7 @@ class NurserySlot(models.Model):
             others = self.search([
                 ("id", "!=", slot._origin.id), ("company_id", "=", slot.company_id.id),
                 ("location_id", "=", slot.location_id.id), ("start_date", "<=", slot.end_date),
-                ("end_date", ">=", slot.start_date), ("plan_id.sale_line_id.order_id.state", "!=", "cancel"),
+                ("end_date", ">=", slot.start_date), ("plan_id.order_state", "!=", "cancel"),
                 "|", ("plan_id.production_id", "=", False),
                 ("plan_id.production_id.state", "not in", ["cancel", "done"]),
             ])

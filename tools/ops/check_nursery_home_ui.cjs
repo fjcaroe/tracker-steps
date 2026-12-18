@@ -62,6 +62,20 @@ async function main() {
         await page.screenshot({ path: path.join(output, "mermas-por-etapa.png") });
         await open();
         await showOperations();
+        await home.getByRole("button", { name: "Programa de ventas", exact: true }).click();
+        await page.locator('.o_list_view th[data-name="series_code"]').waitFor();
+        await page.getByRole("button", { name: "Nuevo", exact: true }).click();
+        await page.locator('.o_form_view .o_field_widget[name="generic"]').waitFor();
+        assert(await page.locator('.o_form_view .o_field_widget[name="species_id"]').isVisible());
+        assert(await page.getByRole("button", { name: "Agregar producto y semanas", exact: true }).isVisible());
+        await page.screenshot({path: path.join(output, "programa-ventas.png")});
+        await open();
+        await showOperations();
+        await home.getByRole("button", { name: /Informe programa de ventas$/ }).click();
+        await page.locator('.o_gantt_view, .o_gantt_renderer').first().waitFor();
+        await page.screenshot({path: path.join(output, "informe-programa-ventas.png")});
+        await open();
+        await showOperations();
         await home.getByRole("button", { name: "Naves o mesones", exact: true }).click();
         await page.locator(".o_list_view .o_data_row").filter({hasText: "Invernadero 1"}).first().click();
         await page.getByRole("tab", { name: "Ubicaciones", exact: true }).click();
@@ -88,7 +102,7 @@ async function main() {
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
             target: request.database,
-            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors"],
+            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program"],
         }));
         console.log("NURSERY_HOME_BROWSER_OK");
     } finally {

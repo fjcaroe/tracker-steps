@@ -1,0 +1,9 @@
+<odoo noupdate="1">
+    <record id="seq_nursery_sales_program" model="ir.sequence">
+        <field name="name">Programa de ventas de vivero</field>
+        <field name="code">step.nursery.sales.program</field>
+        <field name="prefix">PV</field>
+        <field name="padding">4</field>
+        <field name="company_id" eval="False"/>
+    </record>
+</odoo>

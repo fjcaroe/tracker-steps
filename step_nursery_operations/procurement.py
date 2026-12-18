@@ -35,7 +35,7 @@ class NurseryPurchaseRequirements(models.TransientModel):
             ("company_id", "=", company.id), ("state", "not in", ["done", "cancel"]),
             ("step_is_nursery_manufacturing", "=", True), "|", "|",
             ("state", "!=", "draft"), ("sale_line_id.order_id.state", "=", "sale"),
-            ("step_nursery_plan_ids.sale_line_id.order_id.state", "=", "sale"),
+            ("step_nursery_plan_ids.order_state", "=", "sale"),
         ])
         moves = orders.move_raw_ids.filtered(lambda move: move.state not in ("done", "cancel")
                                              and move.product_id.purchase_ok and move.location_id.usage == "internal")

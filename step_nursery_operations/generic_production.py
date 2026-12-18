@@ -27,7 +27,7 @@ class NurseryGenericOrder(models.Model):
                 order.order_line._check_generic_line()
         for order in self.filtered(lambda order: not order.step_nursery_generic_order and order.company_id.step_nursery_company):
             allocations = order.order_line.move_ids.filtered(lambda move: move.state != "cancel").move_line_ids.filtered("step_nursery_generic_production_id")
-            markets = allocations.step_nursery_generic_production_id.sale_line_id.order_id.step_nursery_market_id
+            markets = allocations.step_nursery_generic_production_id.step_nursery_generic_market_id
             if markets and (len(markets) != 1 or markets != (order.step_nursery_market_id or order.partner_id.step_export_market_id)):
                 raise ValidationError(_("El pedido tiene lotes genéricos reservados para otro mercado."))
 
@@ -158,16 +158,28 @@ class NurseryGenericMoveLine(models.Model):
     def _check_generic_lot_market(self):
         for line in self.filtered(lambda item: item.step_nursery_generic_production_id and item.move_id.sale_line_id):
             sale = line.move_id.sale_line_id.order_id
-            source = line.step_nursery_generic_production_id.sale_line_id.order_id
+            production = line.step_nursery_generic_production_id
+            source = production.sale_line_id.order_id
             if sale != source and (sale.step_nursery_generic_order or
-                                   (sale.step_nursery_market_id or sale.partner_id.step_export_market_id) != source.step_nursery_market_id):
+                                   (sale.step_nursery_market_id or sale.partner_id.step_export_market_id) != production.step_nursery_generic_market_id):
                 raise ValidationError(_("El lote genérico pertenece a un mercado diferente del pedido."))
 
 
 class NurseryGenericProduction(models.Model):
     _inherit = "mrp.production"
 
-    step_nursery_generic_order = fields.Boolean(related="sale_line_id.order_id.step_nursery_generic_order")
+    step_nursery_generic_order = fields.Boolean(compute="_compute_nursery_generic_source", compute_sudo=True)
+    step_nursery_generic_market_id = fields.Many2one("step.fruit.market", string="Mercado de producción genérica", compute="_compute_nursery_generic_source", compute_sudo=True)
+
+    @api.depends("sale_line_id.order_id.step_nursery_generic_order", "sale_line_id.order_id.step_nursery_market_id",
+                 "step_nursery_plan_ids.program_line_id.program_id.generic", "step_nursery_plan_ids.program_line_id.program_id.market_id")
+    def _compute_nursery_generic_source(self):
+        for production in self:
+            sale = production.sale_line_id.order_id
+            programs = production.step_nursery_plan_ids.program_line_id.program_id.filtered("generic")
+            production.step_nursery_generic_order = bool(sale.step_nursery_generic_order or programs)
+            markets = programs.market_id | sale.step_nursery_market_id if sale.step_nursery_generic_order else programs.market_id
+            production.step_nursery_generic_market_id = markets if len(markets) == 1 else False
 
     def _post_inventory(self, cancel_backorder=False):
         for production in self.filtered("step_nursery_generic_order"):
@@ -196,7 +208,7 @@ class NurseryGenericAllocation(models.TransientModel):
     lot_id = fields.Many2one("stock.lot", string="Lote disponible", required=True)
     eligible_lot_ids = fields.Many2many("stock.lot", compute="_compute_eligible_lots")
     uom_id = fields.Many2one(related="production_id.product_id.uom_id")
-    market_id = fields.Many2one(related="production_id.sale_line_id.order_id.step_nursery_market_id")
+    market_id = fields.Many2one(related="production_id.step_nursery_generic_market_id")
     available_qty = fields.Float(string="Saldo libre del lote", readonly=True, digits="Product Unit of Measure")
     line_ids = fields.One2many("step.nursery.generic.allocation.line", "wizard_id")
 
@@ -211,7 +223,7 @@ class NurseryGenericAllocation(models.TransientModel):
         self.ensure_one()
         production = self.production_id
         if (production.company_id != self.env.company or not production.step_nursery_generic_order or production.state != "done"
-                or not production.sale_line_id.order_id.step_nursery_market_id or self.lot_id not in self.eligible_lot_ids
+                or not production.step_nursery_generic_market_id or self.lot_id not in self.eligible_lot_ids
                 or not self.env.user.has_group("step_nursery_operations.group_nursery_operator")
                 or not self.env.user.has_group("stock.group_stock_user")):
             raise AccessError(_("Seleccione una fabricación genérica terminada, con lote y mercado autorizados."))

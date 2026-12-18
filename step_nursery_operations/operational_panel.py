@@ -195,11 +195,11 @@ class NurseryOperationalPanel(models.TransientModel):
 
     def _plans_and_orders(self):
         domain = [("company_id", "=", self.company_id.id),
-                  ("sale_line_id.order_id.state", "in", ["sale", "done"])]
+                  ("order_state", "in", ["sale", "done"])]
         if self.greenhouse_id:
             domain.append(("greenhouse_id", "=", self.greenhouse_id.id))
         if self.partner_id:
-            domain.append(("sale_line_id.order_id.partner_id.commercial_partner_id", "=",
+            domain.append(("partner_id.commercial_partner_id", "=",
                            self.partner_id.commercial_partner_id.id))
         if self.species_id:
             domain.append(("cycle_id.species_id", "=", self.species_id.id))
@@ -415,7 +415,7 @@ class NurseryOperationalPanel(models.TransientModel):
             return [self._row(_("Costos"), detail=_("Los documentos de origen requieren acceso de lectura."))]
 
     def _return_rates(self, plans, start, stop):
-        plan_by_line = {plan.sale_line_id.id: plan for plan in plans if plan.cycle_id.cells_per_tray}
+        plan_by_line = {plan.sale_line_id.id: plan for plan in plans if plan.sale_line_id and plan.cycle_id.cells_per_tray}
         transfers = self.env["stock.move"].search([
             ("company_id", "=", self.company_id.id), ("state", "=", "done"),
             ("date", ">=", start), ("date", "<", stop),
