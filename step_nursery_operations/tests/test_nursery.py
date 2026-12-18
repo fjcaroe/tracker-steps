@@ -514,6 +514,8 @@ class TestNursery(TransactionCase):
 
     def test_occupancy_planned_trays_from_manufacturing_slots(self):
         self.company.step_nursery_company = True
+        self.location.step_nursery_capacity_stage = "grow"
+        self.cycle.write({"chamber_days": 3, "growing_days": 30})
         plan, other, unlinked = [self._plan() for _ in range(3)]
         other.order_id.partner_id = self.env['res.partner'].create({'name': 'QA Cliente de otra siembra'})
         (plan.order_id | other.order_id | unlinked.order_id).action_confirm()
@@ -528,42 +530,81 @@ class TestNursery(TransactionCase):
              'start_date': '2027-01-03', 'end_date': '2027-01-05'},
         ])
         wizard = self.env['step.nursery.occupancy'].create({
-            'location_id': self.location.id, 'period': 'month',
+            'location_id': self.location.id, 'period': 'month', 'season_id': self.season.id,
             'date_from': '2026-12-01', 'date_to': '2027-01-31',
         })
         action = wizard.with_context(nursery_comparative=True).action_open()
         lines = self.env[action['res_model']]
         measures = ['tray_qty:sum', 'planned_tray_qty:sum', 'capacity_qty:sum']
         total, = lines.read_group(action['domain'], measures, [], lazy=False)
-        self.assertEqual((total['tray_qty'], total['planned_tray_qty'], total['capacity_qty']), (0, 29, 600))
+        self.assertEqual((total['tray_qty'], total['planned_tray_qty'], total['capacity_qty']), (0, 8, 20))
         summary = wizard.action_open()
-        self.assertEqual(lines.search(summary['domain'], order='period_date').mapped('planned_tray_qty'), [10, 19])
+        self.assertEqual(lines.search(summary['domain'], order='period_date').mapped('planned_tray_qty'), [2.5, 5.5])
         wizard.write({'period': 'week', 'date_from': '2026-12-28', 'date_to': '2027-01-10'})
         weekly = wizard.action_open()
-        self.assertEqual(lines.search(weekly['domain'], order='period_date').mapped('planned_tray_qty'), [26, 3])
+        self.assertEqual(lines.search(weekly['domain'], order='period_date').mapped('planned_tray_qty'), [7, 1])
         wizard.partner_id = self.customer
         filtered = wizard.action_open()
-        self.assertEqual(lines.search(filtered['domain'], order='period_date').mapped('planned_tray_qty'), [20, 0])
+        self.assertEqual(lines.search(filtered['domain'], order='period_date').mapped('planned_tray_qty'), [5, 0])
         wizard.partner_id = False
         wizard.species_id = self.species
-        self.assertEqual(sum(lines.search(wizard.action_open()['domain']).mapped('planned_tray_qty')), 29)
+        self.assertEqual(sum(lines.search(wizard.action_open()['domain']).mapped('planned_tray_qty')), 8)
         other.production_id.action_cancel()
-        self.assertEqual(sum(lines.search(wizard.action_open()['domain']).mapped('planned_tray_qty')), 20)
+        self.assertEqual(sum(lines.search(wizard.action_open()['domain']).mapped('planned_tray_qty')), 5)
 
     def test_comparative_occupancy_public_read_group(self):
         self.company.step_nursery_company = True
+        self.location.step_nursery_capacity_stage = "germination"
+        self.cycle.write({"chamber_days": 3, "growing_days": 30})
         wizard = self.env['step.nursery.occupancy'].create({
-            'location_id': self.location.id, 'period': 'month',
+            'location_id': self.location.id, 'period': 'month', 'season_id': self.season.id,
             'date_from': self.delivery.date(), 'date_to': self.delivery.date(),
         })
         action = wizard.with_context(nursery_comparative=True).action_open()
         lines = self.env[action['res_model']]
         measures = ['tray_qty:sum', 'capacity_qty:sum']
         total, = lines.read_group(action['domain'], measures, [], lazy=False)
-        self.assertEqual((total['tray_qty'], total['capacity_qty']), (0, 300))
+        self.assertEqual((total['tray_qty'], total['capacity_qty']), (0, 100))
         grouped, = lines.read_group(action['domain'], measures, ['location_id', 'period_date:day'], lazy=False)
         self.assertEqual(grouped['location_id'][0], self.location.id)
-        self.assertEqual((grouped['tray_qty'], grouped['capacity_qty']), (0, 300))
+        self.assertEqual((grouped['tray_qty'], grouped['capacity_qty']), (0, 100))
+
+    def test_occupancy_capacity_equivalent_and_custom_mix(self):
+        self.company.step_nursery_company = True
+        self.location.write({"step_nursery_capacity_stage": "germination", "step_nursery_tray_capacity": 20000})
+        greenhouse = self.location.copy({"name": "QA Invernadero", "step_nursery_capacity_stage": "grow",
+                                        "step_nursery_tray_capacity": 250000})
+        self.cycle.write({"chamber_days": 3, "growing_days": 25})
+        species = self.species.copy({"name": "QA Brócoli"})
+        second_tray = self.tray.copy({"name": "QA Bandeja 200"})
+        self.cycle.copy({"species_id": species.id, "chamber_days": 4, "growing_days": 26})
+        self.cycle.copy({"tray_id": second_tray.id, "chamber_days": 3, "growing_days": 28})
+        wizard = self.env["step.nursery.occupancy"].create({
+            "season_id": self.season.id, "period": "month",
+            "date_from": self.delivery.date(), "date_to": self.delivery.date(),
+        })
+        action = wizard.with_context(nursery_comparative=True).action_open()
+        lines = self.env[action["res_model"]]
+        for location, expected in (
+            (self.location, 20000 * 30 * (1 / 3 + 1 / 4) / 2),
+            (greenhouse, 250000 * 30 * (1 / 25 + 1 / 26 + 1 / 28) / 3),
+        ):
+            result, = lines.read_group(action["domain"] + [("location_id", "=", location.id)],
+                                       ["capacity_qty:sum"], [], lazy=False)
+            self.assertAlmostEqual(result["capacity_qty"], expected, places=5)
+        wizard.mix_mode = "custom"
+        wizard._onchange_mix()
+        for line in wizard.mix_line_ids:
+            line.percentage = 100 if line.species_id == self.species and (
+                line.stage == "germination" or line.tray_id == self.tray) else 0
+        action = wizard.with_context(nursery_comparative=True).action_open()
+        for location, expected in ((self.location, 200000), (greenhouse, 300000)):
+            result, = lines.read_group(action["domain"] + [("location_id", "=", location.id)],
+                                       ["capacity_qty:sum"], [], lazy=False)
+            self.assertAlmostEqual(result["capacity_qty"], expected, places=5)
+        wizard.mix_line_ids[0].percentage = 50
+        with self.assertRaises(UserError):
+            wizard.action_open()
 
     def test_capacity_uses_daily_peak_and_inclusive_end(self):
         plans = self._plan() | self._plan(750) | self._plan(500)

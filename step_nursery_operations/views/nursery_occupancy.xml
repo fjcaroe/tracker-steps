@@ -7,7 +7,9 @@
                 <group>
                     <group>
                         <field name="company_id" invisible="1"/>
+                        <field name="season_id" options="{'no_create': True, 'no_open': True}"/>
                         <field name="period" string="Período"/>
+                        <field name="mix_mode"/>
                         <field name="date_from"/>
                         <field name="date_to"/>
                     </group>
@@ -18,6 +20,17 @@
                         <field name="partner_id" options="{'no_create': True, 'no_open': True}"/>
                         <field name="species_id" options="{'no_create': True, 'no_open': True}"/>
                     </group>
+                </group>
+                <group string="Mix personalizado" invisible="mix_mode != 'custom'">
+                    <div colspan="2">Asigne el porcentaje de capacidad física a cada especie en germinación y a cada especie y formato en desarrollo. Cada etapa suma 100 %.</div>
+                    <field name="mix_line_ids" nolabel="1" colspan="2">
+                        <list editable="bottom" create="0" delete="0">
+                            <field name="stage" readonly="1" force_save="1"/>
+                            <field name="species_id" readonly="1" force_save="1"/>
+                            <field name="tray_id" readonly="1" force_save="1"/>
+                            <field name="percentage"/>
+                        </list>
+                    </field>
                 </group>
                 <footer>
                     <button name="action_open" string="Consultar" type="object" class="oe_highlight"/>
@@ -34,6 +47,8 @@
             <list create="0" edit="0" delete="0">
                 <field name="period_date"/>
                 <field name="location_id"/>
+                <field name="stage"/>
+                <field name="tray_id" optional="hide"/>
                 <field name="partner_id" optional="hide"/>
                 <field name="species_id" optional="hide"/>
                 <field name="tray_qty"/>
@@ -65,9 +80,13 @@
                 <field name="location_id"/>
                 <field name="partner_id"/>
                 <field name="species_id"/>
+                <field name="stage"/>
+                <field name="tray_id"/>
                 <group expand="0" string="Agrupar por">
                     <filter name="by_location" string="Nave o mesón" context="{'group_by': 'location_id'}"/>
                     <filter name="by_customer" string="Cliente" context="{'group_by': 'partner_id'}"/>
+                    <filter name="by_stage" string="Etapa" context="{'group_by': 'stage'}"/>
+                    <filter name="by_tray" string="Formato de bandeja" context="{'group_by': 'tray_id'}"/>
                     <filter name="by_species" string="Especie" context="{'group_by': 'species_id'}"/>
                     <filter name="by_date" string="Fecha de ocupación" context="{'group_by': 'period_date:day'}"/>
                 </group>

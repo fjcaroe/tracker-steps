@@ -442,6 +442,10 @@ class NurseryPlan(models.Model):
 class StockLocation(models.Model):
     _inherit = "stock.location"
 
+    step_nursery_capacity_stage = fields.Selection(
+        [("germination", "Germinación"), ("grow", "Desarrollo")], string="Etapa de capacidad de vivero",
+        help="Defina la etapa cuando no pueda deducirse de los planes de siembra o de la ubicación.",
+    )
     step_nursery_tray_capacity = fields.Integer(string="Capacidad de vivero (bandejas)")
     step_nursery_area_m2 = fields.Float(
         string="Metros cuadrados", digits=(16, 2),

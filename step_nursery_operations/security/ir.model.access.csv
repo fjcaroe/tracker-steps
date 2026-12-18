@@ -35,3 +35,4 @@ access_nursery_occupancy_line,nursery.occupancy.line,model_step_nursery_occupanc
 access_nursery_output_consume,nursery.output.consume,model_step_nursery_output_consume,mrp.group_mrp_user,1,1,1,1
 access_nursery_budget_report,nursery.budget.report,model_step_nursery_budget_report,account.group_account_user,1,1,1,1
 access_nursery_budget_line,nursery.budget.line,model_step_nursery_budget_line,account.group_account_user,1,0,1,1
+access_nursery_occupancy_mix,nursery.occupancy.mix,model_step_nursery_occupancy_mix,group_nursery_operator,1,1,1,1
