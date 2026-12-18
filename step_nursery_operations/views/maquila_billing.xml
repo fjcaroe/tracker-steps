@@ -100,8 +100,9 @@
         <field name="res_model">sale.order</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('state', '=', 'sale'), ('company_id.step_nursery_company', '=', True),
-                               ('order_line', 'any', [('product_id.type', '=', 'service'),
-                               ('product_id.categ_id.step_nursery_maquila', '=', True)])]</field>
+                               ('step_nursery_material_bill_id', '=', False),
+                               ('order_line', 'any', [('product_id.categ_id.step_nursery_maquila', '=', True),
+                               ('display_type', '=', False), ('is_downpayment', '=', False)])]</field>
     </record>
     <menuitem id="menu_nursery_maquila_sales" name="Notas de ventas maquila" parent="menu_nursery_maquila"
               action="action_nursery_maquila_sales" groups="sales_team.group_sale_salesman" sequence="5"/>

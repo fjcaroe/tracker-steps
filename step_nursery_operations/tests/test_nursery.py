@@ -1004,6 +1004,29 @@ class TestNursery(TransactionCase):
         self.assertEqual(sale_line.qty_invoiced, 2)
         self.assertEqual(second_bill.action_create_invoice()["res_id"], second_bill.invoice_id.id)
 
+    def test_maquila_sale_menu_accepts_deliverable_products(self):
+        self.company.step_nursery_company = True
+        category = self.env['product.category'].create({
+            'name': 'QA Maquila comercial', 'step_nursery_maquila': True,
+        })
+        goods, service = self.env['product.product'].create([
+            {'name': 'QA Maquila entregable', 'type': 'consu', 'is_storable': False, 'categ_id': category.id},
+            {'name': 'QA Servicio de maquila', 'type': 'service', 'categ_id': category.id},
+        ])
+        orders = self.env['sale.order']
+        def sale(product):
+            return orders.create({'partner_id': self.customer.id, 'warehouse_id': self.warehouse.id,
+                'order_line': [Command.create({'product_id': product.id, 'product_uom_qty': 10, 'price_unit': 100})]})
+
+        delivery, service_order, ordinary, draft = [sale(product) for product in (goods, service, self.plant, goods)]
+        (delivery | service_order | ordinary).action_confirm()
+        domain = safe_eval(self.env.ref('step_nursery_operations.action_nursery_maquila_sales').domain)
+        candidates = delivery | service_order | ordinary | draft
+        self.assertEqual(set(orders.search(domain + [('id', 'in', candidates.ids)]).ids),
+                         set((delivery | service_order).ids))
+        self.assertEqual(delivery.picking_ids.move_ids.product_id, goods)
+        self.assertFalse(service_order.picking_ids)
+
     def test_contracted_maquila_uses_native_sale_delivery_and_owned_material(self):
         plan = self._plan(quantity=25)
         order = plan.order_id
