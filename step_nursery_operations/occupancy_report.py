@@ -208,7 +208,7 @@ class NurseryOccupancy(models.TransientModel):
         locations = self.env["stock.location"].search([
             ("company_id", "=", self.company_id.id), ("usage", "=", "internal"),
             ("step_nursery_tray_capacity", ">", 0),
-        ])
+        ]).filtered(lambda location: not location.location_id.step_nursery_tray_capacity)
         if self.location_id:
             if self.location_id not in locations:
                 raise UserError(_("Seleccione una nave o mesón con capacidad de la compañía actual."))

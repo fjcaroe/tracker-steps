@@ -87,6 +87,7 @@
                         <div><label for="tray_count" string="Bandejas previstas"/><field name="tray_count"/></div>
                         <div><label for="sowing_units" string="Unidades a sembrar"/><field name="sowing_units"/></div>
                     </div>
+                    <field name="company_id" invisible="1"/>
                     <group><group string="Pedido">
                         <field name="company_id" groups="base.group_multi_company"/>
                         <field name="sale_line_id" readonly="production_id" domain="[('display_type', '=', False)]"/>
@@ -113,11 +114,19 @@
                                    domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
                             <field name="greenhouse_id" readonly="slot_ids"
                                    domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
+                            <field name="bench_id" readonly="not greenhouse_id"
+                                   domain="[('location_id', '=', greenhouse_id), ('usage', '=', 'internal'), ('company_id', '=', company_id)]"
+                                   context="{'default_location_id': greenhouse_id, 'default_usage': 'internal', 'default_company_id': company_id}"
+                                   options="{'no_quick_create': True}"/>
                         </group>
                         <field name="slot_ids">
                             <list editable="bottom" decoration-danger="over_capacity">
                                 <field name="operation_id" domain="[('bom_id', '=', parent.bom_id)]"/>
                                 <field name="location_id" domain="[('usage', '=', 'internal'), ('step_nursery_tray_capacity', '&gt;', 0)]"/>
+                                <field name="bench_id" readonly="not location_id"
+                                       domain="[('location_id', '=', location_id), ('usage', '=', 'internal'), ('company_id', '=', parent.company_id)]"
+                                       context="{'default_location_id': location_id, 'default_usage': 'internal', 'default_company_id': parent.company_id}"
+                                       options="{'no_quick_create': True}"/>
                                 <field name="start_date"/><field name="end_date"/><field name="trays"/>
                                 <field name="peak_trays"/><field name="over_capacity"/>
                             </list>
@@ -134,6 +143,7 @@
             <search>
                 <field name="order_id" filter_domain="['|', ('order_id.name', 'ilike', self), ('order_ref', 'ilike', self)]"/>
                 <field name="product_id" string="Producto"/><field name="partner_id" string="Cliente"/>
+                <field name="greenhouse_id"/><field name="bench_id"/>
                 <filter name="draft" string="Cotizaciones" domain="[('order_state', 'in', ['draft', 'sent'])]"/>
                 <filter name="confirmed" string="Pedidos confirmados" domain="[('order_state', '=', 'sale')]"/>
                 <separator/>
@@ -154,7 +164,7 @@
         <field name="model">step.nursery.slot</field>
         <field name="arch" type="xml">
             <list create="0" edit="0" delete="0" decoration-danger="over_capacity">
-                <field name="location_id"/><field name="plan_id"/><field name="operation_id"/>
+                <field name="location_id"/><field name="bench_id"/><field name="plan_id"/><field name="operation_id"/>
                 <field name="start_date"/><field name="end_date"/><field name="trays"/>
                 <field name="peak_trays"/><field name="over_capacity"/>
             </list>
@@ -219,12 +229,14 @@
                     <field name="step_nursery_event_ids">
                         <list>
                             <field name="performed_at"/><field name="kind"/><field name="operator_id"/>
-                            <field name="workorder_id"/><field name="material_id"/><field name="quantity"/>
+                            <field name="workorder_id"/><field name="bench_id" optional="show"/><field name="material_id"/><field name="quantity"/>
                             <field name="uom_id"/><field name="germination_pct"/><field name="finished_lot_id"/>
                         </list>
                         <form><group><group>
                             <field name="performed_at"/><field name="operator_id"/><field name="kind"/>
                             <field name="workorder_id" domain="[('production_id', '=', parent.id)]"/>
+                            <field name="available_bench_ids" invisible="1"/>
+                            <field name="bench_id" domain="[('id', 'in', available_bench_ids)]" options="{'no_create': True}"/>
                             <field name="finished_lot_id"/>
                         </group><group>
                             <field name="material_id"/><field name="quantity"/><field name="uom_id"/>

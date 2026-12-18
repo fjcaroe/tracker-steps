@@ -522,6 +522,38 @@ class TestNursery(TransactionCase):
         with self.assertRaises(AccessError):
             lines.create({'report_id': report.id})
 
+    def test_plan_bench_and_sector_traceability(self):
+        Location = self.env["stock.location"]
+        greenhouse = self.location.copy({"name": "QA Invernadero"})
+        other_greenhouse = self.location.copy({"name": "QA Otro invernadero"})
+        bench, foreign_bench = Location.create([
+            {"name": "Sector 1", "location_id": greenhouse.id, "usage": "internal", "company_id": self.company.id,
+             "step_nursery_tray_capacity": 5},
+            {"name": "Sector 2", "location_id": other_greenhouse.id, "usage": "internal", "company_id": self.company.id},
+        ])
+        plan = self._plan()
+        plan.write({"greenhouse_id": greenhouse.id, "bench_id": bench.id})
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            plan.bench_id = foreign_bench
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        slot = self.env["step.nursery.slot"].create({
+            "plan_id": plan.id, "location_id": greenhouse.id, "trays": 5,
+            "start_date": self.delivery.date(), "end_date": self.delivery.date() + timedelta(days=2),
+        })
+        self.assertEqual(slot.bench_id, bench)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            slot.bench_id = foreign_bench
+        event = self.env["step.nursery.event"].create({
+            "production_id": plan.production_id.id, "kind": "fertilizing", "bench_id": bench.id,
+            "material_id": self.seed.id, "quantity": 1, "uom_id": self.unit.id,
+        })
+        self.assertEqual(event.bench_id, bench)
+        self.assertIn(bench, event.available_bench_ids)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            event.bench_id = foreign_bench
+        self.assertEqual(slot.location_id, greenhouse)
+
     def test_occupancy_planned_trays_from_manufacturing_slots(self):
         self.company.step_nursery_company = True
         self.location.step_nursery_capacity_stage = "grow"
@@ -595,7 +627,9 @@ class TestNursery(TransactionCase):
         species = self.env["step.especie"].create({
             "name": "QA Brócoli", "type_especie": "frutal", "group_especie": "baya",
         })
-        second_tray = self.tray.copy({"name": "QA Bandeja 200"})
+        second_tray = self.env["product.product"].create({
+            "name": "QA Bandeja 200", "is_storable": True, "uom_id": self.unit.id,
+        })
         self.env["step.nursery.cycle"].create([
             {"name": "QA Ciclo alternativo", "species_id": species.id, "season_id": self.season.id,
              "cycle_days": 30, "extra_pct": 10, "tray_id": self.tray.id, "cells_per_tray": 128,

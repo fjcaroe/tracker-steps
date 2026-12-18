@@ -160,6 +160,24 @@ class NurseryPlan(models.Model):
     slot_ids = fields.One2many("step.nursery.slot", "plan_id", string="Ocupación por etapa")
     chamber_id = fields.Many2one("stock.location", string="Cámara de germinación", check_company=True)
     greenhouse_id = fields.Many2one("stock.location", string="Invernadero de desarrollo", check_company=True)
+    bench_id = fields.Many2one(
+        "stock.location", string="Mesón de desarrollo", check_company=True, ondelete="restrict",
+        help="Mesón o sector dentro del invernadero. Se aplica a las nuevas reservas de desarrollo.",
+    )
+
+    @api.onchange("greenhouse_id")
+    def _onchange_greenhouse_bench(self):
+        if self.bench_id and self.bench_id.location_id != self.greenhouse_id:
+            self.bench_id = False
+
+    @api.constrains("greenhouse_id", "bench_id", "company_id")
+    def _check_greenhouse_bench(self):
+        for plan in self:
+            if plan.bench_id and (
+                plan.bench_id.location_id != plan.greenhouse_id or plan.bench_id.usage != "internal"
+                or plan.bench_id.company_id != plan.company_id
+            ):
+                raise ValidationError(_("Seleccione un mesón interno del invernadero y de la misma empresa."))
 
     _sql_constraints = [
         ("sale_line_key", "UNIQUE(sale_line_id)", "Esta línea ya tiene un plan de siembra."),
@@ -423,6 +441,7 @@ class NurseryPlan(models.Model):
                 batches.append({
                     "plan_id": self.id, "location_id": loc.id, "start_date": date,
                     "end_date": date + timedelta(days=duration - 1), "trays": quantity,
+                    "bench_id": self.bench_id.id if loc == greenhouse else False,
                 })
             remaining -= quantity
             if not remaining:
@@ -471,6 +490,10 @@ class NurserySlot(models.Model):
     company_id = fields.Many2one(related="plan_id.company_id", store=True, index=True)
     location_id = fields.Many2one("stock.location", string="Nave o mesón", required=True,
                                    check_company=True, ondelete="restrict", index=True)
+    bench_id = fields.Many2one(
+        "stock.location", string="Mesón / sector", check_company=True, ondelete="restrict", index=True,
+        help="Sububicación interna de la nave en que ocupa espacio este lote.",
+    )
     operation_id = fields.Many2one("mrp.routing.workcenter", string="Etapa de la receta", ondelete="restrict")
     start_date = fields.Date(string="Inicio", required=True)
     end_date = fields.Date(string="Término inclusive", required=True)
@@ -482,11 +505,31 @@ class NurserySlot(models.Model):
          "Indique un intervalo válido y una cantidad positiva de bandejas."),
     ]
 
-    @api.constrains("operation_id", "location_id", "plan_id")
+    @api.onchange("location_id")
+    def _onchange_location_bench(self):
+        if self.bench_id.location_id != self.location_id:
+            self.bench_id = False
+        if not self.bench_id and self.plan_id.greenhouse_id == self.location_id:
+            self.bench_id = self.plan_id.bench_id
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            plan = self.env["step.nursery.plan"].browse(vals.get("plan_id"))
+            if plan and vals.get("location_id") == plan.greenhouse_id.id:
+                vals.setdefault("bench_id", plan.bench_id.id)
+        return super().create(vals_list)
+
+    @api.constrains("operation_id", "location_id", "plan_id", "bench_id")
     def _check_stage(self):
         for slot in self:
             if slot.location_id.usage != "internal" or not slot.location_id.step_nursery_tray_capacity:
                 raise ValidationError(_("La ubicación debe ser interna y tener capacidad de bandejas configurada."))
+            if slot.bench_id and (
+                slot.bench_id.location_id != slot.location_id or slot.bench_id.usage != "internal"
+                or slot.bench_id.company_id != slot.company_id
+            ):
+                raise ValidationError(_("El mesón debe pertenecer a la nave seleccionada y a la misma empresa."))
             if slot.operation_id and slot.operation_id.bom_id != slot.plan_id.bom_id:
                 raise ValidationError(_("Seleccione una etapa de la receta de este plan."))
 

@@ -15,7 +15,8 @@
                     </group>
                     <group>
                         <field name="location_id" domain="[('company_id', '=', company_id), ('usage', '=', 'internal'),
-                                                         ('step_nursery_tray_capacity', '&gt;', 0)]"
+                                                         ('step_nursery_tray_capacity', '&gt;', 0), '|', ('location_id', '=', False),
+                                                         ('location_id.step_nursery_tray_capacity', '&lt;=', 0)]"
                                options="{'no_create': True, 'no_open': True}"/>
                         <field name="partner_id" options="{'no_create': True, 'no_open': True}"/>
                         <field name="species_id" options="{'no_create': True, 'no_open': True}"/>
