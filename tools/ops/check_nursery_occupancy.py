@@ -3,10 +3,10 @@
 from release_nursery_review import MODULE, ODOO, odoo
 
 CHECKS = {"occupancy_menus", "occupancy_sources", "weekly_capacity", "monthly_capacity",
-          "occupancy_group_totals"}
+          "occupancy_group_totals", "occupancy_public_read_group"}
 
 
-def verify(config, database, user, stage, company_id, *, live):
+def verify(config, database, user, stage, company_id, *, live, report_case=None):
     source = f"""
 from datetime import timedelta
 from lxml import etree
@@ -84,6 +84,12 @@ if not {live!r}:
                               aggregates=["tray_qty:sum", "capacity_qty:sum"])
     assert sum(row[2] for row in groups) == base[0] + 10
     assert all(row[3] == weekly_capacity for row in groups)
+    public, = lines.read_group(comparative["domain"], ["tray_qty:sum", "capacity_qty:sum"], [], lazy=False)
+    assert (public["tray_qty"], public["capacity_qty"]) == comparison
+    public_groups = lines.read_group(comparative["domain"], ["tray_qty:sum", "capacity_qty:sum"],
+                                    ["partner_id", "period_date:day"], lazy=False)
+    assert sum(row["tray_qty"] for row in public_groups) == sum(row[2] for row in groups)
+    assert all(row["capacity_qty"] == weekly_capacity for row in public_groups)
 
 wizard.period = "month"
 comparative = wizard.with_context(nursery_comparative=True).action_open()
@@ -91,6 +97,27 @@ assert comparative["views"][0][1] == "pivot"
 total, = lines._read_group(comparative["domain"], aggregates=["tray_qty:sum", "capacity_qty:sum"])
 assert total[1] == monthly_capacity
 assert total[0] >= (0 if {live!r} else 6)
+public, = lines.read_group(comparative["domain"], ["tray_qty:sum", "capacity_qty:sum"], [], lazy=False)
+assert (public["tray_qty"], public["capacity_qty"]) == total
+if {report_case!r}:
+    location_id, start, stop = {report_case!r} or (0, '', '')
+    location = review["stock.location"].browse(location_id).exists()
+    assert location.company_id == company and location.step_nursery_tray_capacity
+    selected = review["step.nursery.occupancy"].with_context(nursery_comparative=True).create({{
+        "period": "month", "location_id": location.id, "date_from": start, "date_to": stop,
+    }})
+    result = selected.action_open()
+    assert result["views"][0][1] == "pivot" and result["views"][1][1] == "list"
+    pivot = etree.fromstring(lines.get_view(view_id=result["views"][0][0], view_type="pivot")["arch"])
+    assert pivot.xpath("//field[@name='capacity_qty']")
+    measures = ["tray_qty:sum", "capacity_qty:sum"]
+    native, = lines._read_group(result["domain"], aggregates=measures)
+    for groupby in ([], ["location_id"], ["period_date:day"], ["location_id", "period_date:day"]):
+        rows = lines.read_group(result["domain"], measures, groupby, lazy=False)
+        assert rows and sum(row["tray_qty"] for row in rows) == native[0]
+        assert sum(row["capacity_qty"] for row in rows) == native[1]
+    assert native[1] == location.step_nursery_tray_capacity * 30 * len(selected._dates()[0])
+    print("NURSERY_OCCUPANCY_PUBLIC_REPORT_OK")
 print("NURSERY_OCCUPANCY_VERIFIED", plan.greenhouse_id.id, weekly_capacity, monthly_capacity)
 env.cr.rollback()
 """
@@ -98,3 +125,6 @@ env.cr.rollback()
     output = odoo(config, database, user, ODOO, log, source)
     marker, = (line for line in output.splitlines() if line.startswith("NURSERY_OCCUPANCY_VERIFIED "))
     print(marker, flush=True)
+    if report_case:
+        assert "NURSERY_OCCUPANCY_PUBLIC_REPORT_OK" in output
+        print("NURSERY_OCCUPANCY_PUBLIC_REPORT_OK", flush=True)

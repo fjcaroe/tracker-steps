@@ -164,6 +164,8 @@ class NurseryOccupancyLine(models.TransientModel):
 
     @api.model
     def _read_group(self, domain, groupby=(), aggregates=(), having=(), offset=0, limit=None, order=None):
+        groupby = tuple(groupby)
+        aggregates = tuple(aggregates)
         groups = super()._read_group(domain, groupby, aggregates, having, offset, limit, order)
         if "capacity_qty:sum" not in aggregates:
             return groups

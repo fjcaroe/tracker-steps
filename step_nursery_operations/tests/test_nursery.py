@@ -459,6 +459,21 @@ class TestNursery(TransactionCase):
         self.assertEqual(action["res_model"], "stock.quant")
         self.assertTrue(action["context"]["inventory_mode"])
 
+    def test_comparative_occupancy_public_read_group(self):
+        self.company.step_nursery_company = True
+        wizard = self.env['step.nursery.occupancy'].create({
+            'location_id': self.location.id, 'period': 'month',
+            'date_from': self.delivery.date(), 'date_to': self.delivery.date(),
+        })
+        action = wizard.with_context(nursery_comparative=True).action_open()
+        lines = self.env[action['res_model']]
+        measures = ['tray_qty:sum', 'capacity_qty:sum']
+        total, = lines.read_group(action['domain'], measures, [], lazy=False)
+        self.assertEqual((total['tray_qty'], total['capacity_qty']), (0, 300))
+        grouped, = lines.read_group(action['domain'], measures, ['location_id', 'period_date:day'], lazy=False)
+        self.assertEqual(grouped['location_id'][0], self.location.id)
+        self.assertEqual((grouped['tray_qty'], grouped['capacity_qty']), (0, 300))
+
     def test_capacity_uses_daily_peak_and_inclusive_end(self):
         plans = self._plan() | self._plan(750) | self._plan(500)
         slots = self.env["step.nursery.slot"]

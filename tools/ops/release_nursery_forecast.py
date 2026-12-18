@@ -1,6 +1,7 @@
 """Certify Forecast and occupancy reporting in a copy of Desarrollo."""
 
 import argparse
+from datetime import date
 import fcntl
 import json
 import os
@@ -133,8 +134,17 @@ def main():
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
     parser.add_argument("commit")
     parser.add_argument("--company-id", type=int, required=True)
-    parser.add_argument("--order-id", type=int, required=True)
+    parser.add_argument("--order-id", type=int)
+    parser.add_argument("--occupancy-only", action="store_true")
+    parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
+    if not args.occupancy_only and not args.order_id:
+        parser.error("--order-id is required when certifying forecast")
+    report_case = None
+    if args.occupancy_case:
+        location, start, stop = args.occupancy_case
+        report_case = (int(location), date.fromisoformat(start).isoformat(), date.fromisoformat(stop).isoformat())
+    checks = OCCUPANCY_CHECKS if args.occupancy_only else CHECKS
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
     assert os.path.ismount("/srv/odoo-data")
@@ -144,7 +154,8 @@ def main():
     stage = validation / ("nursery-dev_" + run_id)
     release_modules = (MODULE,)
     identity = {"company_id": args.company_id, "order_id": args.order_id, "tool_sha256": file_hash(Path(__file__)),
-                "occupancy_check_sha256": file_hash(Path(__file__).with_name("check_nursery_occupancy.py"))}
+                "occupancy_check_sha256": file_hash(Path(__file__).with_name("check_nursery_occupancy.py")),
+                "occupancy_only": args.occupancy_only, "occupancy_case": list(report_case) if report_case else None}
 
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -153,10 +164,11 @@ def main():
             installed, _ = assert_versions(DATABASE, HERE.parents[1], release_modules)
 
             def review(config, database, user, work, _port):
-                verify(config, database, user, work, args.company_id, args.order_id, live=False)
-                verify_occupancy(config, database, user, work, args.company_id, live=False)
+                if not args.occupancy_only:
+                    verify(config, database, user, work, args.company_id, args.order_id, live=False)
+                verify_occupancy(config, database, user, work, args.company_id, live=False, report_case=report_case)
                 assert modules(DATABASE) == installed
-                return {"passed": sorted(CHECKS), "source_modules": installed, **identity}
+                return {"passed": sorted(checks), "source_modules": installed, **identity}
 
             check(run_id, commit=args.commit, upgrade_modules=release_modules, review=review,
                   protected_tables=TABLES, validation_root=validation)
@@ -167,13 +179,15 @@ def main():
         assert all(proof["browser"][key] == value for key, value in identity.items())
         if args.action == "deploy":
             BACKUP_ROOT.mkdir(mode=0o700, exist_ok=True)
-            deploy(stage, args.commit, release_modules, TABLES, review_checks=CHECKS, backup_root=BACKUP_ROOT)
+            deploy(stage, args.commit, release_modules, TABLES, review_checks=checks, backup_root=BACKUP_ROOT)
         receipt = json.loads((stage / "deployed.json").read_text())
         assert receipt["commit"] == args.commit and modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
         config = Path(TARGET["config"])
         user = get_user(TARGET["service"])
-        verify(config, DATABASE, user, stage, args.company_id, args.order_id, live=True)
-        verify_occupancy(config, DATABASE, user, stage, args.company_id, live=True)
+        if not args.occupancy_only:
+            verify(config, DATABASE, user, stage, args.company_id, args.order_id, live=True)
+        verify_occupancy(config, DATABASE, user, stage, args.company_id, live=True, report_case=report_case)
+        print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)
 
 
 if __name__ == "__main__":
