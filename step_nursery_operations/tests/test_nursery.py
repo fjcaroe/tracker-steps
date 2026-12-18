@@ -84,6 +84,33 @@ class TestNursery(TransactionCase):
         self.assertEqual(summary["unplanned"], 1)
         self.assertIsNone(summary["margin"])
 
+    def test_purchase_requirements_allocate_stock_once_by_customer(self):
+        self.company.step_nursery_company = True
+        earlier = self._plan(quantity=1000)
+        later = self._plan(quantity=500, delivery=self.delivery + timedelta(days=7))
+        later.order_id.partner_id = self.env["res.partner"].create({"name": "QA Cliente posterior"})
+        for plan in (earlier, later):
+            plan.order_id.action_confirm()
+            plan.action_create_production()
+        first, second = earlier.production_id, later.production_id
+        self.assertEqual(first.location_src_id, second.location_src_id)
+        lot = self.env["stock.lot"].create({"name": "QA-SUPPLY-LOT", "product_id": self.seed.id, "company_id": self.company.id})
+        self.env["stock.quant"]._update_available_quantity(self.seed, first.location_src_id, 1200, lot_id=lot)
+        report = self.env["step.nursery.purchase.requirements"].create({"date_to": later.promised_at.date()})
+        rows = report._requirements()
+        first_row = next(row for row in rows if row["production_id"] == first.id)
+        second_row = next(row for row in rows if row["production_id"] == second.id)
+        self.assertEqual(first_row["purchase_qty"], 0)
+        self.assertEqual(first_row["reserved_qty"] + first_row["available_qty"], 1152)
+        self.assertEqual(second_row["reserved_qty"] + second_row["available_qty"], 48)
+        self.assertEqual(second_row["purchase_qty"], second_row["required_qty"] - 48)
+        report.partner_id = later.partner_id
+        self.assertEqual(report._requirements(), [second_row])
+        report.action_open()
+        action = report.line_ids.action_open_purchase()
+        self.assertEqual(action["res_model"], "purchase.order")
+        self.assertEqual(action["context"]["default_order_line"][0][2]["product_qty"], second_row["purchase_qty"])
+
     def test_production_progress_follows_native_workorders(self):
         self.company.step_nursery_company = True
         center = self.env["mrp.workcenter"].create({"name": "QA Seguimiento", "company_id": self.company.id})

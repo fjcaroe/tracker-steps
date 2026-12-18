@@ -14,6 +14,7 @@
         "data/nursery_quality_units.xml",
         "views/nursery_views.xml",
         "views/nursery_progress.xml",
+        "views/nursery_procurement.xml",
         "views/nursery_planning_reports.xml",
         "views/nursery_forecast.xml",
         "views/nursery_budget_reports.xml",
