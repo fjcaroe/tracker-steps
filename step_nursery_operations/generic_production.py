@@ -62,6 +62,8 @@ class NurseryGenericOrder(models.Model):
 class NurseryGenericSaleLine(models.Model):
     _inherit = "sale.order.line"
 
+    step_nursery_use_generic_stock = fields.Boolean(string="Abastecer desde producción genérica", copy=False,
+        help="El pedido se abastece desde existencias. Permite proponer lotes genéricos y fabricar solo el saldo pendiente.")
     step_nursery_generic_allocated_qty = fields.Float(
         string="Asignado de producción genérica", digits="Product Unit of Measure",
         compute="_compute_generic_allocated_qty", store=True)
@@ -87,6 +89,29 @@ class NurseryGenericSaleLine(models.Model):
             if (not line.product_id.is_storable or line.product_id.tracking != "lot" or line.price_unit
                     or line.step_nursery_delivery_ids):
                 raise ValidationError(_("La línea genérica debe ser un producto almacenable por lote, sin venta valorizada ni despacho comercial."))
+
+    @api.constrains("step_nursery_use_generic_stock", "product_id", "order_id", "state")
+    def _check_generic_stock_route(self):
+        for line in self.filtered("step_nursery_use_generic_stock"):
+            order = line.order_id
+            if (not order.company_id.step_nursery_company or order.step_nursery_generic_order or not line.product_id.is_storable
+                    or line.product_id.tracking != "lot" or order.warehouse_id.delivery_steps != "ship_only"):
+                raise ValidationError(_("Use un producto de vivero por lote, en un pedido comercial con entrega de un paso."))
+            if order.state == "sale" and not (order.step_nursery_market_id or order.partner_id.step_export_market_id):
+                raise ValidationError(_("Indique el mercado del pedido para consumir producción genérica."))
+
+    def write(self, vals):
+        if "step_nursery_use_generic_stock" in vals and self.filtered(lambda line: line.state == "sale"
+                and line.step_nursery_use_generic_stock != vals["step_nursery_use_generic_stock"]):
+            raise UserError(_("Defina el abastecimiento genérico antes de confirmar el pedido."))
+        return super().write(vals)
+
+    def _prepare_procurement_values(self, group_id=False):
+        values = super()._prepare_procurement_values(group_id=group_id)
+        if self.step_nursery_use_generic_stock:
+            self._check_generic_stock_route()
+            values["route_ids"] = self.order_id.warehouse_id.delivery_route_id
+        return values
 
     def _action_launch_stock_rule(self, previous_product_uom_qty=False):
         ordinary = self.filtered(lambda line: not line.order_id.step_nursery_generic_order)

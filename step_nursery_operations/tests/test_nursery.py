@@ -140,6 +140,7 @@ class TestNursery(TransactionCase):
         for customer_name, customer_market, delay in (("First", market, 0), ("Second", market, 7), ("Other", other_market, -1)):
             target = self._plan(quantity=700, delivery=self.delivery + timedelta(days=delay))
             target.order_id.partner_id = self.env["res.partner"].create({"name": customer_name, "step_export_market_id": customer_market.id})
+            target.sale_line_id.step_nursery_use_generic_stock = True
             target.order_id.action_confirm()
             targets |= target
         first, second, incompatible = targets
@@ -207,6 +208,40 @@ class TestNursery(TransactionCase):
         self.assertEqual(row["failure_rate"], .25)
         self.assertAlmostEqual(row["estimated_loss_qty"], plan.sowing_units * .25)
         self.assertAlmostEqual(row["standard_loss_cost"], plan.sowing_units * 2 * .25)
+
+    def test_workorder_authorization_and_native_predecessor(self):
+        self.company.step_nursery_company = True
+        center = self.env["mrp.workcenter"].create({"name": "QA Control de OT", "company_id": self.company.id})
+        first, second = self.env["mrp.routing.workcenter"].create([
+            {"name": "Primera", "workcenter_id": center.id, "bom_id": self.bom.id, "sequence": 10, "step_nursery_days": 2},
+            {"name": "Segunda", "workcenter_id": center.id, "bom_id": self.bom.id, "sequence": 20, "step_nursery_days": 3,
+             "step_nursery_requires_approval": True},
+        ])
+        manager = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Administrador OT", "login": "nursery-approval-qa", "company_id": self.company.id,
+            "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
+                self.env.ref("step_nursery_operations.group_nursery_manager").id,
+                self.env.ref("mrp.group_mrp_manager").id, self.env.ref("stock.group_stock_manager").id,
+            ])],
+        })
+        self.cycle.operation_ids = first | second
+        self.cycle.with_user(manager).action_nursery_sequence_recipe()
+        self.assertEqual(second.blocked_by_operation_ids, first)
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        mo.action_confirm()
+        predecessor, following = mo.workorder_ids.sorted("sequence")
+        self.assertEqual(following.blocked_by_workorder_ids, predecessor)
+        with self.assertRaises(UserError):
+            following._check_nursery_approval()
+        predecessor.state = "done"
+        with self.assertRaises(UserError):
+            following._check_nursery_approval()
+        following.with_user(manager).action_nursery_approve()
+        self.assertEqual(following.step_nursery_approved_by, manager)
+        following._check_nursery_approval()
 
     def test_production_progress_follows_native_workorders(self):
         self.company.step_nursery_company = True

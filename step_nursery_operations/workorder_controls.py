@@ -1,6 +1,6 @@
 from markupsafe import Markup
 
-from odoo import _, api, fields, models
+from odoo import _, Command, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
@@ -11,6 +11,24 @@ class NurseryOperationApproval(models.Model):
     _inherit = "mrp.routing.workcenter"
 
     step_nursery_requires_approval = fields.Boolean(string="Requiere autorización antes de ejecutar")
+
+
+class NurseryCycleDependencies(models.Model):
+    _inherit = "step.nursery.cycle"
+
+    def action_nursery_sequence_recipe(self):
+        self.ensure_one()
+        self.check_access("write")
+        if not self.env.user.has_group("step_nursery_operations.group_nursery_manager"):
+            raise AccessError(_("Solo un administrador de vivero puede configurar dependencias de la receta."))
+        operations = self.operation_ids.sorted(lambda operation: (operation.sequence, operation.id))
+        if len(operations) < 2 or len(operations.bom_id) != 1:
+            raise UserError(_("Seleccione al menos dos etapas de una única receta."))
+        operations.bom_id.write({"allow_operation_dependencies": True})
+        for previous, operation in zip(operations, operations[1:]):
+            if previous not in operation.blocked_by_operation_ids:
+                operation.write({"blocked_by_operation_ids": [Command.link(previous.id)]})
+        return True
 
 
 class NurseryWorkorderControl(models.Model):
@@ -35,6 +53,9 @@ class NurseryWorkorderControl(models.Model):
         return True
 
     def _check_nursery_approval(self):
+        if self.filtered(lambda order: order.step_is_nursery_manufacturing and order.allow_workorder_dependencies
+                         and order.blocked_by_workorder_ids.filtered(lambda previous: previous.state not in ("done", "cancel"))):
+            raise UserError(_("Complete las etapas anteriores de la fabricación antes de ejecutar esta orden."))
         if self.filtered(lambda order: order.step_is_nursery_manufacturing and order.step_nursery_requires_approval
                          and not order.step_nursery_approved_by):
             raise UserError(_("Esta etapa requiere autorización de un administrador de vivero antes de ejecutarla."))

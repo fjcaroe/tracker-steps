@@ -1,4 +1,15 @@
 <odoo>
+    <record id="view_nursery_cycle_dependencies" model="ir.ui.view">
+        <field name="name">step.nursery.cycle.form.dependencies</field>
+        <field name="model">step.nursery.cycle</field>
+        <field name="inherit_id" ref="view_nursery_cycle_form"/>
+        <field name="arch" type="xml">
+            <field name="operation_ids" position="before">
+                <button name="action_nursery_sequence_recipe" type="object" string="Aplicar dependencia secuencial de etapas" class="btn-secondary"
+                        groups="step_nursery_operations.group_nursery_manager" invisible="not operation_ids"/>
+            </field>
+        </field>
+    </record>
     <record id="view_nursery_operation_approval" model="ir.ui.view">
         <field name="name">mrp.routing.workcenter.form.nursery.approval</field>
         <field name="model">mrp.routing.workcenter</field>
