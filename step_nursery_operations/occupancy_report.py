@@ -23,7 +23,8 @@ class NurseryOccupancy(models.TransientModel):
     partner_id = fields.Many2one("res.partner", string="Cliente")
     species_id = fields.Many2one("step.especie", string="Especie")
     season_id = fields.Many2one(
-        "step.temporada", string="Temporada", required=True,
+        "step.temporada", string="Temporada del mix", required=True,
+        help="Temporada de los ciclos para la capacidad máxima. Las bandejas reales y planificadas se consultan por las fechas del informe.",
         default=lambda self: self.env["step.nursery.cycle"].search(
             [("company_id", "=", self.env.company.id)], order="season_id desc, id desc", limit=1
         ).season_id,
@@ -148,7 +149,7 @@ class NurseryOccupancy(models.TransientModel):
         rows = defaultdict(float)
         for log in work_logs:
             workorder = log.workorder_id
-            plans = workorder.production_id.step_nursery_plan_ids.filtered(lambda plan: plan.order_state == "sale" and plan.cycle_id.season_id == self.season_id)
+            plans = workorder.production_id.step_nursery_plan_ids.filtered(lambda plan: plan.order_state == "sale")
             if not plans:
                 continue
             local_date = fields.Date.context_today(self, log.date_end)
@@ -173,7 +174,6 @@ class NurseryOccupancy(models.TransientModel):
         domain = [
             ("company_id", "=", self.company_id.id), ("plan_id.order_state", "=", "sale"),
             ("plan_id.production_id", "!=", False), ("plan_id.production_id.state", "!=", "cancel"),
-            ("plan_id.cycle_id.season_id", "=", self.season_id.id),
             ("start_date", "<=", intervals[-1][1]), ("end_date", ">=", intervals[0][0]),
         ]
         if self.location_id:

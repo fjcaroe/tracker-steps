@@ -517,6 +517,13 @@ class TestNursery(TransactionCase):
         self.location.step_nursery_capacity_stage = "grow"
         self.cycle.write({"chamber_days": 3, "growing_days": 30})
         plan, other, unlinked = [self._plan() for _ in range(3)]
+        old_season = self.env["step.temporada"].create({"name": "QA Temporada anterior"})
+        old_cycle = self.env["step.nursery.cycle"].create({
+            "name": "QA Ciclo anterior", "species_id": self.species.id, "season_id": old_season.id,
+            "cycle_days": 35, "extra_pct": 10, "tray_id": self.tray.id, "cells_per_tray": 128,
+            "chamber_days": 5, "growing_days": 20,
+        })
+        other.cycle_id = old_cycle
         other.order_id.partner_id = self.env['res.partner'].create({'name': 'QA Cliente de otra siembra'})
         (plan.order_id | other.order_id | unlinked.order_id).action_confirm()
         plan.action_create_production()

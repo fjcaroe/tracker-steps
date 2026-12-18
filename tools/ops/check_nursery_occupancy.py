@@ -132,7 +132,7 @@ if {report_case!r}:
     slots = review["step.nursery.slot"].search([
         ("company_id", "=", company.id), ("location_id", "=", location.id),
         ("plan_id.order_state", "=", "sale"), ("plan_id.production_id", "!=", False),
-        ("plan_id.production_id.state", "!=", "cancel"), ("plan_id.cycle_id.season_id", "=", season.id),
+        ("plan_id.production_id.state", "!=", "cancel"),
         ("start_date", "<=", last), ("end_date", ">=", first),
     ])
     dates = [first + timedelta(days=i) for i in range((last - first).days + 1)]
