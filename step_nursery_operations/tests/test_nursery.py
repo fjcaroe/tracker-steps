@@ -51,6 +51,16 @@ class TestNursery(TransactionCase):
             "cycle_id": self.cycle.id, "bom_id": self.bom.id,
         })
 
+    def test_home_uses_accessible_native_menu(self):
+        home = self.env.ref("step_nursery_operations.action_nursery_home")
+        root = self.env.ref("step_nursery_operations.menu_nursery_root")
+        start = self.env.ref("step_nursery_operations.menu_nursery_home")
+        self.assertEqual(home.tag, "step_nursery_home")
+        self.assertEqual(root.action, home)
+        self.assertEqual(start.action, home)
+        self.assertEqual(start.parent_id, root)
+        self.assertEqual(root.child_id.sorted("sequence")[:1], start)
+
     def test_sowing_from_order_without_increasing_commitment(self):
         plan = self._plan()
         plan.sale_line_id.order_id.action_confirm()

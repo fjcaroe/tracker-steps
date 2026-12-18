@@ -345,8 +345,15 @@
         <field name="name">Ocupación de naves y mesones</field><field name="res_model">step.nursery.slot</field>
         <field name="view_mode">list</field>
     </record>
-    <menuitem id="menu_nursery_root" name="Operación de vivero" groups="group_nursery_operator" sequence="45"
+    <record id="action_nursery_home" model="ir.actions.client">
+        <field name="name">Inicio</field>
+        <field name="tag">step_nursery_home</field>
+        <field name="target">current</field>
+    </record>
+    <menuitem id="menu_nursery_root" name="Operación de vivero" action="action_nursery_home" groups="group_nursery_operator" sequence="45"
               web_icon="step_nursery_operations,static/description/icon.png"/>
+    <menuitem id="menu_nursery_home" name="Inicio" parent="menu_nursery_root"
+              action="action_nursery_home" sequence="1"/>
     <menuitem id="menu_nursery_operations" name="Operaciones" parent="menu_nursery_root" sequence="10"/>
     <menuitem id="menu_nursery_planning" name="Planificación" parent="menu_nursery_root" sequence="9"/>
     <menuitem id="menu_nursery_masters" name="Maestros" parent="menu_nursery_root" sequence="40"/>

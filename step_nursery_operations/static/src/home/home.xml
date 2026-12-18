@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="step_nursery_operations.Home">
+        <main class="o_step_nursery_home o_content">
+            <div class="o_step_nursery_home_inner">
+                <header class="o_step_nursery_home_hero">
+                    <div class="o_step_nursery_home_title">
+                        <img t-if="app?.webIconData" t-att-src="app.webIconData" width="60" height="60" alt=""/>
+                        <div>
+                            <p t-esc="company.name"/>
+                            <h1>Operación de vivero</h1>
+                        </div>
+                    </div>
+                    <dl t-if="state.data" class="o_step_nursery_home_metrics">
+                        <div><dt>Planes abiertos</dt><dd t-esc="formatCount(state.data.plans)"/></div>
+                        <div><dt>Bandejas previstas</dt><dd t-esc="formatCount(state.data.trays)"/></div>
+                        <div><dt>Planes sin orden</dt><dd t-esc="formatCount(state.data.without_production)"/></div>
+                    </dl>
+                    <div t-if="state.error" class="o_step_nursery_home_error" role="status">
+                        No fue posible cargar los indicadores.
+                        <button type="button" class="btn btn-sm btn-light" t-on-click="loadOverview">Reintentar</button>
+                    </div>
+                </header>
+                <div class="o_step_nursery_home_grid">
+                    <section t-foreach="sections" t-as="section" t-key="section.id" class="o_step_nursery_home_card">
+                        <h2><span class="o_step_nursery_home_icon"><i t-att-class="'fa ' + section.icon" aria-hidden="true"/></span><t t-esc="section.name"/></h2>
+                        <ul>
+                            <li t-foreach="section.links" t-as="link" t-key="link.id">
+                                <button type="button" t-on-click="() => this.openMenu(link.id)">
+                                    <span t-esc="link.name"/><i class="fa fa-angle-right" aria-hidden="true"/>
+                                </button>
+                            </li>
+                        </ul>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </t>
+</templates>
