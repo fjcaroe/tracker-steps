@@ -119,11 +119,17 @@ def odoo(config_path, db, user, binary, log, script=None, args=()):
         command.append("shell")
     command += ["-c", str(config_path), "-d", db, "--db-filter=^" + db + "$",
                 "--no-http", "--workers=0", "--max-cron-threads=0", "--without-demo=all", *args]
-    result = subprocess.run(command, input=script, text=True, capture_output=True, cwd="/tmp")
-    log.write_text(result.stdout + "\n" + result.stderr)
+    # Keep the test log available while the copy is running, including on interruption.
+    log.touch(mode=0o600, exist_ok=True)
     log.chmod(0o600)
+    with log.open("w") as diagnostics:
+        result = subprocess.run(command, input=script, text=True, stdout=subprocess.PIPE,
+                                stderr=diagnostics, cwd="/tmp")
+    diagnostics = log.read_text()
+    with log.open("a") as stream:
+        stream.write("\n" + result.stdout)
     assert result.returncode == 0, str(log)
-    errors = [line for line in result.stderr.splitlines() if " ERROR " in line or " CRITICAL " in line]
+    errors = [line for line in diagnostics.splitlines() if " ERROR " in line or " CRITICAL " in line]
     assert not [line for line in errors if "Some modules are not loaded" not in line or "['steps_api']" not in line], str(log)
     return result.stdout
 
