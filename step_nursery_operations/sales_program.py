@@ -29,6 +29,8 @@ class NurserySalesProgram(models.Model):
     date_start = fields.Date(string="Fecha entrega desde", required=True)
     date_end = fields.Date(string="Fecha entrega hasta", required=True)
     currency_id = fields.Many2one("res.currency", string="Moneda", required=True, default=lambda self: self.env.company.currency_id)
+    program_type = fields.Selection([("general", "General"), ("maquila", "Maquila")],
+                                    string="Tipo Programa", default="general", required=True, tracking=True)
     generic = fields.Boolean(string="Genérico")
     partner_id = fields.Many2one("res.partner", string="Cliente", check_company=True, ondelete="restrict")
     market_id = fields.Many2one("step.fruit.market", string="Mercado", ondelete="restrict")
@@ -42,13 +44,40 @@ class NurserySalesProgram(models.Model):
     _sql_constraints = [("program_version_unique", "UNIQUE(company_id, series_code, version)", "La versión ya existe."),
                         ("program_version_positive", "CHECK(version > 0)", "La versión debe ser positiva.")]
 
-    @api.depends("company_id", "species_id", "season_id")
+    def _compatible_cycles(self, product=None):
+        self.ensure_one()
+        cycles = self.env["step.nursery.cycle"]
+        if not self.company_id or not self.species_id:
+            return cycles
+        domain = [
+            ("company_id", "=", self.company_id.id),
+            ("species_id", "in", self.species_id._nursery_program_species().ids),
+            ("product_id", "!=", False),
+        ]
+        if product:
+            domain.append(("product_id", "=", product.id))
+        return cycles.search(domain)
+
+    def _compatible_products(self):
+        self.ensure_one()
+        products = self.env["product.product"]
+        if not self.company_id or not self.species_id:
+            return products
+        species = self.species_id._nursery_program_species()
+        cycle_products = self._compatible_cycles().product_id
+        return products.search([
+            ("company_id", "in", [False, self.company_id.id]),
+            ("sale_ok", "=", True),
+            ("categ_id.step_nursery_maquila", "=", self.program_type == "maquila"),
+            ("categ_id.step_nursery_consigned_seed", "=", False),
+            "|", ("step_export_species_id", "in", species.ids),
+            "&", ("step_export_species_id", "=", False), ("id", "in", cycle_products.ids),
+        ])
+
+    @api.depends("company_id", "species_id", "species_id.step_nursery_equivalent_species_id", "program_type")
     def _compute_allowed_products(self):
         for program in self:
-            program.allowed_product_ids = self.env["step.nursery.cycle"].search([
-                ("company_id", "=", program.company_id.id), ("species_id", "=", program.species_id.id),
-                ("season_id", "=", program.season_id.id), ("product_id", "!=", False),
-            ]).product_id
+            program.allowed_product_ids = program._compatible_products()
 
     @api.depends("line_ids.tray_qty", "line_ids.plant_qty", "line_ids.amount_currency")
     def _compute_totals(self):
@@ -77,7 +106,7 @@ class NurserySalesProgram(models.Model):
         first = self.date_start - timedelta(days=self.date_start.weekday())
         return [first + timedelta(weeks=index) for index in range((self.date_end - first).days // 7 + 1)]
 
-    @api.constrains("company_id", "date_start", "date_end", "generic", "partner_id", "species_id", "season_id")
+    @api.constrains("company_id", "date_start", "date_end", "generic", "partner_id", "species_id", "season_id", "program_type")
     def _check_program(self):
         for program in self:
             if not program.company_id.step_nursery_company or program.date_end < program.date_start:
@@ -105,7 +134,7 @@ class NurserySalesProgram(models.Model):
         if protected & values.keys() and self.env.context.get("nursery_program_flow") is not _PROGRAM_FLOW:
             raise AccessError(_("Utilice las acciones de revisión del programa."))
         business = {"name", "company_id", "warehouse_id", "season_id", "species_id", "date_start", "date_end",
-                    "currency_id", "generic", "partner_id", "market_id", "user_id", "line_ids"}
+                    "currency_id", "generic", "partner_id", "market_id", "user_id", "line_ids", "program_type"}
         if business & values.keys() and self.filtered(lambda program: program.state != "created"):
             raise UserError(_("Cree una versión nueva o vuelva a Creado para editar el programa."))
         return super().write(values)
@@ -178,6 +207,7 @@ class NurserySalesProgramLine(models.Model):
     program_id = fields.Many2one("step.nursery.sales.program", required=True, ondelete="cascade", index=True)
     company_id = fields.Many2one(related="program_id.company_id", store=True, index=True)
     state = fields.Selection(related="program_id.state", store=True, index=True)
+    program_type = fields.Selection(related="program_id.program_type", store=True, index=True)
     season_id = fields.Many2one(related="program_id.season_id", store=True)
     species_id = fields.Many2one(related="program_id.species_id", store=True)
     partner_id = fields.Many2one(related="program_id.partner_id", store=True)
@@ -216,10 +246,11 @@ class NurserySalesProgramLine(models.Model):
         for line in self:
             program = line.program_id
             cycle = line.cycle_id
-            if (line.week_start not in program._weeks() or cycle.product_id != line.product_id
-                    or cycle.species_id != program.species_id or cycle.season_id != program.season_id
-                    or cycle.company_id != program.company_id or line.tray_qty < 0 or line.price_tray < 0 or not isfinite(line.price_tray)):
-                raise ValidationError(_("Use un producto y ciclo de la especie, temporada y empresa del programa y una semana del período."))
+            if (line.week_start not in program._weeks()
+                    or line.product_id not in program._compatible_products()
+                    or cycle not in program._compatible_cycles(line.product_id)
+                    or line.tray_qty < 0 or line.price_tray < 0 or not isfinite(line.price_tray)):
+                raise ValidationError(_("Use un producto del tipo y especie del programa, un ciclo compatible y una semana del período."))
 
     def _check_editable(self):
         if self.filtered(lambda line: line.program_id.state != "created"):
@@ -242,8 +273,9 @@ class NurserySalesProgramLine(models.Model):
 
     def _check_plan_source(self):
         self.ensure_one()
-        if not self.program_id.generic or self.program_id.state != "current" or not self.tray_qty:
-            raise UserError(_("Use una semana con bandejas de un programa genérico vigente."))
+        if (not self.program_id.generic or self.program_id.program_type != "general"
+                or self.program_id.state != "current" or not self.tray_qty):
+            raise UserError(_("Use una semana con bandejas de un programa general genérico vigente."))
         if not self.program_id.market_id:
             raise UserError(_("Defina el mercado de la producción genérica en una versión vigente del programa."))
 
@@ -270,26 +302,31 @@ class NurserySalesProgramGenerate(models.TransientModel):
     product_id = fields.Many2one("product.product", string="Producto", required=True)
     allowed_cycle_ids = fields.Many2many("step.nursery.cycle", compute="_compute_cycles")
     cycle_id = fields.Many2one("step.nursery.cycle", string="Ciclo", required=True)
+    cycle_season_id = fields.Many2one(related="cycle_id.season_id", string="Temporada del ciclo")
     tray_qty = fields.Integer(string="Bandejas por semana", default=0)
     currency_id = fields.Many2one(related="program_id.currency_id")
     price_tray = fields.Monetary(string="Precio por bandeja")
 
-    @api.depends("program_id", "product_id", "program_id.species_id", "program_id.season_id")
+    @api.depends("program_id", "product_id", "program_id.species_id", "program_id.season_id", "program_id.program_type")
     def _compute_cycles(self):
         for wizard in self:
-            wizard.allowed_cycle_ids = self.env["step.nursery.cycle"].search([("company_id", "=", wizard.program_id.company_id.id),
-                ("species_id", "=", wizard.program_id.species_id.id), ("season_id", "=", wizard.program_id.season_id.id),
-                ("product_id", "=", wizard.product_id.id)])
+            wizard.allowed_cycle_ids = (wizard.program_id._compatible_cycles(wizard.product_id)
+                                        if wizard.product_id in wizard.program_id.allowed_product_ids
+                                        else self.env["step.nursery.cycle"])
 
     @api.onchange("product_id")
     def _onchange_product(self):
-        self.cycle_id = self.allowed_cycle_ids if len(self.allowed_cycle_ids) == 1 else False
+        current = self.allowed_cycle_ids.filtered(lambda cycle: cycle.season_id == self.program_id.season_id)
+        preferred = current or self.allowed_cycle_ids
+        self.cycle_id = preferred if len(preferred) == 1 else False
 
     def action_generate(self):
         self.ensure_one()
         program = self.program_id
         program.check_access("write")
         program._lock_series()
+        if self.product_id not in program._compatible_products() or self.cycle_id not in program._compatible_cycles(self.product_id):
+            raise UserError(_("Seleccione un producto del tipo y especie del programa y configure su ciclo compatible."))
         existing = set(program.line_ids.filtered(lambda line: line.product_id == self.product_id).mapped("week_start"))
         values = [{"program_id": program.id, "product_id": self.product_id.id, "cycle_id": self.cycle_id.id,
                    "week_start": week, "tray_qty": self.tray_qty, "price_tray": self.price_tray}

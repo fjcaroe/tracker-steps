@@ -19,7 +19,7 @@ from move_ecoplantas_to_development import (
 MODULE = "step_nursery_operations"
 ODOO = "/opt/odoo18/odoo-bin"
 CANONICAL_UPGRADE = str(HERE / "run_canonical_fruit_upgrade.py")
-AUDIT_REFRESH_TABLES = ("purchase_order", "sale_order", "sale_order_line", "stock_quant", "stock_lot", "step_nursery_plan")
+AUDIT_REFRESH_TABLES = ("purchase_order", "sale_order", "sale_order_line", "stock_quant", "stock_lot", "step_nursery_plan", "step_nursery_sales_program", "step_nursery_sales_program_line")
 
 
 def historical_audit(database, rows):
@@ -67,7 +67,7 @@ def restore_historical_audit(database, business, audit):
 
 
 def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), review=None,
-          protected_tables=TABLES, validation_root=Path("/opt/steps-validation")):
+          protected_tables=TABLES, validation_root=Path("/opt/steps-validation"), expected_snapshot=None):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
@@ -125,6 +125,8 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             assert query(db, uuid) != query(TARGET["database"], uuid)
             rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
             business, audit = historical_audit(db, rows)
+            if expected_snapshot:
+                rows, business = expected_snapshot(db, rows), expected_snapshot(db, business)
             install = ",".join(upgrade_modules) if upgrade_modules else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
             odoo(conf, db, os_user, CANONICAL_UPGRADE if upgrade_modules else ODOO, stage / "test.log",
                  args=("-u" if upgrade_modules else "-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))

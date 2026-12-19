@@ -4,7 +4,7 @@
         <field name="arch" type="xml">
             <list decoration-muted="state == 'replaced'">
                 <field name="series_code"/><field name="name"/><field name="version"/><field name="date_start"/><field name="date_end"/>
-                <field name="season_id"/><field name="species_id"/><field name="generic"/><field name="partner_id"/>
+                <field name="season_id"/><field name="species_id"/><field name="program_type"/><field name="generic"/><field name="partner_id"/>
                 <field name="market_id"/><field name="tray_qty"/><field name="plant_qty"/><field name="currency_id"/><field name="amount_currency"/>
                 <field name="state" widget="badge" decoration-success="state == 'current'"/>
                 <field name="company_id" groups="base.group_multi_company"/>
@@ -28,7 +28,7 @@
                         <group><field name="series_code"/><field name="version"/><field name="create_date" string="Fecha creación"/>
                             <field name="season_id" readonly="state != 'created'" options="{'no_create': True}"/>
                             <field name="species_id" readonly="state != 'created'" options="{'no_create': True}"/>
-                            <field name="currency_id" readonly="state != 'created'"/><field name="generic" readonly="state != 'created'"/>
+                            <field name="currency_id" readonly="state != 'created'"/><field name="program_type" readonly="state != 'created'"/><field name="generic" readonly="state != 'created'"/>
                             <field name="partner_id" invisible="generic" readonly="state != 'created'"/>
                         </group>
                         <group><field name="company_id" readonly="state != 'created'" groups="base.group_multi_company"/>
@@ -46,7 +46,7 @@
                             <field name="week_start" readonly="1"/><field name="tray_qty" sum="Total bandejas"/>
                             <field name="plant_qty" sum="Total plantas"/><field name="currency_id" column_invisible="1"/>
                             <field name="price_tray"/><field name="amount_currency" sum="Venta neta"/>
-                            <button name="action_open_plan" type="object" string="Plan de siembra" invisible="not parent.generic or parent.state != 'current' or not tray_qty"/>
+                            <button name="action_open_plan" type="object" string="Plan de siembra" invisible="not parent.generic or parent.program_type != 'general' or parent.state != 'current' or not tray_qty"/>
                         </list>
                     </field>
                     <group class="oe_subtotal_footer oe_right"><field name="tray_qty"/><field name="plant_qty"/><field name="amount_currency"/></group>
@@ -60,6 +60,8 @@
             <group><field name="program_id"/><field name="allowed_product_ids" invisible="1"/><field name="allowed_cycle_ids" invisible="1"/>
                 <field name="product_id" domain="[('id', 'in', allowed_product_ids)]" options="{'no_create': True}"/>
                 <field name="cycle_id" domain="[('id', 'in', allowed_cycle_ids)]" options="{'no_create': True}"/>
+                <field name="cycle_season_id" invisible="not cycle_id"/>
+                <div colspan="2" class="text-warning" invisible="not product_id or allowed_cycle_ids">Configure un ciclo para el producto en los maestros del vivero.</div>
                 <field name="tray_qty"/><field name="currency_id" invisible="1"/><field name="price_tray"/>
             </group>
             <footer><button name="action_generate" type="object" string="Generar semanas" class="btn-primary"/><button string="Cancelar" special="cancel" class="btn-secondary"/></footer>
@@ -79,17 +81,17 @@
     </record>
     <record id="view_nursery_sales_program_line_list" model="ir.ui.view">
         <field name="name">step.nursery.sales.program.line.list</field><field name="model">step.nursery.sales.program.line</field>
-        <field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="program_id"/><field name="week_start"/><field name="season_id"/><field name="species_id"/>
+        <field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="program_id"/><field name="week_start"/><field name="season_id"/><field name="species_id"/><field name="program_type"/>
             <field name="partner_id"/><field name="product_id"/><field name="tray_qty" sum="Bandejas"/><field name="plant_qty" sum="Plantas"/>
             <field name="currency_id"/><field name="amount_currency"/><field name="company_currency_id" column_invisible="1"/><field name="amount_company" sum="Venta moneda compañía"/>
             <field name="company_id" groups="base.group_multi_company"/></list></field>
     </record>
     <record id="view_nursery_sales_program_line_search" model="ir.ui.view">
         <field name="name">step.nursery.sales.program.line.search</field><field name="model">step.nursery.sales.program.line</field>
-        <field name="arch" type="xml"><search><field name="program_id"/><field name="species_id"/><field name="partner_id"/><field name="product_id"/><field name="season_id"/>
+        <field name="arch" type="xml"><search><field name="program_id"/><field name="species_id"/><field name="partner_id"/><field name="product_id"/><field name="season_id"/><field name="program_type"/>
             <filter name="current" string="Vigentes" domain="[('state', '=', 'current')]"/><filter name="week" string="Fecha de entrega" date="week_start"/>
             <group expand="0" string="Agrupar por"><filter name="by_program" string="Programa" context="{'group_by':'program_id'}"/>
-                <filter name="by_species" string="Especie" context="{'group_by':'species_id'}"/><filter name="by_customer" string="Cliente" context="{'group_by':'partner_id'}"/>
+                <filter name="by_species" string="Especie" context="{'group_by':'species_id'}"/><filter name="by_program_type" string="Tipo Programa" context="{'group_by':'program_type'}"/><filter name="by_customer" string="Cliente" context="{'group_by':'partner_id'}"/>
                 <filter name="by_product" string="Producto" context="{'group_by':'product_id'}"/><filter name="by_season" string="Temporada" context="{'group_by':'season_id'}"/>
                 <filter name="by_year" string="Año" context="{'group_by':'week_start:year'}"/><filter name="by_quarter" string="Trimestre" context="{'group_by':'week_start:quarter'}"/>
                 <filter name="by_month" string="Mes" context="{'group_by':'week_start:month'}"/><filter name="by_week" string="Semana" context="{'group_by':'week_start:week'}"/>

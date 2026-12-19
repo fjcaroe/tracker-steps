@@ -84,6 +84,7 @@ else:
     program = review[program_menu.action.res_model]
     form = etree.fromstring(program.get_view(view_type="form")["arch"])
     assert form.xpath("//field[@name='generic']") and form.xpath("//button[@name='action_add_product']")
+    assert form.xpath("//field[@name='program_type']")
     program_report = review[report_action.res_model].get_views(report_action.views, options={{"action_id": report_action.id}})["views"]
     assert {{"gantt", "pivot", "list"}} <= program_report.keys()
     plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)

@@ -67,6 +67,7 @@ async function main() {
         await page.locator(".o_list_view .o_list_button_add, .o_control_panel .o_list_button_add").first().click();
         await page.locator('.o_form_view .o_field_widget[name="generic"]').waitFor();
         assert(await page.locator('.o_form_view .o_field_widget[name="species_id"]').isVisible());
+        assert(await page.locator('.o_form_view .o_field_widget[name="program_type"]').isVisible());
         assert(await page.getByRole("button", { name: "Agregar producto y semanas", exact: true }).isVisible());
         await page.screenshot({path: path.join(output, "programa-ventas.png")});
         await open();

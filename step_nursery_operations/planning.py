@@ -19,6 +19,25 @@ class NurserySpecies(models.Model):
         ondelete={"hortalizas": lambda crops: crops.write({"group_especie": "exo"})},
     )
 
+    step_nursery_equivalent_species_id = fields.Many2one(
+        "step.especie", string="Especie comercial equivalente", ondelete="restrict",
+        help="Vincula registros históricos de la misma especie para el programa de ventas.",
+    )
+
+    @api.constrains("step_nursery_equivalent_species_id", "company_ids")
+    def _check_nursery_equivalent_species(self):
+        for species in self.filtered("step_nursery_equivalent_species_id"):
+            equivalent = species.step_nursery_equivalent_species_id
+            if (species == equivalent or equivalent.step_nursery_equivalent_species_id
+                    or species.company_ids != equivalent.company_ids
+                    or self.search_count([("step_nursery_equivalent_species_id", "=", species.id)])):
+                raise ValidationError(_("Seleccione una especie equivalente principal de las mismas empresas."))
+
+    def _nursery_program_species(self):
+        self.ensure_one()
+        principal = self.step_nursery_equivalent_species_id or self
+        return principal | self.search([("step_nursery_equivalent_species_id", "=", principal.id)])
+
 
 class NurseryCycle(models.Model):
     _name = "step.nursery.cycle"

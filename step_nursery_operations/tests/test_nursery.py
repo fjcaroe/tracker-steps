@@ -256,6 +256,55 @@ class TestNursery(TransactionCase):
         with self.assertRaises(UserError):
             self.env["step.nursery.plan"].create({"program_line_id": version.line_ids[0].id, "bom_id": self.bom.id})
 
+    def test_sales_program_filters_species_and_type_across_seasons(self):
+        self.company.step_nursery_company = True
+        self.cycle.product_id = self.plant
+        alias = self.env["step.especie"].create({
+            "name": self.species.name, "type_especie": "frutal", "group_especie": "baya",
+            "company_ids": [Command.set(self.species.company_ids.ids)],
+            "step_nursery_equivalent_species_id": self.species.id,
+        })
+        season = self.env["step.temporada"].create({"name": "QA Temporada Comercial"})
+        category = self.env["product.category"].create({"name": "QA Servicio maquila", "step_nursery_maquila": True})
+        maquila = self.env["product.product"].create({
+            "name": "QA Maquila", "categ_id": category.id, "uom_id": self.unit.id,
+        })
+        maquila_cycle = self.cycle.copy({"species_id": alias.id, "season_id": season.id, "product_id": maquila.id})
+        master_product = self.env["product.product"].create({
+            "name": "QA Almácigo sin ciclo", "step_export_species_id": self.species.id,
+        })
+        program = self.env["step.nursery.sales.program"].create({
+            "name": "QA Programa Tipo", "partner_id": self.customer.id, "season_id": season.id,
+            "species_id": alias.id, "date_start": "2027-01-04", "date_end": "2027-01-17",
+        })
+        self.assertEqual(program.program_type, "general")
+        self.assertIn(self.plant, program.allowed_product_ids)
+        self.assertIn(master_product, program.allowed_product_ids)
+        self.assertNotIn(maquila, program.allowed_product_ids)
+        self.assertNotIn(self.seed, program.allowed_product_ids)
+        generator = self.env["step.nursery.sales.program.generate"].create({
+            "program_id": program.id, "product_id": self.plant.id, "cycle_id": self.cycle.id, "tray_qty": 3,
+        })
+        self.assertEqual(generator.allowed_cycle_ids, self.cycle)
+        generator.action_generate()
+        self.assertEqual(program.plant_qty, 768)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            program.program_type = "maquila"
+        wrong = self.env["step.nursery.sales.program.generate"].create({
+            "program_id": program.id, "product_id": maquila.id, "cycle_id": maquila_cycle.id,
+        })
+        with self.assertRaises(UserError):
+            wrong.action_generate()
+        service_program = program.copy({"name": "QA Programa Maquila", "line_ids": [], "program_type": "maquila"})
+        self.assertEqual(service_program.allowed_product_ids, maquila)
+        service_generator = self.env["step.nursery.sales.program.generate"].create({
+            "program_id": service_program.id, "product_id": maquila.id, "cycle_id": maquila_cycle.id,
+            "tray_qty": 2,
+        })
+        service_generator.action_generate()
+        self.assertEqual(service_program.line_ids.mapped("program_type"), ["maquila", "maquila"])
+        self.assertEqual(service_program.plant_qty, 512)
+
     def test_supplier_germination_alert_and_sample_loss(self):
         self.company.step_nursery_company = True
         plan = self._plan(quantity=100)

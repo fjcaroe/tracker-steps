@@ -129,6 +129,44 @@ env.cr.rollback()
     print(line, flush=True)
 
 
+def verify_sales_program_types(config, database, user, stage, company_id, *, live):
+    source = f"""
+company = env["res.company"].browse({company_id}).exists()
+assert company.step_nursery_company
+possible = company.user_ids & env.ref("{MODULE}.group_nursery_manager").users
+reviewer = possible.filtered(lambda u: u.active and not u.share)[:1]
+assert reviewer
+review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+programs = review["step.nursery.sales.program"]
+season = review["step.temporada"].search([("company_id", "=", company.id), ("name", "=", "T2627")], limit=1)
+lettuces = review["step.especie"].search([("company_id", "=", company.id), ("name", "=", "Lechuga")])
+assert len(lettuces) >= 1 and season
+expected_lettuce = {{"PT001", "PT002", "PT003"}}
+for species in lettuces:
+    sample = programs.new({{"company_id": company.id, "species_id": species.id, "season_id": season.id,
+                            "program_type": "general"}})
+    assert expected_lettuce <= set(sample.allowed_product_ids.mapped("default_code"))
+    assert not sample.allowed_product_ids.filtered("categ_id.step_nursery_maquila")
+    sample.program_type = "maquila"
+    assert sample.allowed_product_ids and all(sample.allowed_product_ids.mapped("categ_id.step_nursery_maquila"))
+    assert any("lechuga" in p.name.lower() for p in sample.allowed_product_ids)
+    assert not expected_lettuce & set(sample.allowed_product_ids.mapped("default_code"))
+celery = review["step.especie"].search([("company_id", "=", company.id), ("name", "=", "Apio")], limit=1)
+assert celery
+sample = programs.new({{"company_id": company.id, "species_id": celery.id, "season_id": season.id,
+                        "program_type": "general"}})
+assert {{"PT010", "PT011", "PT012"}} <= set(sample.allowed_product_ids.mapped("default_code"))
+for product in sample.allowed_product_ids.filtered(lambda p: p.default_code in ("PT010", "PT011", "PT012")):
+    cycles = sample._compatible_cycles(product)
+    assert cycles and all(cycle.product_id == product for cycle in cycles)
+print("NURSERY_PROGRAM_TYPES_VERIFIED", len(lettuces))
+env.cr.rollback()
+"""
+    log = stage / ("sales-program-types-live.log" if live else "sales-program-types-copy.log")
+    result = odoo(config, database, user, ODOO, log, source)
+    assert "NURSERY_PROGRAM_TYPES_VERIFIED" in result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
@@ -137,6 +175,7 @@ def main():
     parser.add_argument("--order-id", type=int)
     parser.add_argument("--occupancy-only", action="store_true")
     parser.add_argument("--home-review", action="store_true")
+    parser.add_argument("--sales-program-types", action="store_true")
     parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
     if not args.occupancy_only and not args.order_id:
@@ -161,6 +200,15 @@ def main():
                 "occupancy_check_sha256": file_hash(Path(__file__).with_name("check_nursery_occupancy.py")),
                 "occupancy_only": args.occupancy_only, "occupancy_case": list(report_case) if report_case else None}
 
+    protected_tables = TABLES
+    expected_snapshot = None
+    if args.sales_program_types:
+        from nursery_program_migration import expected_cycle_product_links
+        protected_tables += ("step_especie", "step_nursery_sales_program", "step_nursery_sales_program_line")
+        expected_snapshot = expected_cycle_product_links
+        identity["sales_program_migration"] = file_hash(Path(__file__).with_name("nursery_program_migration.py"))
+        checks = checks | {"sales_program_types"}
+
     if args.home_review:
         identity["home_review"] = True
         identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
@@ -176,13 +224,15 @@ def main():
                 if not args.occupancy_only:
                     verify(config, database, user, work, args.company_id, args.order_id, live=False)
                 verify_occupancy(config, database, user, work, args.company_id, live=False, report_case=report_case)
+                if args.sales_program_types:
+                    verify_sales_program_types(config, database, user, work, args.company_id, live=False)
                 if args.home_review:
                     browse_copy(config, database, user, work, args.company_id, _port)
                 assert modules(DATABASE) == installed
                 return {"passed": sorted(checks), "source_modules": installed, **identity}
 
             check(run_id, commit=args.commit, upgrade_modules=release_modules, review=review,
-                  protected_tables=TABLES, validation_root=validation)
+                  protected_tables=protected_tables, validation_root=validation, expected_snapshot=expected_snapshot)
             return
 
         proof = json.loads((stage / "result.json").read_text())
@@ -190,7 +240,8 @@ def main():
         assert all(proof["browser"][key] == value for key, value in identity.items())
         if args.action == "deploy":
             BACKUP_ROOT.mkdir(mode=0o700, exist_ok=True)
-            deploy(stage, args.commit, release_modules, TABLES, review_checks=checks, backup_root=BACKUP_ROOT)
+            deploy(stage, args.commit, release_modules, protected_tables, review_checks=checks,
+                   backup_root=BACKUP_ROOT, expected_snapshot=expected_snapshot)
         receipt = json.loads((stage / "deployed.json").read_text())
         assert receipt["commit"] == args.commit and modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
         config = Path(TARGET["config"])
@@ -198,6 +249,8 @@ def main():
         if not args.occupancy_only:
             verify(config, DATABASE, user, stage, args.company_id, args.order_id, live=True)
         verify_occupancy(config, DATABASE, user, stage, args.company_id, live=True, report_case=report_case)
+        if args.sales_program_types:
+            verify_sales_program_types(config, DATABASE, user, stage, args.company_id, live=True)
         if args.home_review:
             session(config, DATABASE, user, stage, args.company_id)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)

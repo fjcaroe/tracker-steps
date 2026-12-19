@@ -1,4 +1,14 @@
 <odoo>
+    <record id="view_nursery_species_equivalent" model="ir.ui.view">
+        <field name="name">step.especie.nursery.equivalent</field>
+        <field name="model">step.especie</field>
+        <field name="inherit_id" ref="step_hr.view_step_especie_form"/>
+        <field name="arch" type="xml">
+            <field name="group_especie" position="after">
+                <field name="step_nursery_equivalent_species_id" options="{'no_create': True}" groups="step_nursery_operations.group_nursery_manager"/>
+            </field>
+        </field>
+    </record>
     <record id="view_nursery_recipe_stage_list" model="ir.ui.view">
         <field name="name">mrp.routing.workcenter.nursery.list</field>
         <field name="model">mrp.routing.workcenter</field>

@@ -134,7 +134,7 @@ def assert_versions(database, source, release_modules=MODULES):
 
 
 def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TABLES, *,
-           review_checks=None, backup_root=Path("/opt/steps_backups"), minimum_tests=14):
+           review_checks=None, backup_root=Path("/opt/steps_backups"), minimum_tests=14, expected_snapshot=None):
     proof = json.loads((stage / "result.json").read_text())
     assert proof["commit"] == commit and proof["test_count"] >= minimum_tests
     required = REQUIRED_BROWSER
@@ -176,6 +176,8 @@ def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TAB
         store_copy(cfg, db, backup / "development-filestore")
         rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
         business, audit = historical_audit(db, rows)
+        if expected_snapshot:
+            rows, business = expected_snapshot(db, rows), expected_snapshot(db, business)
         put_overlay(cfg, release)
         write_config(cfg, conf)
         odoo(conf, db, user, CANONICAL_UPGRADE, backup / "upgrade.log",
