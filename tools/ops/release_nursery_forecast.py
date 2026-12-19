@@ -198,6 +198,11 @@ if not {live!r}:
     assert sale in program._linked_commercial_orders()
     assert sale.order_line.mapped("price_unit") == prices
     assert program.sale_order_count > 0 and program.fulfillment_detail
+    for product, quantity, actual, factor, bases in program._product_fulfillment(program._linked_commercial_orders()):
+        lines = program.line_ids.filtered(lambda line: line.product_id == product)
+        assert abs(quantity * factor - sum(lines.mapped("plant_qty"))) < 0.01
+        if bases == {{"trays"}}:
+            assert quantity == sum(lines.mapped("tray_qty"))
     assert sale.id in program.action_open_sale_orders()["domain"][0][2]
 print("NURSERY_PROGRAM_SALE_VERIFIED", sale.id, len(programs))
 env.cr.rollback()

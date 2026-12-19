@@ -45,11 +45,12 @@ class NurserySalesProgram(models.Model):
     plant_qty = fields.Integer(string="Plantas", compute="_compute_totals", store=True)
     amount_currency = fields.Monetary(string="Venta neta", compute="_compute_totals", store=True)
 
-    sale_order_ids = fields.One2many("sale.order", "step_nursery_sales_program_id", string="Notas de venta")
+    sale_order_ids = fields.One2many("sale.order", "step_nursery_sales_program_id", string="Notas de venta",
+                                    readonly=True, copy=False)
     sale_order_count = fields.Integer(string="Notas de venta", compute="_compute_fulfillment", compute_sudo=True)
-    invoiced_plant_qty = fields.Float(string="Plantas facturadas", compute="_compute_fulfillment", compute_sudo=True,
+    invoiced_plant_qty = fields.Float(string="Plantas facturadas equivalentes", compute="_compute_fulfillment", compute_sudo=True,
                                       digits="Product Unit of Measure")
-    remaining_plant_qty = fields.Float(string="Plantas pendientes", compute="_compute_fulfillment", compute_sudo=True,
+    remaining_plant_qty = fields.Float(string="Plantas pendientes equivalentes", compute="_compute_fulfillment", compute_sudo=True,
                                        digits="Product Unit of Measure")
     fulfillment_pct = fields.Float(string="Cumplimiento (%)", compute="_compute_fulfillment", compute_sudo=True)
     fulfilled = fields.Boolean(string="Cumplido", compute="_compute_fulfillment", compute_sudo=True)
@@ -108,17 +109,21 @@ class NurserySalesProgram(models.Model):
         orders = orders.search([
             ("company_id", "=", self.company_id.id),
             ("step_nursery_sales_program_id.series_code", "=", self.series_code),
-            ("state", "!=", "cancel"), ("step_nursery_generic_order", "=", False),
+            ("step_nursery_generic_order", "=", False),
         ])
         return orders.filtered(lambda order: order._program_customer_matches(self))
 
     def _product_fulfillment(self, orders):
         self.ensure_one()
-        planned = defaultdict(float)
-        for line in self.line_ids:
-            planned[line.product_id] += line.plant_qty
+        planned = defaultdict(lambda: {"plants": 0, "units": 0, "bases": set()})
+        for line in self.line_ids.filtered(lambda item: item.plant_qty > 0):
+            target = planned[line.product_id]
+            basis = line.cycle_id.quantity_basis
+            target["plants"] += line.plant_qty
+            target["units"] += line.tray_qty if basis == "trays" else line.plant_qty
+            target["bases"].add(basis)
         invoiced = defaultdict(float)
-        sale_lines = orders.filtered(lambda order: order.state == "sale").order_line.filtered(
+        sale_lines = orders.order_line.filtered(
             lambda line: not line.display_type and line.product_id in planned)
         # A consolidated invoice can refer to more than one sales line. Count
         # each invoice line once, allocating shared lines by original quantities.
@@ -131,12 +136,19 @@ class NurserySalesProgram(models.Model):
                 line.product_uom_qty, product.uom_id, round=False)) for line in linked}
             total = sum(quantities.values())
             applicable = linked & sale_lines
-            share = sum(quantities[line] for line in applicable) / total if total else len(applicable) / len(linked) if linked else 0
+            if total:
+                share = sum(quantities[line] for line in applicable) / total
+            elif linked:
+                share = len(applicable) / len(linked)
+            else:
+                continue
             amount = invoice_line.product_uom_id._compute_quantity(invoice_line.quantity, product.uom_id, round=False)
             invoiced[product] += (-amount if invoice_line.move_id.move_type == "out_refund" else amount) * share
-        return [(product, quantity, invoiced[product]) for product, quantity in planned.items() if quantity > 0]
+        return [(product, target["units"], invoiced[product], target["plants"] / target["units"], target["bases"])
+                for product, target in planned.items() if target["units"] > 0]
 
-    @api.depends("line_ids.plant_qty", "line_ids.product_id", "partner_id", "market_id", "generic",
+    @api.depends("line_ids.plant_qty", "line_ids.tray_qty", "line_ids.product_id",
+                 "line_ids.cycle_id.quantity_basis", "partner_id", "market_id", "generic",
                  "sale_order_ids.state", "sale_order_ids.partner_id", "sale_order_ids.step_nursery_market_id",
                  "sale_order_ids.order_line.product_id", "sale_order_ids.order_line.product_uom_qty",
                  "sale_order_ids.order_line.invoice_lines.quantity",
@@ -146,27 +158,28 @@ class NurserySalesProgram(models.Model):
         for program in self:
             orders = program._linked_commercial_orders()
             rows = program._product_fulfillment(orders)
-            target = sum(row[1] for row in rows)
-            remaining = sum(max(0, planned - actual) for _, planned, actual in rows)
-            credited = sum(min(planned, max(0, actual)) for _, planned, actual in rows)
+            target = sum(planned * factor for _, planned, _, factor, _ in rows)
+            remaining = sum(max(0, planned - actual) * factor for _, planned, actual, factor, _ in rows)
+            credited = sum(min(planned, max(0, actual)) * factor for _, planned, actual, factor, _ in rows)
             program.sale_order_count = len(orders)
-            program.invoiced_plant_qty = sum(row[2] for row in rows)
+            program.invoiced_plant_qty = sum(actual * factor for _, _, actual, factor, _ in rows)
             program.remaining_plant_qty = remaining
             program.fulfillment_pct = 100 * credited / target if target else 0
             program.fulfilled = bool(rows) and all(
                 float_compare(actual, planned, precision_rounding=product.uom_id.rounding) >= 0
-                for product, planned, actual in rows)
+                for product, planned, actual, _, _ in rows)
             cells = []
-            for product, planned, actual in rows:
-                cells.append(Markup("<tr><td>{}</td><td class='text-end'>{}</td><td class='text-end'>{}</td>"
+            for product, planned, actual, _, bases in rows:
+                unit = _("Bandejas") if bases == {"trays"} else _("Plantas") if bases == {"plants"} else _("Unidades comerciales")
+                cells.append(Markup("<tr><td>{}</td><td>{}</td><td class='text-end'>{}</td><td class='text-end'>{}</td>"
                                     "<td class='text-end'>{}</td></tr>").format(
-                    product.display_name, formatLang(self.env, planned, digits=2),
+                    product.display_name, unit, formatLang(self.env, planned, digits=2),
                     formatLang(self.env, actual, digits=2),
                     formatLang(self.env, max(0, planned - actual), digits=2)))
             program.fulfillment_detail = Markup(
-                "<table class='table table-sm'><thead><tr><th>{}</th><th class='text-end'>{}</th>"
+                "<table class='table table-sm'><thead><tr><th>{}</th><th>{}</th><th class='text-end'>{}</th>"
                 "<th class='text-end'>{}</th><th class='text-end'>{}</th></tr></thead><tbody>{}</tbody></table>"
-            ).format(_("Producto"), _("Plantas planificadas"), _("Facturadas netas"), _("Pendientes"),
+            ).format(_("Producto"), _("Unidad comercial"), _("Cantidad planificada"), _("Facturada neta"), _("Pendiente"),
                      Markup("").join(cells)) if cells else False
 
     def action_open_sale_orders(self):
@@ -337,6 +350,9 @@ class NurserySalesProgramLine(models.Model):
         for line in self:
             program = line.program_id
             cycle = line.cycle_id
+            bases = program.line_ids.filtered(lambda other: other.product_id == line.product_id).cycle_id.mapped("quantity_basis")
+            if len(set(bases)) > 1:
+                raise ValidationError(_("Use la misma unidad comercial para un producto en todas las semanas del programa."))
             if (line.week_start not in program._weeks()
                     or line.product_id not in program._compatible_products()
                     or cycle not in program._compatible_cycles(line.product_id)

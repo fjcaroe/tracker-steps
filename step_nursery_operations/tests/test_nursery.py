@@ -314,12 +314,13 @@ class TestNursery(TransactionCase):
         ])
         first, second = products
         self.cycle.product_id = first
-        second_cycle = self.cycle.copy({"product_id": second.id})
+        second_tray = self.tray.copy({"name": "QA Bandeja comercial de programa"})
+        second_cycle = self.cycle.copy({"product_id": second.id, "tray_id": second_tray.id, "quantity_basis": "trays"})
         program = self.env["step.nursery.sales.program"].create({
             "name": "QA Programa facturación", "partner_id": self.customer.id, "season_id": self.season.id,
             "species_id": self.species.id, "date_start": "2027-01-04", "date_end": "2027-01-10",
             "line_ids": [Command.create({"product_id": product.id, "cycle_id": cycle.id,
-                                         "week_start": "2027-01-04", "tray_qty": 1, "price_tray": 1000})
+                                         "week_start": "2027-01-04", "tray_qty": 1 if product == first else 2, "price_tray": 1000})
                          for product, cycle in ((first, self.cycle), (second, second_cycle))],
         })
         program.action_validate()
@@ -330,7 +331,7 @@ class TestNursery(TransactionCase):
                                for product, qty, price in lines],
             })
         sale_a = make_order(self.customer, [(first, 160, 12)])
-        sale_b = make_order(self.customer, [(second, 128, 15)])
+        sale_b = make_order(self.customer, [(second, 2, 15)])
         self.assertIn(program, sale_a.step_nursery_allowed_program_ids)
         self.assertIn(program, sale_b.step_nursery_allowed_program_ids)
         outsider = make_order(self.env["res.partner"].create({"name": "QA Cliente ajeno"}), [(first, 128, 12)])
@@ -342,9 +343,9 @@ class TestNursery(TransactionCase):
         (sale_a | sale_b).write({"step_nursery_sales_program_id": program.id})
         (sale_a | sale_b).action_confirm()
         self.assertEqual(sale_a.order_line.price_unit, 12)
-        self.assertEqual(program.amount_currency, 2000)
+        self.assertEqual(program.amount_currency, 3000)
         self.assertEqual(program.sale_order_count, 2)
-        self.assertEqual(program.remaining_plant_qty, 256)
+        self.assertEqual(program.remaining_plant_qty, 384)
         self.assertFalse(program.fulfilled)
 
         income = self.env["account.account"].create({
@@ -374,20 +375,20 @@ class TestNursery(TransactionCase):
         self.assertEqual(program.invoiced_plant_qty, 0)
         bill_a.action_post()
         self.assertEqual(program.invoiced_plant_qty, 160)
-        self.assertEqual(program.remaining_plant_qty, 128)
-        self.assertEqual(program.fulfillment_pct, 50)
+        self.assertEqual(program.remaining_plant_qty, 256)
+        self.assertAlmostEqual(program.fulfillment_pct, 100 / 3)
         self.assertFalse(program.fulfilled)
-        bill_b = invoice(sale_b, 128)
+        bill_b = invoice(sale_b, 2)
         bill_b.action_post()
-        self.assertEqual(program.invoiced_plant_qty, 288)
+        self.assertEqual(program.invoiced_plant_qty, 416)
         self.assertEqual(program.remaining_plant_qty, 0)
         self.assertEqual(program.fulfillment_pct, 100)
         self.assertTrue(program.fulfilled)
-        refund = invoice(sale_b, 32, "out_refund")
+        refund = invoice(sale_b, 1, "out_refund")
         refund.action_post()
-        self.assertEqual(program.invoiced_plant_qty, 256)
-        self.assertEqual(program.remaining_plant_qty, 32)
-        self.assertEqual(program.fulfillment_pct, 87.5)
+        self.assertEqual(program.invoiced_plant_qty, 288)
+        self.assertEqual(program.remaining_plant_qty, 128)
+        self.assertAlmostEqual(program.fulfillment_pct, 200 / 3)
         self.assertFalse(program.fulfilled)
         self.assertIn(first.name, program.fulfillment_detail)
         self.assertIn(second.name, program.fulfillment_detail)
@@ -397,7 +398,7 @@ class TestNursery(TransactionCase):
         version.action_validate()
         version.action_current()
         self.assertEqual(sale_a.step_nursery_sales_program_id, program)
-        self.assertEqual(version.remaining_plant_qty, 32)
+        self.assertEqual(version.remaining_plant_qty, 128)
         self.assertEqual(version.sale_order_count, 2)
         self.assertEqual(set(version.action_open_sale_orders()["domain"][0][2]), {sale_a.id, sale_b.id})
 
@@ -420,6 +421,15 @@ class TestNursery(TransactionCase):
         plan = self._plan()
         self.assertIn(program, plan.order_id.step_nursery_allowed_program_ids)
         plan.order_id.step_nursery_sales_program_id = program
+        seller = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "QA Vendedor de programa", "login": "qa-nursery-program-sales",
+            "company_id": self.company.id, "company_ids": [Command.set(self.company.ids)],
+            "groups_id": [Command.set([self.env.ref("sales_team.group_sale_salesman").id])],
+        })
+        plan.order_id.user_id = seller
+        self.assertIn(program.id, plan.order_id.with_user(seller).step_nursery_allowed_program_ids.ids)
+        with self.assertRaises(AccessError):
+            program.with_user(seller).check_access("write")
         with self.assertRaises(ValidationError), self.cr.savepoint():
             plan.order_id.step_nursery_market_id = other_market
         incompatible = self._plan()

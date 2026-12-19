@@ -62,7 +62,7 @@
                         <group><field name="invoiced_plant_qty"/><field name="remaining_plant_qty"/></group>
                         <group><field name="fulfillment_pct"/><field name="fulfilled"/></group>
                     </group>
-                    <div class="text-muted mb-2">Cantidades acumuladas por producto en las notas del programa y sus versiones. Se consideran facturas contabilizadas y sus notas de crédito.</div>
+                    <div class="text-muted mb-2">Facturas contabilizadas y notas de crédito de las notas de venta del programa y sus versiones. Las bandejas facturadas se convierten a plantas según el ciclo planificado.</div>
                     <field name="fulfillment_detail" nolabel="1" readonly="1"/>
                 </sheet><chatter/>
             </form>
