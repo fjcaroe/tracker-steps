@@ -169,7 +169,7 @@ class NurserySalesProgram(models.Model):
                 float_compare(actual, planned, precision_rounding=product.uom_id.rounding) >= 0
                 for product, planned, actual, _, _ in rows)
             cells = []
-            for product, planned, actual, _, bases in rows:
+            for product, planned, actual, factor, bases in rows:
                 unit = _("Bandejas") if bases == {"trays"} else _("Plantas") if bases == {"plants"} else _("Unidades comerciales")
                 cells.append(Markup("<tr><td>{}</td><td>{}</td><td class='text-end'>{}</td><td class='text-end'>{}</td>"
                                     "<td class='text-end'>{}</td></tr>").format(

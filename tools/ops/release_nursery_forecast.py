@@ -222,6 +222,7 @@ def main():
     parser.add_argument("--home-review", action="store_true")
     parser.add_argument("--sales-program-types", action="store_true")
     parser.add_argument("--sales-program-order-id", type=int)
+    parser.add_argument("--keep-failed-copy", action="store_true", help="Retain a neutralized failed QA copy for diagnosis only")
     parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
     if not args.occupancy_only and not args.order_id:
@@ -284,7 +285,8 @@ def main():
                 return {"passed": sorted(checks), "source_modules": installed, **identity}
 
             check(run_id, commit=args.commit, upgrade_modules=release_modules, review=review,
-                  protected_tables=protected_tables, validation_root=validation, expected_snapshot=expected_snapshot)
+                  protected_tables=protected_tables, validation_root=validation, expected_snapshot=expected_snapshot,
+                  keep_failed_copy=args.keep_failed_copy)
             return
 
         proof = json.loads((stage / "result.json").read_text())
