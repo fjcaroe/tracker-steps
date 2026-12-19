@@ -1,8 +1,12 @@
+from collections import defaultdict
 from datetime import timedelta
 from math import isfinite
 
+from markupsafe import Markup
+
 from odoo import _, Command, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import float_compare, formatLang
 
 
 _PROGRAM_FLOW = object()
@@ -40,6 +44,16 @@ class NurserySalesProgram(models.Model):
     tray_qty = fields.Integer(string="Bandejas", compute="_compute_totals", store=True)
     plant_qty = fields.Integer(string="Plantas", compute="_compute_totals", store=True)
     amount_currency = fields.Monetary(string="Venta neta", compute="_compute_totals", store=True)
+
+    sale_order_ids = fields.One2many("sale.order", "step_nursery_sales_program_id", string="Notas de venta")
+    sale_order_count = fields.Integer(string="Notas de venta", compute="_compute_fulfillment", compute_sudo=True)
+    invoiced_plant_qty = fields.Float(string="Plantas facturadas", compute="_compute_fulfillment", compute_sudo=True,
+                                      digits="Product Unit of Measure")
+    remaining_plant_qty = fields.Float(string="Plantas pendientes", compute="_compute_fulfillment", compute_sudo=True,
+                                       digits="Product Unit of Measure")
+    fulfillment_pct = fields.Float(string="Cumplimiento (%)", compute="_compute_fulfillment", compute_sudo=True)
+    fulfilled = fields.Boolean(string="Cumplido", compute="_compute_fulfillment", compute_sudo=True)
+    fulfillment_detail = fields.Html(string="Cumplimiento por producto", compute="_compute_fulfillment", compute_sudo=True)
 
     _sql_constraints = [("program_version_unique", "UNIQUE(company_id, series_code, version)", "La versión ya existe."),
                         ("program_version_positive", "CHECK(version > 0)", "La versión debe ser positiva.")]
@@ -85,6 +99,81 @@ class NurserySalesProgram(models.Model):
             program.tray_qty = sum(program.line_ids.mapped("tray_qty"))
             program.plant_qty = sum(program.line_ids.mapped("plant_qty"))
             program.amount_currency = sum(program.line_ids.mapped("amount_currency"))
+
+    def _linked_commercial_orders(self):
+        self.ensure_one()
+        orders = self.env["sale.order"]
+        if not self.company_id or not self.series_code or self.series_code == "Nuevo":
+            return orders
+        orders = orders.search([
+            ("company_id", "=", self.company_id.id),
+            ("step_nursery_sales_program_id.series_code", "=", self.series_code),
+            ("state", "!=", "cancel"), ("step_nursery_generic_order", "=", False),
+        ])
+        return orders.filtered(lambda order: order._program_customer_matches(self))
+
+    def _product_fulfillment(self, orders):
+        self.ensure_one()
+        planned = defaultdict(float)
+        for line in self.line_ids:
+            planned[line.product_id] += line.plant_qty
+        invoiced = defaultdict(float)
+        sale_lines = orders.filtered(lambda order: order.state == "sale").order_line.filtered(
+            lambda line: not line.display_type and line.product_id in planned)
+        # A consolidated invoice can refer to more than one sales line. Count
+        # each invoice line once, allocating shared lines by original quantities.
+        for invoice_line in sale_lines.invoice_lines.filtered(
+                lambda line: line.move_id.state == "posted"
+                and line.move_id.move_type in ("out_invoice", "out_refund") and line.product_id in planned):
+            product = invoice_line.product_id
+            linked = invoice_line.sale_line_ids.filtered(lambda line: line.product_id == product)
+            quantities = {line: max(0, line.product_uom._compute_quantity(
+                line.product_uom_qty, product.uom_id, round=False)) for line in linked}
+            total = sum(quantities.values())
+            applicable = linked & sale_lines
+            share = sum(quantities[line] for line in applicable) / total if total else len(applicable) / len(linked) if linked else 0
+            amount = invoice_line.product_uom_id._compute_quantity(invoice_line.quantity, product.uom_id, round=False)
+            invoiced[product] += (-amount if invoice_line.move_id.move_type == "out_refund" else amount) * share
+        return [(product, quantity, invoiced[product]) for product, quantity in planned.items() if quantity > 0]
+
+    @api.depends("line_ids.plant_qty", "line_ids.product_id", "partner_id", "market_id", "generic",
+                 "sale_order_ids.state", "sale_order_ids.partner_id", "sale_order_ids.step_nursery_market_id",
+                 "sale_order_ids.order_line.product_id", "sale_order_ids.order_line.product_uom_qty",
+                 "sale_order_ids.order_line.invoice_lines.quantity",
+                 "sale_order_ids.order_line.invoice_lines.move_id.state",
+                 "sale_order_ids.order_line.invoice_lines.move_id.move_type")
+    def _compute_fulfillment(self):
+        for program in self:
+            orders = program._linked_commercial_orders()
+            rows = program._product_fulfillment(orders)
+            target = sum(row[1] for row in rows)
+            remaining = sum(max(0, planned - actual) for _, planned, actual in rows)
+            credited = sum(min(planned, max(0, actual)) for _, planned, actual in rows)
+            program.sale_order_count = len(orders)
+            program.invoiced_plant_qty = sum(row[2] for row in rows)
+            program.remaining_plant_qty = remaining
+            program.fulfillment_pct = 100 * credited / target if target else 0
+            program.fulfilled = bool(rows) and all(
+                float_compare(actual, planned, precision_rounding=product.uom_id.rounding) >= 0
+                for product, planned, actual in rows)
+            cells = []
+            for product, planned, actual in rows:
+                cells.append(Markup("<tr><td>{}</td><td class='text-end'>{}</td><td class='text-end'>{}</td>"
+                                    "<td class='text-end'>{}</td></tr>").format(
+                    product.display_name, formatLang(self.env, planned, digits=2),
+                    formatLang(self.env, actual, digits=2),
+                    formatLang(self.env, max(0, planned - actual), digits=2)))
+            program.fulfillment_detail = Markup(
+                "<table class='table table-sm'><thead><tr><th>{}</th><th class='text-end'>{}</th>"
+                "<th class='text-end'>{}</th><th class='text-end'>{}</th></tr></thead><tbody>{}</tbody></table>"
+            ).format(_("Producto"), _("Plantas planificadas"), _("Facturadas netas"), _("Pendientes"),
+                     Markup("").join(cells)) if cells else False
+
+    def action_open_sale_orders(self):
+        self.ensure_one()
+        orders = self._linked_commercial_orders()
+        return {"type": "ir.actions.act_window", "name": _("Notas de venta del programa"), "res_model": "sale.order",
+                "view_mode": "list,form", "domain": [("id", "in", orders.ids)]}
 
     @api.onchange("generic", "partner_id")
     def _onchange_customer(self):
@@ -163,6 +252,8 @@ class NurserySalesProgram(models.Model):
     def action_draft(self):
         if any(program.state != "validated" for program in self):
             raise UserError(_("Solo un programa validado puede volver a Creado."))
+        if self.sudo().sale_order_ids:
+            raise UserError(_("Declare vigente el programa vinculado a notas de venta y cree una nueva versión para modificarlo."))
         self._flow("created")
         return True
 
@@ -333,3 +424,96 @@ class NurserySalesProgramGenerate(models.TransientModel):
                   for week in program._weeks() if week not in existing]
         self.env["step.nursery.sales.program.line"].create(values)
         return {"type": "ir.actions.act_window_close"}
+
+
+class NurseryProgramSaleOrder(models.Model):
+    _inherit = "sale.order"
+
+    step_nursery_sales_program_id = fields.Many2one(
+        "step.nursery.sales.program", string="Programa de ventas", check_company=True,
+        index=True, ondelete="restrict", copy=False, tracking=True)
+    step_nursery_allowed_program_ids = fields.Many2many(
+        "step.nursery.sales.program", compute="_compute_nursery_allowed_programs")
+
+    def _program_customer_matches(self, program):
+        self.ensure_one()
+        if not self.company_id.step_nursery_company or self.step_nursery_generic_order or self.company_id != program.company_id:
+            return False
+        customer = self.partner_id.commercial_partner_id
+        if not program.generic:
+            return bool(customer and customer == program.partner_id.commercial_partner_id)
+        market = self.partner_id.step_export_market_id or customer.step_export_market_id
+        return bool(market and market == program.market_id
+                    and (not self.step_nursery_market_id or self.step_nursery_market_id == market))
+
+    def _program_products_match(self, program):
+        self.ensure_one()
+        products = self.order_line.filtered(lambda line: not line.display_type).product_id
+        return not products or bool(products & program.line_ids.filtered(lambda line: line.plant_qty > 0).product_id)
+
+    def _matching_nursery_programs(self):
+        self.ensure_one()
+        programs = self.env["step.nursery.sales.program"]
+        if not self.company_id.step_nursery_company or self.step_nursery_generic_order or not self.partner_id:
+            return programs
+        return programs.search([("company_id", "=", self.company_id.id), ("state", "in", ["validated", "current"])]).filtered(
+            lambda program: self._program_customer_matches(program) and self._program_products_match(program))
+
+    @api.depends("company_id", "partner_id", "partner_id.step_export_market_id",
+                 "step_nursery_market_id", "step_nursery_generic_order", "order_line.product_id",
+                 "order_line.display_type", "step_nursery_sales_program_id")
+    def _compute_nursery_allowed_programs(self):
+        for order in self:
+            programs = order._matching_nursery_programs()
+            previous = order.step_nursery_sales_program_id
+            if previous.state == "replaced" and order._program_customer_matches(previous) and order._program_products_match(previous):
+                programs |= previous
+            order.step_nursery_allowed_program_ids = programs
+
+    @api.onchange("company_id", "partner_id", "step_nursery_market_id", "step_nursery_generic_order", "order_line")
+    def _onchange_nursery_sales_program(self):
+        if self.step_nursery_sales_program_id and self.step_nursery_sales_program_id not in self.step_nursery_allowed_program_ids:
+            self.step_nursery_sales_program_id = False
+
+    @api.constrains("step_nursery_sales_program_id", "partner_id", "company_id", "step_nursery_market_id",
+                    "step_nursery_generic_order", "order_line")
+    def _check_nursery_sales_program(self):
+        for order in self.filtered("step_nursery_sales_program_id"):
+            program = order.step_nursery_sales_program_id
+            if (program.state not in ("validated", "current", "replaced")
+                    or not order._program_customer_matches(program) or not order._program_products_match(program)):
+                raise ValidationError(_("Seleccione un programa de vivero validado o vigente, del cliente o mercado y de los productos de la nota."))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get("step_nursery_sales_program_id"):
+                self._check_new_program(vals["step_nursery_sales_program_id"])
+        return super().create(vals_list)
+
+    def _check_new_program(self, program_id):
+        program = self.env["step.nursery.sales.program"].browse(program_id)
+        program.check_access("read")
+        if program.state not in ("validated", "current"):
+            raise ValidationError(_("Seleccione un programa validado o vigente."))
+
+    def write(self, vals):
+        if vals.get("step_nursery_sales_program_id") and any(
+                order.step_nursery_sales_program_id.id != vals["step_nursery_sales_program_id"] for order in self):
+            self._check_new_program(vals["step_nursery_sales_program_id"])
+        return super().write(vals)
+
+    def action_confirm(self):
+        for order in self:
+            if not order.step_nursery_sales_program_id and order._matching_nursery_programs():
+                raise UserError(_("Seleccione el programa de ventas aplicable antes de confirmar la nota de venta."))
+            order._check_nursery_sales_program()
+        return super().action_confirm()
+
+
+class NurseryProgramSaleLine(models.Model):
+    _inherit = "sale.order.line"
+
+    @api.constrains("order_id", "product_id", "display_type")
+    def _check_nursery_program_products(self):
+        self.order_id._check_nursery_sales_program()

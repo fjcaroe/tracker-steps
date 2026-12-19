@@ -232,6 +232,7 @@ class TestNursery(TransactionCase):
         target = self._plan(quantity=500)
         customer = self.env["res.partner"].create({"name": "QA Cliente del programa", "step_export_market_id": market.id})
         target.order_id.partner_id = customer
+        target.order_id.step_nursery_sales_program_id = program
         target.sale_line_id.step_nursery_use_generic_stock = True
         target.order_id.action_confirm()
         reviewer = self.env["res.users"].with_context(no_reset_password=True).create({
@@ -304,6 +305,129 @@ class TestNursery(TransactionCase):
         service_generator.action_generate()
         self.assertEqual(service_program.line_ids.mapped("program_type"), ["maquila", "maquila"])
         self.assertEqual(service_program.plant_qty, 512)
+
+    def test_sales_program_links_commercial_orders_and_counts_posted_quantities(self):
+        self.company.step_nursery_company = True
+        products = self.env["product.product"].create([
+            {"name": "QA Programa producto A", "type": "service", "uom_id": self.unit.id, "invoice_policy": "order"},
+            {"name": "QA Programa producto B", "type": "service", "uom_id": self.unit.id, "invoice_policy": "order"},
+        ])
+        first, second = products
+        self.cycle.product_id = first
+        second_cycle = self.cycle.copy({"product_id": second.id})
+        program = self.env["step.nursery.sales.program"].create({
+            "name": "QA Programa facturación", "partner_id": self.customer.id, "season_id": self.season.id,
+            "species_id": self.species.id, "date_start": "2027-01-04", "date_end": "2027-01-10",
+            "line_ids": [Command.create({"product_id": product.id, "cycle_id": cycle.id,
+                                         "week_start": "2027-01-04", "tray_qty": 1, "price_tray": 1000})
+                         for product, cycle in ((first, self.cycle), (second, second_cycle))],
+        })
+        program.action_validate()
+        def make_order(customer, lines):
+            return self.env["sale.order"].create({
+                "partner_id": customer.id, "warehouse_id": self.warehouse.id,
+                "order_line": [Command.create({"product_id": product.id, "product_uom_qty": qty, "price_unit": price})
+                               for product, qty, price in lines],
+            })
+        sale_a = make_order(self.customer, [(first, 160, 12)])
+        sale_b = make_order(self.customer, [(second, 128, 15)])
+        self.assertIn(program, sale_a.step_nursery_allowed_program_ids)
+        self.assertIn(program, sale_b.step_nursery_allowed_program_ids)
+        outsider = make_order(self.env["res.partner"].create({"name": "QA Cliente ajeno"}), [(first, 128, 12)])
+        self.assertNotIn(program, outsider.step_nursery_allowed_program_ids)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            outsider.step_nursery_sales_program_id = program
+        with self.assertRaises(UserError), self.cr.savepoint():
+            sale_a.action_confirm()
+        (sale_a | sale_b).write({"step_nursery_sales_program_id": program.id})
+        (sale_a | sale_b).action_confirm()
+        self.assertEqual(sale_a.order_line.price_unit, 12)
+        self.assertEqual(program.amount_currency, 2000)
+        self.assertEqual(program.sale_order_count, 2)
+        self.assertEqual(program.remaining_plant_qty, 256)
+        self.assertFalse(program.fulfilled)
+
+        income = self.env["account.account"].create({
+            "name": "QA Ingreso programa", "code": "98765438", "account_type": "income",
+            "company_ids": [Command.set(self.company.ids)]})
+        receivable = self.env["account.account"].create({
+            "name": "QA Cobro programa", "code": "98765439", "account_type": "asset_receivable", "reconcile": True,
+            "company_ids": [Command.set(self.company.ids)]})
+        self.customer.with_company(self.company).property_account_receivable_id = receivable
+        journal = self.env["account.journal"].create({
+            "name": "QA Diario Programa", "code": "QAPRG", "type": "sale", "company_id": self.company.id,
+            "l10n_latam_use_documents": False})
+        products.with_company(self.company).property_account_income_id = income
+        products.taxes_id = False
+
+        def invoice(order, quantity, move_type="out_invoice"):
+            line = order.order_line
+            return self.env["account.move"].create({
+                "move_type": move_type, "partner_id": order.partner_id.id, "company_id": self.company.id,
+                "journal_id": journal.id, "invoice_date": fields.Date.today(),
+                "invoice_line_ids": [Command.create({"product_id": line.product_id.id, "quantity": quantity,
+                    "product_uom_id": line.product_uom.id, "price_unit": line.price_unit, "account_id": income.id,
+                    "sale_line_ids": [Command.link(line.id)], "tax_ids": [Command.clear()]})],
+            })
+
+        bill_a = invoice(sale_a, 160)
+        self.assertEqual(program.invoiced_plant_qty, 0)
+        bill_a.action_post()
+        self.assertEqual(program.invoiced_plant_qty, 160)
+        self.assertEqual(program.remaining_plant_qty, 128)
+        self.assertEqual(program.fulfillment_pct, 50)
+        self.assertFalse(program.fulfilled)
+        bill_b = invoice(sale_b, 128)
+        bill_b.action_post()
+        self.assertEqual(program.invoiced_plant_qty, 288)
+        self.assertEqual(program.remaining_plant_qty, 0)
+        self.assertEqual(program.fulfillment_pct, 100)
+        self.assertTrue(program.fulfilled)
+        refund = invoice(sale_b, 32, "out_refund")
+        refund.action_post()
+        self.assertEqual(program.invoiced_plant_qty, 256)
+        self.assertEqual(program.remaining_plant_qty, 32)
+        self.assertEqual(program.fulfillment_pct, 87.5)
+        self.assertFalse(program.fulfilled)
+        self.assertIn(first.name, program.fulfillment_detail)
+        self.assertIn(second.name, program.fulfillment_detail)
+
+        program.action_current()
+        version = self.env["step.nursery.sales.program"].browse(program.action_new_version()["res_id"])
+        version.action_validate()
+        version.action_current()
+        self.assertEqual(sale_a.step_nursery_sales_program_id, program)
+        self.assertEqual(version.remaining_plant_qty, 32)
+        self.assertEqual(version.sale_order_count, 2)
+        self.assertEqual(set(version.action_open_sale_orders()["domain"][0][2]), {sale_a.id, sale_b.id})
+
+    def test_sales_program_generic_market_requires_customer_market(self):
+        self.company.step_nursery_company = True
+        self.cycle.product_id = self.plant
+        market, other_market = self.env["step.fruit.market"].create([
+            {"name": "QA Mercado programa", "code": "QAMP", "abbreviation": "QAMP"},
+            {"name": "QA Mercado incompatible", "code": "QAMI", "abbreviation": "QAMI"},
+        ])
+        self.customer.step_export_market_id = market
+        program = self.env["step.nursery.sales.program"].create({
+            "name": "QA Programa mercado", "generic": True, "market_id": market.id,
+            "season_id": self.season.id, "species_id": self.species.id,
+            "date_start": "2027-01-04", "date_end": "2027-01-10",
+            "line_ids": [Command.create({"product_id": self.plant.id, "cycle_id": self.cycle.id,
+                                         "week_start": "2027-01-04", "tray_qty": 1})],
+        })
+        program.action_validate()
+        plan = self._plan()
+        self.assertIn(program, plan.order_id.step_nursery_allowed_program_ids)
+        plan.order_id.step_nursery_sales_program_id = program
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            plan.order_id.step_nursery_market_id = other_market
+        incompatible = self._plan()
+        incompatible.order_id.partner_id = self.env["res.partner"].create({
+            "name": "QA Cliente mercado ajeno", "step_export_market_id": other_market.id})
+        self.assertNotIn(program, incompatible.order_id.step_nursery_allowed_program_ids)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            incompatible.order_id.step_nursery_sales_program_id = program
 
     def test_supplier_germination_alert_and_sample_loss(self):
         self.company.step_nursery_company = True

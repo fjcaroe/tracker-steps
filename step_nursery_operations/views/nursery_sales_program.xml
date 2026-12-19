@@ -6,6 +6,8 @@
                 <field name="series_code"/><field name="name"/><field name="version"/><field name="date_start"/><field name="date_end"/>
                 <field name="season_id"/><field name="species_id"/><field name="program_type"/><field name="generic"/><field name="partner_id"/>
                 <field name="market_id"/><field name="tray_qty"/><field name="plant_qty"/><field name="currency_id"/><field name="amount_currency"/>
+                <field name="invoiced_plant_qty" optional="show"/><field name="remaining_plant_qty" optional="show"/>
+                <field name="fulfillment_pct" optional="show"/><field name="fulfilled" optional="hide"/>
                 <field name="state" widget="badge" decoration-success="state == 'current'"/>
                 <field name="company_id" groups="base.group_multi_company"/>
             </list>
@@ -23,6 +25,12 @@
                     <field name="state" widget="statusbar" statusbar_visible="created,validated,current,replaced"/>
                 </header>
                 <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_sale_orders" type="object" class="oe_stat_button" icon="fa-shopping-cart"
+                                groups="sales_team.group_sale_salesman">
+                            <field name="sale_order_count" widget="statinfo" string="Notas de venta"/>
+                        </button>
+                    </div>
                     <div class="oe_title"><h1><field name="name" readonly="state != 'created'" placeholder="Nombre programa"/></h1></div>
                     <group>
                         <group><field name="series_code"/><field name="version"/><field name="create_date" string="Fecha creación"/>
@@ -50,8 +58,33 @@
                         </list>
                     </field>
                     <group class="oe_subtotal_footer oe_right"><field name="tray_qty"/><field name="plant_qty"/><field name="amount_currency"/></group>
+                    <group string="Cumplimiento comercial">
+                        <group><field name="invoiced_plant_qty"/><field name="remaining_plant_qty"/></group>
+                        <group><field name="fulfillment_pct"/><field name="fulfilled"/></group>
+                    </group>
+                    <div class="text-muted mb-2">Cantidades acumuladas por producto en las notas del programa y sus versiones. Se consideran facturas contabilizadas y sus notas de crédito.</div>
+                    <field name="fulfillment_detail" nolabel="1" readonly="1"/>
                 </sheet><chatter/>
             </form>
+        </field>
+    </record>
+    <record id="view_nursery_sales_program_sale_order" model="ir.ui.view">
+        <field name="name">sale.order.form.nursery.sales.program</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="step_export.view_export_sale_order_form"/>
+        <field name="priority">50</field>
+        <field name="arch" type="xml">
+            <field name="step_export_sales_program_id" position="attributes">
+                <attribute name="invisible">step_nursery_company and not step_export_sales_program_id</attribute>
+            </field>
+            <field name="step_export_sales_program_id" position="after">
+                <field name="step_nursery_generic_order" invisible="1"/>
+                <field name="step_nursery_allowed_program_ids" invisible="1"/>
+                <field name="step_nursery_sales_program_id"
+                       invisible="not step_nursery_company or step_nursery_generic_order"
+                       domain="[('id', 'in', step_nursery_allowed_program_ids)]"
+                       options="{'no_create': True, 'no_create_edit': True}"/>
+            </field>
         </field>
     </record>
     <record id="view_nursery_sales_program_generate" model="ir.ui.view">

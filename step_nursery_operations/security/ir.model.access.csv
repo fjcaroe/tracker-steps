@@ -47,3 +47,5 @@ access_nursery_sales_program_manager,nursery.sales.program.manager,model_step_nu
 access_nursery_sales_program_line_operator,nursery.sales.program.line.operator,model_step_nursery_sales_program_line,group_nursery_operator,1,0,0,0
 access_nursery_sales_program_line_manager,nursery.sales.program.line.manager,model_step_nursery_sales_program_line,group_nursery_manager,1,1,1,1
 access_nursery_sales_program_generate,nursery.sales.program.generate,model_step_nursery_sales_program_generate,group_nursery_manager,1,1,1,1
+access_nursery_sales_program_sales,nursery.sales.program.sales,model_step_nursery_sales_program,sales_team.group_sale_salesman,1,0,0,0
+access_nursery_sales_program_line_sales,nursery.sales.program.line.sales,model_step_nursery_sales_program_line,sales_team.group_sale_salesman,1,0,0,0

@@ -169,6 +169,44 @@ env.cr.rollback()
     assert "NURSERY_PROGRAM_TYPES_VERIFIED" in result
 
 
+
+def verify_program_sale(config, database, user, stage, company_id, order_id, *, live):
+    source = f"""
+from lxml import etree
+company = env["res.company"].browse({company_id}).exists()
+reviewers = company.user_ids & env.ref("{MODULE}.group_nursery_manager").users
+reviewers &= env.ref("sales_team.group_sale_salesman").users
+reviewer = reviewers.filtered(lambda u: u.active and not u.share)[:1]
+assert company.step_nursery_company and reviewer
+review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+sale = review["sale.order"].browse({order_id}).exists()
+assert sale and sale.company_id == company and sale.state == "sale"
+programs = sale.step_nursery_allowed_program_ids
+assert programs and all(program.company_id == company and sale._program_customer_matches(program)
+                        and sale._program_products_match(program) for program in programs)
+view = etree.fromstring(review["sale.order"].get_view(view_type="form")["arch"])
+assert view.xpath("//field[@name='step_nursery_sales_program_id'][@domain]")
+assert view.xpath("//field[@name='step_export_sales_program_id'][contains(@invisible, 'step_nursery_company')]")
+program_view = etree.fromstring(review["step.nursery.sales.program"].get_view(view_type="form")["arch"])
+assert all(program_view.xpath("//field[@name=$name]", name=name) for name in
+           ("fulfillment_pct", "fulfilled", "fulfillment_detail", "invoiced_plant_qty", "remaining_plant_qty"))
+assert program_view.xpath("//button[@name='action_open_sale_orders']")
+program = sale.step_nursery_sales_program_id or programs[:1]
+if not {live!r}:
+    prices = sale.order_line.mapped("price_unit")
+    sale.step_nursery_sales_program_id = program
+    assert sale in program._linked_commercial_orders()
+    assert sale.order_line.mapped("price_unit") == prices
+    assert program.sale_order_count > 0 and program.fulfillment_detail
+    assert sale.id in program.action_open_sale_orders()["domain"][0][2]
+print("NURSERY_PROGRAM_SALE_VERIFIED", sale.id, len(programs))
+env.cr.rollback()
+"""
+    log = stage / ("sales-program-sale-live.log" if live else "sales-program-sale-copy.log")
+    output = odoo(config, database, user, ODOO, log, source)
+    assert "NURSERY_PROGRAM_SALE_VERIFIED" in output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
@@ -178,6 +216,7 @@ def main():
     parser.add_argument("--occupancy-only", action="store_true")
     parser.add_argument("--home-review", action="store_true")
     parser.add_argument("--sales-program-types", action="store_true")
+    parser.add_argument("--sales-program-order-id", type=int)
     parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
     if not args.occupancy_only and not args.order_id:
@@ -211,6 +250,10 @@ def main():
         identity["sales_program_migration"] = file_hash(Path(__file__).with_name("nursery_program_migration.py"))
         checks = checks | {"sales_program_types"}
 
+    if args.sales_program_order_id:
+        protected_tables = tuple(dict.fromkeys((*protected_tables, "step_nursery_sales_program", "step_nursery_sales_program_line")))
+        identity["sales_program_order_id"] = args.sales_program_order_id
+        checks = checks | {"sales_program_sale"}
     if args.home_review:
         identity["home_review"] = True
         identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
@@ -228,6 +271,8 @@ def main():
                 verify_occupancy(config, database, user, work, args.company_id, live=False, report_case=report_case)
                 if args.sales_program_types:
                     verify_sales_program_types(config, database, user, work, args.company_id, live=False)
+                if args.sales_program_order_id:
+                    verify_program_sale(config, database, user, work, args.company_id, args.sales_program_order_id, live=False)
                 if args.home_review:
                     browse_copy(config, database, user, work, args.company_id, _port)
                 assert modules(DATABASE) == installed
@@ -253,6 +298,8 @@ def main():
         verify_occupancy(config, DATABASE, user, stage, args.company_id, live=True, report_case=report_case)
         if args.sales_program_types:
             verify_sales_program_types(config, DATABASE, user, stage, args.company_id, live=True)
+        if args.sales_program_order_id:
+            verify_program_sale(config, DATABASE, user, stage, args.company_id, args.sales_program_order_id, live=True)
         if args.home_review:
             session(config, DATABASE, user, stage, args.company_id)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)
