@@ -156,9 +156,11 @@ assert celery
 sample = programs.new({{"company_id": company.id, "species_id": celery.id, "season_id": season.id,
                         "program_type": "general"}})
 assert {{"PT010", "PT011", "PT012"}} <= set(sample.allowed_product_ids.mapped("default_code"))
-for product in sample.allowed_product_ids.filtered(lambda p: p.default_code in ("PT010", "PT011", "PT012")):
+for code in ("PT010", "PT011", "PT012"):
+    product = review["product.product"].search([("default_code", "=", code), ("company_id", "=", company.id)])
+    assert len(product) == 1, code
     cycles = sample._compatible_cycles(product)
-    assert cycles and all(cycle.product_id == product for cycle in cycles)
+    assert cycles and cycles.product_id == product, (code, product.ids, cycles.ids, cycles.product_id.ids)
 print("NURSERY_PROGRAM_TYPES_VERIFIED", len(lettuces))
 env.cr.rollback()
 """
