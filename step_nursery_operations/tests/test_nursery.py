@@ -314,7 +314,9 @@ class TestNursery(TransactionCase):
         ])
         first, second = products
         self.cycle.product_id = first
-        second_tray = self.tray.copy({"name": "QA Bandeja comercial de programa"})
+        second_tray = self.env["product.product"].create({
+            "name": "QA Bandeja comercial de programa", "is_storable": True, "uom_id": self.unit.id,
+        })
         second_cycle = self.cycle.copy({"product_id": second.id, "tray_id": second_tray.id, "quantity_basis": "trays"})
         program = self.env["step.nursery.sales.program"].create({
             "name": "QA Programa facturación", "partner_id": self.customer.id, "season_id": self.season.id,
