@@ -257,6 +257,51 @@ class TestNursery(TransactionCase):
         with self.assertRaises(UserError):
             self.env["step.nursery.plan"].create({"program_line_id": version.line_ids[0].id, "bom_id": self.bom.id})
 
+    def test_sales_program_monthly_distribution_uses_calendar_mondays(self):
+        self.company.step_nursery_company = True
+        self.cycle.product_id = self.plant
+        program = self.env["step.nursery.sales.program"].create({
+            "name": "QA Programa mensual", "partner_id": self.customer.id, "season_id": self.season.id,
+            "species_id": self.species.id, "date_start": "2027-04-01", "date_end": "2027-06-30",
+        })
+        wizard = self.env["step.nursery.sales.program.generate"].create({
+            "program_id": program.id, "product_id": self.plant.id, "cycle_id": self.cycle.id,
+            "distribution_mode": "monthly", "month_week": "1", "tray_qty": 10000, "price_tray": 1400,
+        })
+        schedules = {
+            "1": ["2027-04-05", "2027-05-03", "2027-06-07"],
+            "2": ["2027-04-12", "2027-05-10", "2027-06-14"],
+            "3": ["2027-04-19", "2027-05-17", "2027-06-21"],
+            "4": ["2027-04-26", "2027-05-24", "2027-06-28"],
+        }
+        for month_week, expected in schedules.items():
+            wizard.month_week = month_week
+            self.assertEqual(wizard._generation_weeks(), [fields.Date.to_date(day) for day in expected])
+        wizard.month_week = "1"
+        wizard.action_generate()
+        self.assertEqual(program.line_ids.mapped("week_start"), [fields.Date.to_date(day) for day in schedules["1"]])
+        self.assertEqual(program.line_ids.mapped("tray_qty"), [10000, 10000, 10000])
+        self.assertEqual((program.tray_qty, program.plant_qty, program.amount_currency), (30000, 3840000, 42000000))
+        original = program.line_ids
+        wizard.write({"tray_qty": 20000, "price_tray": 1500})
+        wizard.action_generate()
+        self.assertEqual(program.line_ids, original)
+        self.assertEqual(program.line_ids.mapped("price_tray"), [1400, 1400, 1400])
+
+        # The first Monday of December precedes a partial start date. January's
+        # first Monday is within the new year's end date.
+        partial = program.copy({"name": "QA Período parcial", "line_ids": [],
+                                "date_start": "2027-12-10", "date_end": "2028-01-03"})
+        wizard.program_id = partial
+        self.assertEqual(wizard._generation_weeks(), [fields.Date.to_date("2028-01-03")])
+        wizard.month_week = "4"
+        self.assertEqual(wizard._generation_weeks(), [fields.Date.to_date("2027-12-27")])
+        partial.write({"date_start": "2027-12-10", "date_end": "2027-12-12"})
+        self.assertEqual(wizard._generation_weeks(), [])
+        with self.assertRaises(UserError):
+            wizard.action_generate()
+        self.assertFalse(partial.line_ids)
+
     def test_sales_program_filters_species_and_type_across_seasons(self):
         self.company.step_nursery_company = True
         self.cycle.product_id = self.plant

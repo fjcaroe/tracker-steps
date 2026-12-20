@@ -95,7 +95,14 @@
                 <field name="cycle_id" domain="[('id', 'in', allowed_cycle_ids)]" options="{'no_create': True}"/>
                 <field name="cycle_season_id" invisible="not cycle_id"/>
                 <div colspan="2" class="text-warning" invisible="not product_id or allowed_cycle_ids">Configure un ciclo para el producto en los maestros del vivero.</div>
-                <field name="tray_qty"/><field name="currency_id" invisible="1"/><field name="price_tray"/>
+                <field name="distribution_mode"/>
+                <field name="month_week" invisible="distribution_mode != 'monthly'"/>
+                <div colspan="2" class="text-muted" invisible="distribution_mode != 'monthly'">
+                    Se genera una entrega por mes en el lunes de la semana elegida, dentro del período del programa.
+                </div>
+                <field name="tray_qty" string="Bandejas por semana" invisible="distribution_mode != 'weekly'"/>
+                <field name="tray_qty" string="Bandejas por mes" invisible="distribution_mode != 'monthly'"/>
+                <field name="currency_id" invisible="1"/><field name="price_tray"/>
             </group>
             <footer><button name="action_generate" type="object" string="Generar semanas" class="btn-primary"/><button string="Cancelar" special="cancel" class="btn-secondary"/></footer>
         </form></field>

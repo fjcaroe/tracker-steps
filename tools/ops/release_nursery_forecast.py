@@ -212,6 +212,56 @@ env.cr.rollback()
     assert "NURSERY_PROGRAM_SALE_VERIFIED" in output
 
 
+
+def verify_monthly_program(config, database, user, stage, company_id, program_id, *, live):
+    source = f"""
+from datetime import timedelta
+from lxml import etree
+company = env["res.company"].browse({company_id}).exists()
+reviewer = (company.user_ids & env.ref("{MODULE}.group_nursery_manager").users).filtered(
+    lambda u: u.active and not u.share)[:1]
+assert company.step_nursery_company and reviewer
+review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+menu = review.ref("{MODULE}.menu_nursery_sales_program")
+assert menu.id in review["ir.ui.menu"]._visible_menu_ids()
+program = review["step.nursery.sales.program"].browse({program_id}).exists()
+assert program and program.company_id == company and program.line_ids
+form = etree.fromstring(review["step.nursery.sales.program"].get_view(view_type="form")["arch"])
+assert form.xpath("//button[@name='action_add_product']")
+wizards = review["step.nursery.sales.program.generate"]
+view = etree.fromstring(wizards.get_view(view_type="form")["arch"])
+assert view.xpath("//field[@name='distribution_mode']") and view.xpath("//field[@name='month_week']")
+assert view.xpath("//field[@name='tray_qty'][@string='Bandejas por mes']")
+assert view.xpath("//field[@name='tray_qty'][@string='Bandejas por semana']")
+line = program.line_ids.sorted("week_start")[0]
+values = {{"program_id": program.id, "product_id": line.product_id.id, "cycle_id": line.cycle_id.id,
+          "distribution_mode": "monthly", "month_week": "1", "tray_qty": line.tray_qty, "price_tray": line.price_tray}}
+wizard = wizards.new(values)
+expected = []
+day = program.date_start
+while day <= program.date_end:
+    if day.weekday() == 0 and day.day <= 7:
+        expected.append(day)
+    day += timedelta(days=1)
+assert expected and wizard._generation_weeks() == expected
+if not {live!r}:
+    draft = program.copy({{"line_ids": []}})
+    wizard = wizards.create(dict(values, program_id=draft.id))
+    wizard.action_generate()
+    assert draft.line_ids.sorted("week_start").mapped("week_start") == expected
+    assert draft.tray_qty == len(expected) * line.tray_qty
+    assert all(item.price_tray == line.price_tray for item in draft.line_ids)
+    initial = draft.line_ids
+    wizard.action_generate()
+    assert draft.line_ids == initial
+print("NURSERY_MONTHLY_PROGRAM_VERIFIED", program.id, len(expected))
+env.cr.rollback()
+"""
+    log = stage / ("monthly-program-live.log" if live else "monthly-program-copy.log")
+    output = odoo(config, database, user, ODOO, log, source)
+    assert "NURSERY_MONTHLY_PROGRAM_VERIFIED" in output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
@@ -222,6 +272,7 @@ def main():
     parser.add_argument("--home-review", action="store_true")
     parser.add_argument("--sales-program-types", action="store_true")
     parser.add_argument("--sales-program-order-id", type=int)
+    parser.add_argument("--sales-program-monthly-id", type=int)
     parser.add_argument("--keep-failed-copy", action="store_true", help="Retain a neutralized failed QA copy for diagnosis only")
     parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
@@ -260,6 +311,10 @@ def main():
         protected_tables = tuple(dict.fromkeys((*protected_tables, "step_nursery_sales_program", "step_nursery_sales_program_line")))
         identity["sales_program_order_id"] = args.sales_program_order_id
         checks = checks | {"sales_program_sale"}
+    if args.sales_program_monthly_id:
+        protected_tables = tuple(dict.fromkeys((*protected_tables, "step_nursery_sales_program", "step_nursery_sales_program_line")))
+        identity["sales_program_monthly_id"] = args.sales_program_monthly_id
+        checks = checks | {"sales_program_monthly"}
     if args.home_review:
         identity["home_review"] = True
         identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
@@ -279,6 +334,8 @@ def main():
                     verify_sales_program_types(config, database, user, work, args.company_id, live=False)
                 if args.sales_program_order_id:
                     verify_program_sale(config, database, user, work, args.company_id, args.sales_program_order_id, live=False)
+                if args.sales_program_monthly_id:
+                    verify_monthly_program(config, database, user, work, args.company_id, args.sales_program_monthly_id, live=False)
                 if args.home_review:
                     browse_copy(config, database, user, work, args.company_id, _port)
                 assert modules(DATABASE) == installed
@@ -307,6 +364,8 @@ def main():
             verify_sales_program_types(config, DATABASE, user, stage, args.company_id, live=True)
         if args.sales_program_order_id:
             verify_program_sale(config, DATABASE, user, stage, args.company_id, args.sales_program_order_id, live=True)
+        if args.sales_program_monthly_id:
+            verify_monthly_program(config, DATABASE, user, stage, args.company_id, args.sales_program_monthly_id, live=True)
         if args.home_review:
             session(config, DATABASE, user, stage, args.company_id)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)

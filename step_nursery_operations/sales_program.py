@@ -410,7 +410,11 @@ class NurserySalesProgramGenerate(models.TransientModel):
     allowed_cycle_ids = fields.Many2many("step.nursery.cycle", compute="_compute_cycles")
     cycle_id = fields.Many2one("step.nursery.cycle", string="Ciclo", required=True)
     cycle_season_id = fields.Many2one(related="cycle_id.season_id", string="Temporada del ciclo")
-    tray_qty = fields.Integer(string="Bandejas por semana", default=0)
+    distribution_mode = fields.Selection([("weekly", "Semanal"), ("monthly", "Mensual")],
+                                         string="Distribución", default="weekly", required=True)
+    month_week = fields.Selection([("1", "Primera"), ("2", "Segunda"), ("3", "Tercera"), ("4", "Cuarta")],
+                                  string="Semana del mes", default="1", required=True)
+    tray_qty = fields.Integer(string="Bandejas por período", default=0)
     currency_id = fields.Many2one(related="program_id.currency_id")
     price_tray = fields.Monetary(string="Precio por bandeja")
 
@@ -427,17 +431,34 @@ class NurserySalesProgramGenerate(models.TransientModel):
         preferred = current or self.allowed_cycle_ids
         self.cycle_id = preferred if len(preferred) == 1 else False
 
+    def _generation_weeks(self):
+        self.ensure_one()
+        program = self.program_id
+        weeks = program._weeks()
+        if self.distribution_mode == "weekly":
+            return weeks
+        # Each monthly delivery is assigned to the selected Monday of the
+        # calendar month, only when that Monday falls inside the program dates.
+        month_week = int(self.month_week)
+        return [week for week in weeks
+                if program.date_start <= week <= program.date_end and (week.day - 1) // 7 + 1 == month_week]
+
     def action_generate(self):
         self.ensure_one()
         program = self.program_id
         program.check_access("write")
         program._lock_series()
+        if program.state != "created":
+            raise UserError(_("Edite un programa en estado Creado."))
         if self.product_id not in program._compatible_products() or self.cycle_id not in program._compatible_cycles(self.product_id):
             raise UserError(_("Seleccione un producto del tipo y especie del programa y configure su ciclo compatible."))
+        weeks = self._generation_weeks()
+        if not weeks:
+            raise UserError(_("No hay entregas de la semana seleccionada dentro del período del programa."))
         existing = set(program.line_ids.filtered(lambda line: line.product_id == self.product_id).mapped("week_start"))
         values = [{"program_id": program.id, "product_id": self.product_id.id, "cycle_id": self.cycle_id.id,
                    "week_start": week, "tray_qty": self.tray_qty, "price_tray": self.price_tray}
-                  for week in program._weeks() if week not in existing]
+                  for week in weeks if week not in existing]
         self.env["step.nursery.sales.program.line"].create(values)
         return {"type": "ir.actions.act_window_close"}
 
