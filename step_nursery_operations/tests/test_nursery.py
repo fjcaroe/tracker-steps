@@ -294,6 +294,14 @@ class TestNursery(TransactionCase):
         self.assertEqual({row[0]: (row[2], row[3], row[4]) for row in materials},
                          {self.seed: (1300, 2.5, 3250), self.tray: (10, 3, 30)})
         self.assertEqual(stages, [(stage, 400)])
+        other_product = self.env["product.product"].create({"name": "QA Producto de otra receta"})
+        other_bom = self.env["mrp.bom"].create({"product_tmpl_id": other_product.product_tmpl_id.id})
+        other_stage = self.env["mrp.routing.workcenter"].create({
+            "name": "QA Etapa de otra receta", "bom_id": other_bom.id, "workcenter_id": center.id,
+        })
+        self.cycle.operation_ids = other_stage
+        self.assertEqual(version.line_ids[0]._budget_recipe(), self.bom)
+        self.cycle.operation_ids = stage
         self.assertIn("Margen (%)", version.budget_result)
         self.assertIn("Costo estándar", version.budget_materials)
         reports = self.env["step.nursery.budget.report"]

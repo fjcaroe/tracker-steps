@@ -20,8 +20,9 @@ class NurseryProgramBudgetLine(models.Model):
             ("company_id", "in", [False, self.company_id.id]),
             "|", ("product_id", "=", False), ("product_id", "=", self.product_id.id),
         ])
-        if cycle_bom:
-            return cycle_bom & recipes
+        compatible_cycle_bom = cycle_bom & recipes
+        if compatible_cycle_bom:
+            return compatible_cycle_bom
         if len(recipes) != 1:
             return self.env["mrp.bom"]
         return recipes
@@ -43,7 +44,7 @@ class NurseryProgramBudgetLine(models.Model):
             quantity = trays * cycle.cells_per_tray
         unit = self.env.ref("uom.product_uom_unit")
         factor = unit._compute_quantity(quantity, bom.product_uom_id, round=False) / bom.product_qty
-        _, components = bom.explode(line.product_id, factor, picking_type=line.program_id.warehouse_id.manu_type_id)
+        components = bom.explode(line.product_id, factor, picking_type=line.program_id.warehouse_id.manu_type_id)[1]
         materials = defaultdict(float)
         for component, data in components:
             product = component.product_id
@@ -84,6 +85,10 @@ class NurseryProgramBudget(models.Model):
                 except UserError as error:
                     warnings.add(str(error))
                     continue
+                cycle_recipe = line.cycle_id.operation_ids.bom_id
+                if cycle_recipe and cycle_recipe != line._budget_recipe():
+                    warnings.add(_("El ciclo de %s tiene etapas de otra receta. Se usa la receta del producto.",
+                                   line.product_id.display_name))
                 for product, location, quantity, cost, amount in component_rows:
                     totals = materials[product, location]
                     totals[0] += quantity
