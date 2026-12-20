@@ -347,10 +347,12 @@ for node in form.xpath("//field[@name='bench_id']"):
     assert "available_bench_ids" in node.get("domain", "")
     assert safe_eval(node.get("options", "{{}}")).get("no_create")
 assert len(form.xpath("//field[@name='bench_id']")) == 2
-assert plan.production_id and review["step.nursery.event"].new({{"production_id": plan.production_id.id}}).available_bench_ids & sector
+assert plan.production_id
+event = review["step.nursery.event"].new({{"production_id": plan.production_id.id}})
+assert sector.id in event.available_bench_ids.ids
 wizard = review["step.nursery.occupancy"].new({{"location_id": location.id, "bench_id": sector.id,
     "date_from": slot.start_date, "date_to": slot.end_date, "season_id": plan.cycle_id.season_id.id, "period": "month"}})
-assert sector in wizard.available_bench_ids
+assert sector.id in wizard.available_bench_ids.ids
 if not {live!r}:
     report = review["step.nursery.occupancy"].create({{"location_id": location.id, "bench_id": sector.id,
         "date_from": slot.start_date, "date_to": slot.end_date, "season_id": plan.cycle_id.season_id.id, "period": "month"}})
@@ -365,7 +367,8 @@ if not {live!r}:
     assert created not in review["stock.location"].search(safe_eval(menu.action.domain))
     slot.bench_id = created
     assert slot.bench_id == created and slot.location_id == location
-    assert created in review["step.nursery.event"].new({{"production_id": plan.production_id.id}}).available_bench_ids
+    new_event = review["step.nursery.event"].new({{"production_id": plan.production_id.id}})
+    assert created.id in new_event.available_bench_ids.ids
 print("NURSERY_LOCATION_VERIFIED", plan.id, slot.id, sector.id)
 env.cr.rollback()
 """
