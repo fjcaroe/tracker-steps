@@ -1,5 +1,25 @@
 # Operación y publicación de Odoo
 
+### T370 — Presupuesto de programas de ventas
+
+Operación de vivero → Planificación → Planificación contiene los programas
+de ventas y sus informes. En el formulario de un programa, las hojas
+Resultado y Materiales estiman las ventas, los componentes de la receta
+y los costos estándar de sus etapas. Los insumos se valorizan con Costo
+presupuesto del maestro de producto. Los costos sin valor informado
+se identifican como pendientes.
+
+Los dos informes permiten consultar la última versión validada o vigente
+de cada programa, o limitarse a los programas vigentes. Usan la semana de
+entrega para agrupar por mes o trimestre, moneda de la empresa y las
+dimensiones comerciales del programa. En el informe general, los costos
+son negativos y el total representa el margen. Las bandejas y plantas
+se cuentan una sola vez por semana dentro de cada agrupación.
+
+Certificar y publicar el mismo paquete en Desarrollo con
+`release_nursery_forecast.py --sales-program-budget-id`, la revisión de
+Inicio y las pruebas de formulario, menús y ambos informes.
+
 ### T356 — Registro contable de factura de compra emitida fuera de Odoo
 
 En Contabilidad → Proveedores → Facturas, elegir el documento chileno 46 y

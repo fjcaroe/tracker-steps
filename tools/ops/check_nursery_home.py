@@ -79,7 +79,13 @@ else:
     assert location_menu.action.res_model == "stock.location"
     program_menu = review.ref("{MODULE}.menu_nursery_sales_program")
     sale_menu = review.ref("{MODULE}.menu_nursery_sale_orders")
-    assert program_menu.sequence < sale_menu.sequence and program_menu.parent_id == sale_menu.parent_id
+    sowing_menu = review.ref("{MODULE}.menu_nursery_sowing", raise_if_not_found=False)
+    if sowing_menu:
+        assert sale_menu.parent_id == sowing_menu
+        assert program_menu.parent_id.parent_id == sowing_menu.parent_id
+        assert program_menu.parent_id.sequence < sowing_menu.sequence
+    else:
+        assert program_menu.sequence < sale_menu.sequence and program_menu.parent_id == sale_menu.parent_id
     report_action = review.ref("{MODULE}.action_nursery_sales_program_report")
     program = review[program_menu.action.res_model]
     form = etree.fromstring(program.get_view(view_type="form")["arch"])

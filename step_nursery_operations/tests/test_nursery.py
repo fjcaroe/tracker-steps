@@ -257,6 +257,68 @@ class TestNursery(TransactionCase):
         with self.assertRaises(UserError):
             self.env["step.nursery.plan"].create({"program_line_id": version.line_ids[0].id, "bom_id": self.bom.id})
 
+    def test_sales_program_budget_uses_master_cost_and_distinct_week_volumes(self):
+        self.company.step_nursery_company = True
+        self.env.user.write({"groups_id": [
+            Command.link(self.env.ref("step_nursery_operations.group_nursery_operator").id),
+            Command.link(self.env.ref("account.group_account_user").id),
+        ]})
+        self.cycle.write({"product_id": self.plant.id, "quantity_basis": "trays"})
+        self.seed.write({"step_export_budget_cost": 2.5, "standard_price": 99})
+        self.tray.step_export_budget_cost = 3
+        self.bom.bom_line_ids = [
+            Command.update(self.bom.bom_line_ids.id, {"product_qty": 130}),
+            Command.create({"product_id": self.tray.id, "product_qty": 1}),
+        ]
+        center = self.env["mrp.workcenter"].create({"name": "QA Presupuesto programa", "company_id": self.company.id})
+        stage = self.env["mrp.routing.workcenter"].create({
+            "name": "QA Siembra programa", "bom_id": self.bom.id, "workcenter_id": center.id,
+            "step_nursery_days": 5, "step_nursery_standard_tray_cost": 40,
+        })
+        self.cycle.operation_ids = stage
+        program = self.env["step.nursery.sales.program"].create({
+            "name": "QA Programa presupuesto", "partner_id": self.customer.id, "season_id": self.season.id,
+            "species_id": self.species.id, "date_start": "2027-01-04", "date_end": "2027-02-01",
+        })
+        self.env["step.nursery.sales.program.generate"].create({
+            "program_id": program.id, "product_id": self.plant.id, "cycle_id": self.cycle.id,
+            "distribution_mode": "monthly", "month_week": "1", "tray_qty": 10, "price_tray": 500,
+        }).action_generate()
+        program.action_validate()
+        program.action_current()
+        version = self.env[program._name].browse(program.action_new_version()["res_id"])
+        version.line_ids.write({"price_tray": 600})
+        version.action_validate()
+        self.assertEqual(version.tray_qty, 20)
+        materials, stages = version.line_ids[0]._budget_values()
+        self.assertEqual({row[0]: (row[2], row[3], row[4]) for row in materials},
+                         {self.seed: (1300, 2.5, 3250), self.tray: (10, 3, 30)})
+        self.assertEqual(stages, [(stage, 400)])
+        self.assertIn("Margen (%)", version.budget_result)
+        self.assertIn("Costo estándar", version.budget_materials)
+        reports = self.env["step.nursery.budget.report"]
+        report = reports.create({"kind": "program_budget", "season_id": self.season.id})
+        action = report.action_open()
+        self.assertEqual(action["views"][0][1], "pivot")
+        lines = report.line_ids
+        self.assertEqual(lines.program_id, version)
+        self.assertEqual(sum(lines.mapped("amount")), 12000 - 2 * (3250 + 30 + 400))
+        self.assertEqual(lines._read_group([("id", "in", lines.ids)], [], ["tray_qty:sum", "plant_qty:sum"]), [(20, 2560)])
+        material_report = reports.create({"kind": "program_materials", "season_id": self.season.id})
+        material_report.action_open()
+        lines = material_report.line_ids
+        self.assertEqual(sum(lines.filtered(lambda row: row.material_id == self.seed).mapped("quantity")), 2600)
+        self.assertEqual(sum(lines.mapped("amount")), 2 * (3250 + 30))
+        self.assertEqual(lines._read_group([("id", "in", lines.ids)], [], ["tray_qty:sum", "plant_qty:sum"]), [(20, 2560)])
+        self.assertFalse(lines.filtered("missing_cost"))
+        material_report.current_only = True
+        material_report.action_open()
+        self.assertEqual(material_report.line_ids.program_id, program)
+        self.seed.step_export_budget_cost = 0
+        material_report.action_open()
+        self.assertTrue(all(material_report.line_ids.filtered(lambda row: row.material_id == self.seed).mapped("missing_cost")))
+        self.assertFalse(version.line_ids.plan_ids)
+
     def test_sales_program_monthly_distribution_uses_calendar_mondays(self):
         self.company.step_nursery_company = True
         self.cycle.product_id = self.plant

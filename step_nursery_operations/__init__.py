@@ -26,3 +26,4 @@ from . import workorder_controls
 from . import quality_loss
 from . import loss_reporting
 from . import sales_program
+from . import program_budget

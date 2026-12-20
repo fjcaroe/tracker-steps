@@ -64,6 +64,14 @@
                     </group>
                     <div class="text-muted mb-2">Facturas contabilizadas y notas de crédito de las notas de venta del programa y sus versiones. Las bandejas facturadas se convierten a plantas según el ciclo planificado.</div>
                     <field name="fulfillment_detail" nolabel="1" readonly="1"/>
+                    <notebook groups="account.group_account_user">
+                        <page name="program_budget_result" string="Resultado">
+                            <field name="budget_result" nolabel="1" readonly="1"/>
+                        </page>
+                        <page name="program_budget_materials" string="Materiales">
+                            <field name="budget_materials" nolabel="1" readonly="1"/>
+                        </page>
+                    </notebook>
                 </sheet><chatter/>
             </form>
         </field>

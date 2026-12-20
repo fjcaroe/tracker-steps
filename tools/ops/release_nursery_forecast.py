@@ -262,6 +262,62 @@ env.cr.rollback()
     assert "NURSERY_MONTHLY_PROGRAM_VERIFIED" in output
 
 
+def verify_program_budget(config, database, user, stage, company_id, program_id, *, live):
+    source = f"""
+from lxml import etree
+company = env["res.company"].browse({company_id}).exists()
+reviewer = (company.user_ids & env.ref("{MODULE}.group_nursery_manager").users).filtered(
+    lambda u: u.active and not u.share and u.has_group("account.group_account_user"))[:1]
+assert reviewer and company.step_nursery_company
+review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+menus = review["ir.ui.menu"].load_menus(False)
+keys = ["menu_nursery_sales_program_reports", "menu_nursery_sowing", "menu_nursery_planning_reports"]
+parents = [review.ref("{MODULE}." + key) for key in keys]
+planning = review.ref("{MODULE}.menu_nursery_planning")
+assert menus[planning.id]["children"] == [parent.id for parent in parents]
+for key in ("menu_nursery_sales_program", "menu_nursery_sales_program_report",
+            "menu_nursery_program_budget", "menu_nursery_program_materials"):
+    menu = review.ref("{MODULE}." + key)
+    assert menu.id in menus[parents[0].id]["children"]
+program = review["step.nursery.sales.program"].browse({program_id}).exists()
+assert program and program.company_id == company and program.line_ids
+form = etree.fromstring(program.get_view(view_type="form")["arch"])
+assert form.xpath("//page[@name='program_budget_result']//field[@name='budget_result']")
+assert form.xpath("//page[@name='program_budget_materials']//field[@name='budget_materials']")
+assert "Unitario estándar" in program.budget_result
+assert "Consumo estándar" in program.budget_materials
+assert "Total real" not in program.budget_result
+for line in program.line_ids.filtered("tray_qty"):
+    materials, stages = line._budget_values()
+    assert materials and stages
+    assert all(amount == quantity * cost and cost == product.step_export_budget_cost
+               for product, location, quantity, cost, amount in materials)
+for kind, measure, dimension in (("program_budget", "amount", "concept"),
+                                  ("program_materials", "quantity", "material_id")):
+    action = review.ref("{MODULE}.action_nursery_" + kind)
+    wizard = review[action.res_model].new({{"kind": kind, "season_id": program.season_id.id}})
+    rows = wizard._program_rows()
+    assert any(row["program_line_id"] in program.line_ids.ids for row in rows)
+    pivot = review.ref("{MODULE}.view_nursery_" + kind + "_pivot")
+    arch = etree.fromstring(pivot.arch_db)
+    assert arch.xpath("//field[@name=$name][@type='measure']", name=measure)
+    assert arch.xpath("//field[@name=$name][@type='row']", name=dimension)
+    assert arch.xpath("//field[@name='planned_date'][@interval='month']")
+    if not {live!r}:
+        wizard = review[action.res_model].create({{"kind": kind, "season_id": program.season_id.id}})
+        result = wizard.action_open()
+        lines = wizard.line_ids.filtered(lambda row: row.program_id == program)
+        assert lines and result["views"][0][1] == "pivot"
+        totals = lines._read_group([("id", "in", lines.ids)], [], ["tray_qty:sum", "plant_qty:sum"])
+        assert totals == [(program.tray_qty, program.plant_qty)]
+print("NURSERY_PROGRAM_BUDGET_VERIFIED", program.id)
+env.cr.rollback()
+"""
+    log = stage / ("program-budget-live.log" if live else "program-budget-copy.log")
+    output = odoo(config, database, user, ODOO, log, source)
+    assert "NURSERY_PROGRAM_BUDGET_VERIFIED" in output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
@@ -273,6 +329,7 @@ def main():
     parser.add_argument("--sales-program-types", action="store_true")
     parser.add_argument("--sales-program-order-id", type=int)
     parser.add_argument("--sales-program-monthly-id", type=int)
+    parser.add_argument("--sales-program-budget-id", type=int)
     parser.add_argument("--keep-failed-copy", action="store_true", help="Retain a neutralized failed QA copy for diagnosis only")
     parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
@@ -315,6 +372,11 @@ def main():
         protected_tables = tuple(dict.fromkeys((*protected_tables, "step_nursery_sales_program", "step_nursery_sales_program_line")))
         identity["sales_program_monthly_id"] = args.sales_program_monthly_id
         checks = checks | {"sales_program_monthly"}
+    if args.sales_program_budget_id:
+        protected_tables = tuple(dict.fromkeys((*protected_tables, "step_nursery_sales_program", "step_nursery_sales_program_line",
+                                                 "mrp_bom", "mrp_bom_line", "product_template")))
+        identity["sales_program_budget_id"] = args.sales_program_budget_id
+        checks = checks | {"sales_program_budget"}
     if args.home_review:
         identity["home_review"] = True
         identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
@@ -336,6 +398,8 @@ def main():
                     verify_program_sale(config, database, user, work, args.company_id, args.sales_program_order_id, live=False)
                 if args.sales_program_monthly_id:
                     verify_monthly_program(config, database, user, work, args.company_id, args.sales_program_monthly_id, live=False)
+                if args.sales_program_budget_id:
+                    verify_program_budget(config, database, user, work, args.company_id, args.sales_program_budget_id, live=False)
                 if args.home_review:
                     browse_copy(config, database, user, work, args.company_id, _port)
                 assert modules(DATABASE) == installed
@@ -366,6 +430,8 @@ def main():
             verify_program_sale(config, DATABASE, user, stage, args.company_id, args.sales_program_order_id, live=True)
         if args.sales_program_monthly_id:
             verify_monthly_program(config, DATABASE, user, stage, args.company_id, args.sales_program_monthly_id, live=True)
+        if args.sales_program_budget_id:
+            verify_program_budget(config, DATABASE, user, stage, args.company_id, args.sales_program_budget_id, live=True)
         if args.home_review:
             session(config, DATABASE, user, stage, args.company_id)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)

@@ -27,6 +27,8 @@
                 <field name="planned_date" type="col" interval="month"/>
                 <field name="amount" type="measure"/>
                 <field name="quantity" invisible="1"/>
+                <field name="tray_qty" invisible="1"/>
+                <field name="plant_qty" invisible="1"/>
             </pivot>
         </field>
     </record>
@@ -82,6 +84,8 @@
                 <field name="planned_date" type="col" interval="month"/>
                 <field name="quantity" type="measure"/>
                 <field name="amount" type="measure" string="Valor estándar"/>
+                <field name="tray_qty" invisible="1"/>
+                <field name="plant_qty" invisible="1"/>
             </pivot>
         </field>
     </record>
