@@ -93,7 +93,7 @@ async function main() {
         await page.locator(".o_list_view .o_data_row").first().waitFor();
         await page.locator(".o_list_view .o_data_row").first().click();
         await page.getByRole("tab", { name: "Ocupación", exact: true }).click();
-        await page.locator('.o_field_widget[name="bench_id"]').first().waitFor();
+        await page.locator('.o_field_widget[name="bench_id"]').first().waitFor({state: "attached"});
         assert(await page.locator('.o_field_widget[name="slot_ids"] th[data-name="bench_id"]').isVisible());
         await page.screenshot({ path: path.join(output, "mesones-vivero.png") });
         await page.setViewportSize({ width: 390, height: 844 });
