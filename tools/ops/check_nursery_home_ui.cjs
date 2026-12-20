@@ -43,14 +43,14 @@ async function main() {
         assert.equal(await page.locator("css_error_message").count(), 0);
         assert(await home.getByRole("heading", { name: "Planificación", exact: true }).isVisible());
         assert(await home.getByRole("heading", { name: "Operaciones", exact: true }).isVisible());
-        assert(await home.getByRole("button", { name: "Planes de siembra", exact: true }).isVisible());
+        assert(await home.getByRole("button", { name: /Planes de siembra$/ }).isVisible());
         await page.screenshot({ path: path.join(output, "inicio-vivero.png") });
         await home.getByRole("button", { name: "Seguimiento de producción", exact: true }).click();
         await page.locator('.o_list_view th[data-name="step_nursery_current_workorder_id"]').waitFor();
         await page.screenshot({ path: path.join(output, "seguimiento-produccion.png") });
         await open();
         await showOperations();
-        await home.getByRole("button", { name: "Necesidades de compra", exact: true }).click();
+        await home.getByRole("button", { name: /Necesidades de compra$/ }).click();
         await page.getByRole("button", { name: "Calcular", exact: true }).click();
         await page.locator('.o_list_view th[data-name="purchase_qty"]').waitFor();
         await page.screenshot({ path: path.join(output, "necesidades-compra.png") });
@@ -62,7 +62,7 @@ async function main() {
         await page.screenshot({ path: path.join(output, "mermas-por-etapa.png") });
         await open();
         await showOperations();
-        await home.getByRole("button", { name: "Programa de ventas", exact: true }).click();
+        await home.getByRole("button", { name: /Programa de ventas$/ }).click();
         await page.locator('.o_list_view th[data-name="series_code"]').waitFor();
         await page.locator(".o_list_view .o_list_button_add, .o_control_panel .o_list_button_add").first().click();
         await page.locator('.o_form_view .o_field_widget[name="generic"]').waitFor();
@@ -88,7 +88,7 @@ async function main() {
         await page.screenshot({path: path.join(output, "ubicaciones-naves.png")});
         await open();
         await showOperations();
-        await home.getByRole("button", { name: "Planes de siembra", exact: true }).click();
+        await home.getByRole("button", { name: /Planes de siembra$/ }).click();
         await page.locator(".o_step_nursery_overview").waitFor();
         await page.locator(".o_list_view .o_data_row").first().waitFor();
         await page.locator(".o_list_view .o_data_row").first().click();
