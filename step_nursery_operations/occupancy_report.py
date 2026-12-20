@@ -20,6 +20,9 @@ class NurseryOccupancy(models.TransientModel):
     date_from = fields.Date(string="Desde", default=lambda self: fields.Date.context_today(self), required=True)
     date_to = fields.Date(string="Hasta", default=lambda self: fields.Date.context_today(self), required=True)
     location_id = fields.Many2one("stock.location", string="Nave o mesón")
+    available_bench_ids = fields.Many2many("stock.location", compute="_compute_available_benches")
+    bench_id = fields.Many2one("stock.location", string="Ubicación",
+                               help="Ubicación definida en la hoja Ubicaciones de la nave seleccionada.")
     partner_id = fields.Many2one("res.partner", string="Cliente")
     species_id = fields.Many2one("step.especie", string="Especie")
     season_id = fields.Many2one(
@@ -35,6 +38,17 @@ class NurseryOccupancy(models.TransientModel):
     )
     mix_line_ids = fields.One2many("step.nursery.occupancy.mix", "wizard_id", string="Distribución")
     line_ids = fields.One2many("step.nursery.occupancy.line", "wizard_id", readonly=True)
+
+    @api.depends("location_id.child_ids", "location_id.child_ids.active",
+                 "location_id.child_ids.usage", "location_id.child_ids.company_id")
+    def _compute_available_benches(self):
+        for wizard in self:
+            wizard.available_bench_ids = wizard.location_id._nursery_sector_children()
+
+    @api.onchange("location_id")
+    def _onchange_location_bench(self):
+        if self.bench_id not in self.available_bench_ids:
+            self.bench_id = False
 
     def _mix_options(self):
         """Each germination species has equal tray-format shares within its share."""
@@ -131,14 +145,19 @@ class NurseryOccupancy(models.TransientModel):
                                         and slot.operation_id and slot.start_date <= local_date <= slot.end_date)
         if slots:
             locations = slots.location_id
-            return True, locations.id if len(locations) == 1 else False
+            benches = slots.bench_id
+            bench_id = benches.id if len(locations) == 1 and len(benches) == 1 and all(slot.bench_id for slot in slots) else False
+            return True, locations.id if len(locations) == 1 else False, bench_id
         fields_by_stage = {"germination": "chamber_id", "grow": "greenhouse_id"}
         location_field = fields_by_stage.get(workorder.step_nursery_kpi_stage)
         if not location_field:
-            return False, False
+            return False, False, False
         locations = plans.mapped(location_field)
         complete = all(plan[location_field] for plan in plans)
-        return True, locations.id if complete and len(locations) == 1 else False
+        benches = plans.bench_id
+        bench_id = benches.id if (location_field == "greenhouse_id" and complete and len(locations) == 1
+                                 and len(benches) == 1 and all(plan.bench_id for plan in plans)) else False
+        return True, locations.id if complete and len(locations) == 1 else False, bench_id
 
     def _recorded_trays(self, start, stop, location_stages):
         work_logs = self.env["mrp.workcenter.productivity"].search([
@@ -153,8 +172,10 @@ class NurseryOccupancy(models.TransientModel):
             if not plans:
                 continue
             local_date = fields.Date.context_today(self, log.date_end)
-            occupancy, location_id = self._location_for_workorder(workorder, plans, local_date)
+            occupancy, location_id, bench_id = self._location_for_workorder(workorder, plans, local_date)
             if not occupancy or (self.location_id and self.location_id.id != location_id):
+                continue
+            if self.bench_id and self.bench_id.id != bench_id:
                 continue
             partners, species = plans.partner_id, plans.cycle_id.species_id
             partner_id = partners.id if len(partners) == 1 else False
@@ -166,7 +187,7 @@ class NurseryOccupancy(models.TransientModel):
             stage = stage if stage in dict(CAPACITY_STAGES) else False
             trays = plans.cycle_id.tray_id
             tray_id = trays.id if stage == "grow" and len(trays) == 1 else False
-            rows[(period, location_id, partner_id, species_id, stage, tray_id)] += log.step_nursery_tray_qty
+            rows[(period, location_id, partner_id, species_id, stage, tray_id, bench_id)] += log.step_nursery_tray_qty
         return rows
 
     def _planned_trays(self, periods, location_stages):
@@ -178,6 +199,8 @@ class NurseryOccupancy(models.TransientModel):
         ]
         if self.location_id:
             domain.append(("location_id", "=", self.location_id.id))
+        if self.bench_id:
+            domain.append(("bench_id", "=", self.bench_id.id))
         if self.partner_id:
             domain.append(("plan_id.partner_id", "=", self.partner_id.id))
         if self.species_id:
@@ -196,7 +219,7 @@ class NurseryOccupancy(models.TransientModel):
                 last = min(slot.end_date, period_end)
                 if first <= last:
                     key = (period, slot.location_id.id, plan.partner_id.id,
-                           plan.cycle_id.species_id.id, stage, tray_id)
+                           plan.cycle_id.species_id.id, stage, tray_id, slot.bench_id.id)
                     rows[key] += slot.trays * ((last - first).days + 1) / duration
         return rows
 
@@ -213,6 +236,8 @@ class NurseryOccupancy(models.TransientModel):
             if self.location_id not in locations:
                 raise UserError(_("Seleccione una nave o mesón con capacidad de la compañía actual."))
             locations = self.location_id
+        if self.bench_id and self.bench_id not in self.available_bench_ids:
+            raise UserError(_("Seleccione una ubicación de la nave actual en su hoja Ubicaciones."))
         self = self.with_context(allowed_company_ids=self.company_id.ids)
         periods, start, stop = self._dates()
         location_stages = self._location_stages(locations)
@@ -226,21 +251,21 @@ class NurseryOccupancy(models.TransientModel):
             for (mix_stage, species_id, tray_id), rate in rates.items():
                 if stage == mix_stage and (not self.species_id or self.species_id.id == species_id):
                     capacities[(location.id, stage, species_id, tray_id)] = (
-                        location.step_nursery_tray_capacity * days * rate
+                        (self.bench_id or location).step_nursery_tray_capacity * days * rate
                     )
         totals = defaultdict(float)
         planned_totals = defaultdict(float)
         capacity_totals = defaultdict(float)
         details = []
         for key in actuals.keys() | planned.keys():
-            period, location_id, partner_id, species_id, stage, tray_id = key
+            period, location_id, partner_id, species_id, stage, tray_id, bench_id = key
             actual_qty = actuals.get(key, 0)
             planned_qty = planned.get(key, 0)
             totals[(period, location_id)] += actual_qty
             planned_totals[(period, location_id)] += planned_qty
             details.append({
                 "wizard_id": self.id, "line_kind": "detail", "period_date": period, "location_id": location_id,
-                "partner_id": partner_id, "species_id": species_id, "stage": stage, "tray_id": tray_id,
+                "partner_id": partner_id, "species_id": species_id, "stage": stage, "tray_id": tray_id, "bench_id": bench_id,
                 "tray_qty": actual_qty, "planned_tray_qty": planned_qty,
                 "capacity_qty": capacities.get((location_id, stage, species_id, tray_id), 0),
             })
@@ -250,7 +275,7 @@ class NurseryOccupancy(models.TransientModel):
                 details.append({
                     "wizard_id": self.id, "line_kind": "baseline", "period_date": period,
                     "location_id": location_id, "stage": stage, "species_id": species_id,
-                    "tray_id": tray_id, "capacity_qty": capacity,
+                    "tray_id": tray_id, "capacity_qty": capacity, "bench_id": self.bench_id.id,
                 })
             # Include locations with no cycles or unresolved stage so their actuals remain visible.
             for location in locations:
@@ -258,6 +283,7 @@ class NurseryOccupancy(models.TransientModel):
         summary = [{
             "wizard_id": self.id, "line_kind": "summary", "period_date": period,
             "location_id": location_id, "stage": location_stages.get(location_id),
+            "bench_id": self.bench_id.id,
             "tray_qty": totals.get((period, location_id), 0),
             "planned_tray_qty": planned_totals.get((period, location_id), 0),
             "capacity_qty": capacity_totals.get((period, location_id), 0),
@@ -306,6 +332,7 @@ class NurseryOccupancyLine(models.TransientModel):
     line_kind = fields.Selection([("summary", "Resumen"), ("detail", "Registro"), ("baseline", "Capacidad")], required=True)
     period_date = fields.Date(string="Fecha de ocupación", required=True)
     location_id = fields.Many2one("stock.location", string="Nave o mesón")
+    bench_id = fields.Many2one("stock.location", string="Ubicación")
     partner_id = fields.Many2one("res.partner", string="Cliente")
     species_id = fields.Many2one("step.especie", string="Especie")
     tray_qty = fields.Float(string="Bandejas reales", digits="Product Unit of Measure")
@@ -316,7 +343,8 @@ class NurseryOccupancyLine(models.TransientModel):
         digits=(16, 6),
         help="Bandejas de la MO distribuidas proporcionalmente según los días de ocupación del lote en cada período.",
     )
-    capacity_qty = fields.Float(string="Bandejas máximas", digits=(16, 6))
+    capacity_qty = fields.Float(string="Bandejas máximas", digits=(16, 6),
+                                help="Capacidad compartida de la nave. Al consultar una ubicación en particular, corresponde a la capacidad configurada en ella.")
 
     @api.model_create_multi
     def create(self, values):

@@ -318,6 +318,62 @@ env.cr.rollback()
     assert "NURSERY_PROGRAM_BUDGET_VERIFIED" in output
 
 
+def verify_nursery_location(config, database, user, stage, company_id, slot_id, *, live):
+    source = f"""
+from lxml import etree
+from odoo import Command
+from odoo.tools.safe_eval import safe_eval
+company = env["res.company"].browse({company_id}).exists()
+reviewer = (company.user_ids & env.ref("{MODULE}.group_nursery_manager").users).filtered(
+    lambda u: u.active and not u.share and u.has_group("stock.group_stock_manager"))[:1]
+assert reviewer and company.step_nursery_company
+review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
+slot = review["step.nursery.slot"].browse({slot_id}).exists()
+assert slot and slot.company_id == company and slot.bench_id
+plan = slot.plan_id
+location = slot.location_id
+sector = slot.bench_id
+assert sector in location._nursery_sector_children() and sector in slot.available_bench_ids
+assert sector.location_id == location
+menu = review.ref("{MODULE}.menu_nursery_growing_locations")
+assert menu.id in review["ir.ui.menu"]._visible_menu_ids()
+listed = review["stock.location"].search(safe_eval(menu.action.domain))
+assert location in listed and sector not in listed
+master = review.ref("{MODULE}.view_nursery_growing_location_form")
+arch = etree.fromstring(location.get_view(view_id=master.id, view_type="form")["arch"])
+assert arch.xpath("//page[@name='nursery_sectors']//field[@name='child_ids']")
+form = etree.fromstring(plan.get_view(view_type="form")["arch"])
+for node in form.xpath("//field[@name='bench_id']"):
+    assert "available_bench_ids" in node.get("domain", "")
+    assert safe_eval(node.get("options", "{{}}")).get("no_create")
+assert len(form.xpath("//field[@name='bench_id']")) == 2
+assert plan.production_id and review["step.nursery.event"].new({{"production_id": plan.production_id.id}}).available_bench_ids & sector
+wizard = review["step.nursery.occupancy"].new({{"location_id": location.id, "bench_id": sector.id,
+    "date_from": slot.start_date, "date_to": slot.end_date, "season_id": plan.cycle_id.season_id.id, "period": "month"}})
+assert sector in wizard.available_bench_ids
+if not {live!r}:
+    report = review["step.nursery.occupancy"].create({{"location_id": location.id, "bench_id": sector.id,
+        "date_from": slot.start_date, "date_to": slot.end_date, "season_id": plan.cycle_id.season_id.id, "period": "month"}})
+    result = report.action_open()
+    lines = review[result["res_model"]].search(result["domain"])
+    assert set(lines.bench_id.ids) == {{sector.id}} and sum(lines.mapped("planned_tray_qty")) >= slot.trays - 0.000001
+    original = location.child_ids
+    location.write({{"child_ids": [Command.create({{"name": "QA Ubicación única", "usage": "internal",
+        "company_id": company.id, "step_nursery_tray_capacity": 1}})]}})
+    created = location.child_ids - original
+    assert len(created) == 1 and created in location._nursery_sector_children()
+    assert created not in review["stock.location"].search(safe_eval(menu.action.domain))
+    slot.bench_id = created
+    assert slot.bench_id == created and slot.location_id == location
+    assert created in review["step.nursery.event"].new({{"production_id": plan.production_id.id}}).available_bench_ids
+print("NURSERY_LOCATION_VERIFIED", plan.id, slot.id, sector.id)
+env.cr.rollback()
+"""
+    log = stage / ("nursery-location-live.log" if live else "nursery-location-copy.log")
+    output = odoo(config, database, user, ODOO, log, source)
+    assert "NURSERY_LOCATION_VERIFIED" in output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
@@ -330,6 +386,7 @@ def main():
     parser.add_argument("--sales-program-order-id", type=int)
     parser.add_argument("--sales-program-monthly-id", type=int)
     parser.add_argument("--sales-program-budget-id", type=int)
+    parser.add_argument("--nursery-location-slot-id", type=int)
     parser.add_argument("--keep-failed-copy", action="store_true", help="Retain a neutralized failed QA copy for diagnosis only")
     parser.add_argument("--occupancy-case", nargs=3, metavar=("LOCATION_ID", "DATE_FROM", "DATE_TO"))
     args = parser.parse_args()
@@ -377,6 +434,11 @@ def main():
                                                  "mrp_bom", "mrp_bom_line", "product_template")))
         identity["sales_program_budget_id"] = args.sales_program_budget_id
         checks = checks | {"sales_program_budget"}
+    if args.nursery_location_slot_id:
+        protected_tables = tuple(dict.fromkeys((*protected_tables, "stock_location", "step_nursery_plan",
+                                                 "step_nursery_slot", "step_nursery_event")))
+        identity["nursery_location_slot_id"] = args.nursery_location_slot_id
+        checks = checks | {"nursery_location"}
     if args.home_review:
         identity["home_review"] = True
         identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
@@ -400,6 +462,8 @@ def main():
                     verify_monthly_program(config, database, user, work, args.company_id, args.sales_program_monthly_id, live=False)
                 if args.sales_program_budget_id:
                     verify_program_budget(config, database, user, work, args.company_id, args.sales_program_budget_id, live=False)
+                if args.nursery_location_slot_id:
+                    verify_nursery_location(config, database, user, work, args.company_id, args.nursery_location_slot_id, live=False)
                 if args.home_review:
                     browse_copy(config, database, user, work, args.company_id, _port)
                 assert modules(DATABASE) == installed
@@ -432,6 +496,8 @@ def main():
             verify_monthly_program(config, DATABASE, user, stage, args.company_id, args.sales_program_monthly_id, live=True)
         if args.sales_program_budget_id:
             verify_program_budget(config, DATABASE, user, stage, args.company_id, args.sales_program_budget_id, live=True)
+        if args.nursery_location_slot_id:
+            verify_nursery_location(config, DATABASE, user, stage, args.company_id, args.nursery_location_slot_id, live=True)
         if args.home_review:
             session(config, DATABASE, user, stage, args.company_id)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)

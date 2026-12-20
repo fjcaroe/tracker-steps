@@ -223,7 +223,8 @@ class NurseryEvent(models.Model):
     ], required=True)
     workorder_id = fields.Many2one("mrp.workorder", string="Operación", ondelete="restrict")
     available_bench_ids = fields.Many2many("stock.location", compute="_compute_available_benches")
-    bench_id = fields.Many2one("stock.location", string="Mesón / sector", check_company=True, ondelete="restrict")
+    bench_id = fields.Many2one("stock.location", string="Ubicación", check_company=True, ondelete="restrict",
+                               help="Ubicación del lote asignada desde la hoja Ubicaciones del invernadero.")
     material_id = fields.Many2one("product.product", string="Insumo aplicado", check_company=True)
     quantity = fields.Float(string="Dosis", digits="Product Unit of Measure")
     uom_id = fields.Many2one("uom.uom", string="Unidad de dosis")
@@ -233,11 +234,14 @@ class NurseryEvent(models.Model):
     note = fields.Text(string="Observación")
 
     @api.depends("production_id.step_nursery_plan_ids.bench_id",
-                 "production_id.step_nursery_plan_ids.slot_ids.bench_id")
+                 "production_id.step_nursery_plan_ids.bench_id.active",
+                 "production_id.step_nursery_plan_ids.slot_ids.bench_id",
+                 "production_id.step_nursery_plan_ids.slot_ids.bench_id.active")
     def _compute_available_benches(self):
         for event in self:
             plans = event.production_id.step_nursery_plan_ids
-            event.available_bench_ids = plans.bench_id | plans.slot_ids.bench_id
+            assigned = plans.bench_id | plans.slot_ids.bench_id
+            event.available_bench_ids = assigned & assigned.location_id._nursery_sector_children()
 
     @api.onchange("production_id")
     def _onchange_production_bench(self):

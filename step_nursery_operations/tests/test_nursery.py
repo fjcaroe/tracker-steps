@@ -1129,6 +1129,7 @@ class TestNursery(TransactionCase):
         plan = self._plan()
         plan.write({"greenhouse_id": parent.id, "bench_id": children[0].id})
         self.assertEqual(plan.bench_id.location_id, parent)
+        self.assertEqual(plan.available_bench_ids, children)
         manager = self.env["res.users"].with_context(no_reset_password=True).create({
             "name": "QA Ubicaciones de vivero", "login": "nursery-sectors-qa", "company_id": self.company.id,
             "company_ids": [Command.set(self.company.ids)], "groups_id": [Command.set([
@@ -1138,6 +1139,20 @@ class TestNursery(TransactionCase):
         })
         arch = etree.fromstring(self.env["stock.location"].with_user(manager).get_view(view_type="form")["arch"])
         self.assertTrue(arch.xpath("//page[@name='nursery_sectors']//field[@name='child_ids']"))
+        action = self.env.ref("step_nursery_operations.action_nursery_growing_locations")
+        listed = self.env["stock.location"].search(safe_eval(action.domain))
+        self.assertIn(parent, listed)
+        self.assertFalse(children & listed)
+        form = self.env.ref("step_nursery_operations.view_nursery_growing_location_form")
+        master_arch = etree.fromstring(self.env["stock.location"].with_user(manager).get_view(
+            view_id=form.id, view_type="form")["arch"])
+        self.assertTrue(master_arch.xpath("//page[@name='nursery_sectors']//field[@name='child_ids']"))
+        self.assertTrue(master_arch.xpath("//field[@name='location_id'][contains(@domain, 'step_nursery_tray_capacity')]"))
+        plan_arch = etree.fromstring(plan.with_user(manager).get_view(view_type="form")["arch"])
+        bench_fields = plan_arch.xpath("//field[@name='bench_id']")
+        self.assertEqual(len(bench_fields), 2)
+        self.assertTrue(all("available_bench_ids" in node.get("domain", "") and
+                            safe_eval(node.get("options", "{}")).get("no_create") for node in bench_fields))
 
     def test_plan_bench_and_sector_traceability(self):
         Location = self.env["stock.location"]
@@ -1159,6 +1174,7 @@ class TestNursery(TransactionCase):
             "start_date": self.delivery.date(), "end_date": self.delivery.date() + timedelta(days=2),
         })
         self.assertEqual(slot.bench_id, bench)
+        self.assertEqual(slot.available_bench_ids, bench)
         with self.assertRaises(ValidationError), self.env.cr.savepoint():
             slot.bench_id = foreign_bench
         event = self.env["step.nursery.event"].create({
@@ -1170,6 +1186,48 @@ class TestNursery(TransactionCase):
         with self.assertRaises(ValidationError), self.env.cr.savepoint():
             event.bench_id = foreign_bench
         self.assertEqual(slot.location_id, greenhouse)
+
+    def test_occupancy_uses_native_sheet_location_without_changing_nave_totals(self):
+        self.company.step_nursery_company = True
+        self.location.step_nursery_capacity_stage = "grow"
+        self.cycle.write({"chamber_days": 3, "growing_days": 30})
+        self.location.write({"child_ids": [
+            Command.create({"name": "QA Ubicación de informe", "usage": "internal", "company_id": self.company.id,
+                            "step_nursery_tray_capacity": 4}),
+            Command.create({"name": "QA Otra ubicación de informe", "usage": "internal", "company_id": self.company.id,
+                            "step_nursery_tray_capacity": 6}),
+        ]})
+        first, second = self.location.child_ids
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        plan.write({"greenhouse_id": self.location.id, "bench_id": first.id})
+        slots = self.env["step.nursery.slot"].create([
+            {"plan_id": plan.id, "location_id": self.location.id, "bench_id": first.id, "trays": 4,
+             "start_date": "2027-01-02", "end_date": "2027-01-03"},
+            {"plan_id": plan.id, "location_id": self.location.id, "bench_id": second.id, "trays": 6,
+             "start_date": "2027-01-02", "end_date": "2027-01-03"},
+        ])
+        wizard = self.env["step.nursery.occupancy"].create({
+            "location_id": self.location.id, "period": "month", "season_id": self.season.id,
+            "date_from": "2027-01-01", "date_to": "2027-01-31",
+        })
+        self.assertEqual(wizard.available_bench_ids, first | second)
+        action = wizard.with_context(nursery_comparative=True).action_open()
+        report = self.env[action["res_model"]]
+        summary = report.search([("wizard_id", "=", wizard.id), ("line_kind", "=", "summary")])
+        self.assertEqual(summary.planned_tray_qty, 10)
+        details = report.search(action["domain"] + [("line_kind", "=", "detail")])
+        self.assertEqual(details.filtered(lambda line: line.bench_id == first).planned_tray_qty, 4)
+        self.assertEqual(details.filtered(lambda line: line.bench_id == second).planned_tray_qty, 6)
+        parent_capacity = summary.capacity_qty
+        wizard.bench_id = first
+        action = wizard.action_open()
+        summary = report.search(action["domain"])
+        self.assertEqual(summary.bench_id, first)
+        self.assertEqual(summary.planned_tray_qty, 4)
+        self.assertAlmostEqual(summary.capacity_qty, parent_capacity * 4 / 10)
+        self.assertEqual(slots.mapped("bench_id"), first | second)
 
     def test_occupancy_planned_trays_from_manufacturing_slots(self):
         self.company.step_nursery_company = True

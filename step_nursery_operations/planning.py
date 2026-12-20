@@ -185,9 +185,10 @@ class NurseryPlan(models.Model):
     slot_ids = fields.One2many("step.nursery.slot", "plan_id", string="Ocupación por etapa")
     chamber_id = fields.Many2one("stock.location", string="Cámara de germinación", check_company=True)
     greenhouse_id = fields.Many2one("stock.location", string="Invernadero de desarrollo", check_company=True)
+    available_bench_ids = fields.Many2many("stock.location", compute="_compute_available_benches")
     bench_id = fields.Many2one(
-        "stock.location", string="Mesón de desarrollo", check_company=True, ondelete="restrict",
-        help="Mesón o sector dentro del invernadero. Se aplica a las nuevas reservas de desarrollo.",
+        "stock.location", string="Ubicación de desarrollo", check_company=True, ondelete="restrict",
+        help="Ubicación definida en la hoja Ubicaciones del invernadero. Se aplica a las nuevas reservas de desarrollo.",
     )
 
     @api.depends("sale_line_id.company_id", "sale_line_id.product_id", "sale_line_id.order_id.state",
@@ -217,6 +218,12 @@ class NurseryPlan(models.Model):
     def _compute_display_name(self):
         for plan in self:
             plan.display_name = (plan.sale_line_id.display_name or plan.program_line_id.display_name or _("Plan de siembra"))
+
+    @api.depends("greenhouse_id.child_ids", "greenhouse_id.child_ids.active",
+                 "greenhouse_id.child_ids.usage", "greenhouse_id.child_ids.company_id")
+    def _compute_available_benches(self):
+        for plan in self:
+            plan.available_bench_ids = plan.greenhouse_id._nursery_sector_children()
 
     @api.onchange("greenhouse_id")
     def _onchange_greenhouse_bench(self):
@@ -571,6 +578,12 @@ class StockLocation(models.Model):
     step_nursery_sector_number = fields.Integer(string="Número de ubicación", copy=False)
     step_nursery_parent_capacity = fields.Integer(related="location_id.step_nursery_tray_capacity")
 
+    def _nursery_sector_children(self):
+        """Use exactly the internal locations of the nursery's Ubicaciones sheet."""
+        return self.child_ids.filtered(
+            lambda child: child.active and child.usage == "internal"
+            and child.company_id == child.location_id.company_id)
+
     @api.model_create_multi
     def create(self, vals_list):
         parent_ids = {vals.get("location_id") for vals in vals_list if vals.get("location_id")}
@@ -619,9 +632,10 @@ class NurserySlot(models.Model):
     company_id = fields.Many2one(related="plan_id.company_id", store=True, index=True)
     location_id = fields.Many2one("stock.location", string="Nave o mesón", required=True,
                                    check_company=True, ondelete="restrict", index=True)
+    available_bench_ids = fields.Many2many("stock.location", compute="_compute_available_benches")
     bench_id = fields.Many2one(
-        "stock.location", string="Mesón / sector", check_company=True, ondelete="restrict", index=True,
-        help="Sububicación interna de la nave en que ocupa espacio este lote.",
+        "stock.location", string="Ubicación", check_company=True, ondelete="restrict", index=True,
+        help="Ubicación de la hoja Ubicaciones de la nave en que ocupa espacio este lote.",
     )
     operation_id = fields.Many2one("mrp.routing.workcenter", string="Etapa de la receta", ondelete="restrict")
     start_date = fields.Date(string="Inicio", required=True)
@@ -633,6 +647,12 @@ class NurserySlot(models.Model):
         ("slot_values", "CHECK(start_date <= end_date AND trays > 0)",
          "Indique un intervalo válido y una cantidad positiva de bandejas."),
     ]
+
+    @api.depends("location_id.child_ids", "location_id.child_ids.active",
+                 "location_id.child_ids.usage", "location_id.child_ids.company_id")
+    def _compute_available_benches(self):
+        for slot in self:
+            slot.available_bench_ids = slot.location_id._nursery_sector_children()
 
     @api.onchange("location_id")
     def _onchange_location_bench(self):

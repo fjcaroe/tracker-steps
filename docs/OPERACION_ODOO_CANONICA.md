@@ -1,5 +1,25 @@
 # Operación y publicación de Odoo
 
+### T371 — Ubicaciones dentro de las naves
+
+En Operación de vivero → Configuraciones → Naves o mesones se muestran
+las naves con capacidad. Sus ubicaciones interiores se mantienen en la
+hoja Ubicaciones de cada nave, usando los registros nativos de inventario.
+Los planes de siembra, sus líneas de ocupación y las labores del lote
+seleccionan esas mismas ubicaciones. La jerarquía logística y las
+asignaciones previamente registradas se conservan.
+
+El informe de ocupación permite seleccionar una ubicación de la nave.
+El comparativo permite agrupar por ubicación. Al consultar la nave, su
+capacidad es compartida; al consultar una ubicación, se usa su capacidad
+propia. Las bandejas planificadas siguen distribuyéndose por los días de
+ocupación del lote.
+
+Certificar en una copia de Desarrollo con
+`release_nursery_forecast.py --nursery-location-slot-id` y revisión de
+Inicio. Comprobar una asignación real y que una nueva ubicación guardada
+en la hoja esté disponible en la ocupación y en las labores.
+
 ### T370 — Presupuesto de programas de ventas
 
 Operación de vivero → Planificación → Planificación contiene los programas

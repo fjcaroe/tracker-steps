@@ -18,6 +18,9 @@
                                                          ('step_nursery_tray_capacity', '&gt;', 0), '|', ('location_id', '=', False),
                                                          ('location_id.step_nursery_tray_capacity', '&lt;=', 0)]"
                                options="{'no_create': True, 'no_open': True}"/>
+                        <field name="available_bench_ids" invisible="1"/>
+                        <field name="bench_id" readonly="not location_id" domain="[('id', 'in', available_bench_ids)]"
+                               options="{'no_create': True, 'no_open': True}"/>
                         <field name="partner_id" options="{'no_create': True, 'no_open': True}"/>
                         <field name="species_id" options="{'no_create': True, 'no_open': True}"/>
                     </group>
@@ -48,6 +51,7 @@
             <list create="0" edit="0" delete="0">
                 <field name="period_date"/>
                 <field name="location_id"/>
+                <field name="bench_id" optional="show"/>
                 <field name="stage"/>
                 <field name="tray_id" optional="hide"/>
                 <field name="partner_id" optional="hide"/>
@@ -79,12 +83,14 @@
         <field name="arch" type="xml">
             <search>
                 <field name="location_id"/>
+                <field name="bench_id"/>
                 <field name="partner_id"/>
                 <field name="species_id"/>
                 <field name="stage"/>
                 <field name="tray_id"/>
                 <group expand="0" string="Agrupar por">
                     <filter name="by_location" string="Nave o mesón" context="{'group_by': 'location_id'}"/>
+                    <filter name="by_bench" string="Ubicación" context="{'group_by': 'bench_id'}"/>
                     <filter name="by_customer" string="Cliente" context="{'group_by': 'partner_id'}"/>
                     <filter name="by_stage" string="Etapa" context="{'group_by': 'stage'}"/>
                     <filter name="by_tray" string="Formato de bandeja" context="{'group_by': 'tray_id'}"/>
