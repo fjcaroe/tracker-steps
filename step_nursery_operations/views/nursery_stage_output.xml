@@ -39,7 +39,14 @@
             <xpath expr="//page[@name='time_tracking']" position="after">
                 <page name="nursery_stage_output" string="Producción" invisible="not step_is_nursery_manufacturing"
                       groups="step_nursery_operations.group_nursery_operator">
-                    <group><field name="step_nursery_output_product_id" readonly="1"/></group>
+                    <group>
+                        <field name="step_nursery_stage_species_ids" invisible="1"/>
+                        <field name="step_nursery_stage_product_id"
+                               readonly="state in ('done', 'cancel') or step_nursery_stage_output_ids"
+                               domain="[('step_nursery_output_species_ids', 'in', step_nursery_stage_species_ids), '|', ('step_nursery_raw_output', '=', True), ('step_nursery_wip_output', '=', True)]"
+                               options="{'no_create': True}"/>
+                        <field name="step_nursery_output_product_id" readonly="1"/>
+                    </group>
                     <field name="step_nursery_stage_output_ids" context="{'default_kind': 'stage_output'}"
                            readonly="not step_nursery_output_product_id or state in ('done', 'cancel')">
                         <list editable="bottom" delete="0">
@@ -84,6 +91,27 @@
                    Se registra en la MO y la OT indicadas y mantiene los lotes y la valoración.</p>
                 <footer>
                     <button name="action_consume" type="object" string="Registrar consumo" class="btn-primary"/>
+                    <button string="Cancelar" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="view_nursery_component_register_form" model="ir.ui.view">
+        <field name="name">step.nursery.component.register.form</field>
+        <field name="model">step.nursery.component.register</field>
+        <field name="arch" type="xml">
+            <form string="Registrar componente de la OT">
+                <group>
+                    <field name="workorder_id"/>
+                    <field name="company_id" invisible="1"/>
+                    <field name="component_id" domain="[('workorder_id', '=', workorder_id), ('state', 'not in', ['done', 'cancel']), ('picked', '=', False)]" options="{'no_create': True}"/>
+                    <field name="product_id" readonly="component_id" force_save="1" options="{'no_create': True}" domain="[('type', '=', 'consu'), ('company_id', 'in', [False, company_id])]"/>
+                    <field name="quantity"/>
+                    <field name="uom_id"/>
+                </group>
+                <p>Seleccione un componente pendiente o un producto adicional. Para materiales con lote, confirme previamente la reserva en la MO.</p>
+                <footer>
+                    <button name="action_register" type="object" string="Registrar consumo" class="btn-primary"/>
                     <button string="Cancelar" special="cancel"/>
                 </footer>
             </form>

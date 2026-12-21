@@ -50,3 +50,4 @@ access_nursery_sales_program_generate,nursery.sales.program.generate,model_step_
 access_nursery_sales_program_sales,nursery.sales.program.sales,model_step_nursery_sales_program,sales_team.group_sale_salesman,1,0,0,0
 access_nursery_sales_program_line_sales,nursery.sales.program.line.sales,model_step_nursery_sales_program_line,sales_team.group_sale_salesman,1,0,0,0
 access_nursery_workorder_expense,nursery.workorder.expense,model_step_nursery_workorder_expense,group_nursery_operator,1,1,1,1
+access_nursery_component_register,nursery.component.register,model_step_nursery_component_register,group_nursery_operator,1,1,1,1

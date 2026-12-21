@@ -854,6 +854,49 @@ class TestNursery(TransactionCase):
         with self.assertRaises(UserError), self.cr.savepoint():
             line2.action_step_nursery_output_inventory()
 
+    def test_workorder_registers_output_and_components_without_recipe_output(self):
+        center = self.env["mrp.workcenter"].create({"name": "QA registro OT", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "QA registro", "workcenter_id": center.id, "bom_id": self.bom.id, "step_nursery_days": 1,
+        })
+        self.cycle.operation_ids = operation
+        self.bom.bom_line_ids.write({"product_id": self.tray.id, "operation_id": operation.id})
+        plan = self._plan()
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        mo.action_confirm()
+        order = mo.workorder_ids
+        output = self.env["product.product"].create({
+            "name": "QA registro producto intermedio", "step_nursery_wip_output": True,
+            "step_nursery_output_species_ids": [Command.link(self.species.id)],
+        })
+        self.assertFalse(order.step_nursery_output_product_id)
+        order.step_nursery_stage_product_id = output
+        self.assertEqual(order.step_nursery_output_product_id, output)
+        order.with_context(default_kind="stage_output").write({
+            "step_nursery_stage_output_ids": [Command.create({
+                "quantity": 10, "step_nursery_output_shift": 1, "step_nursery_output_hours": 1,
+            })],
+        })
+        self.assertEqual(order.step_nursery_stage_output_ids.material_id, output)
+        wizard = self.env["step.nursery.component.register"]
+        move = order.move_raw_ids
+        existing = wizard.create({"workorder_id": order.id, "component_id": move.id,
+                                  "product_id": move.product_id.id, "quantity": 4})
+        existing.action_register()
+        self.assertEqual(move.quantity, 4)
+        self.assertTrue(move.picked and move.manual_consumption)
+        extra = wizard.create({"workorder_id": order.id, "product_id": output.id, "quantity": 3})
+        extra.action_register()
+        created = extra.registered_move_id
+        extra.action_register()
+        self.assertEqual(created.raw_material_production_id, mo)
+        self.assertEqual(created.workorder_id, order)
+        self.assertEqual(created.quantity, 3)
+        self.assertTrue(created.picked and created.manual_consumption)
+        self.assertEqual(len(order.move_raw_ids.filtered(lambda m: m.product_id == output)), 1)
+
     def _stage_output_consumption(self, demand=400):
         kg = self.env.ref("uom.product_uom_kgm")
         category = self.env["product.category"].create({"name": "QA FIFO intermedio", "property_cost_method": "fifo"})

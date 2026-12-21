@@ -53,21 +53,65 @@ class NurseryRecipeOperation(models.Model):
 class NurseryWorkorder(models.Model):
     _inherit = "mrp.workorder"
 
-    step_nursery_output_product_id = fields.Many2one(related="operation_id.step_nursery_output_product_id")
+    step_nursery_stage_product_id = fields.Many2one(
+        "product.product", string="Producto obtenido en esta OT", check_company=True, ondelete="restrict", copy=False,
+    )
+    step_nursery_stage_species_ids = fields.Many2many("step.especie", compute="_compute_nursery_stage_product")
+    step_nursery_output_product_id = fields.Many2one(
+        "product.product", string="Producto obtenido", compute="_compute_nursery_stage_product",
+    )
+
+    @api.depends("step_nursery_stage_product_id", "operation_id.step_nursery_output_product_id",
+                 "production_id.step_nursery_plan_ids.cycle_id.species_id")
+    def _compute_nursery_stage_product(self):
+        for order in self:
+            order.step_nursery_stage_species_ids = order.production_id.step_nursery_plan_ids.cycle_id.species_id
+            order.step_nursery_output_product_id = (order.step_nursery_stage_product_id
+                                                    or order.operation_id.step_nursery_output_product_id)
+
+    def write(self, vals):
+        if "step_nursery_stage_product_id" in vals:
+            for order in self:
+                if order.state in ("done", "cancel") or order.step_nursery_stage_output_ids:
+                    raise ValidationError(_("El producto de una OT cerrada o con producción registrada no se puede cambiar."))
+        return super().write(vals)
+
+    @api.constrains("step_nursery_stage_product_id")
+    def _check_nursery_stage_product(self):
+        for order in self.filtered("step_nursery_stage_product_id"):
+            order._step_nursery_output_product()
     step_nursery_stage_output_ids = fields.One2many(
         "step.nursery.event", "workorder_id", string="Producción", domain=[("kind", "=", "stage_output")],
         copy=False,
     )
 
+    def action_nursery_register_component(self):
+        self.ensure_one()
+        self.check_access("write")
+        self._check_nursery_component_open()
+        return {
+            "type": "ir.actions.act_window", "name": _("Registrar componente"),
+            "res_model": "step.nursery.component.register", "view_mode": "form", "target": "new",
+            "context": {"default_workorder_id": self.id},
+        }
+
+    def _check_nursery_component_open(self):
+        self.ensure_one()
+        if (not self.step_is_nursery_manufacturing or self.state in ("done", "cancel")
+                or self.production_id.state not in ("confirmed", "progress", "to_close")):
+            raise UserError(_("La OT y su fabricación deben estar abiertas para registrar componentes."))
+        self._check_nursery_approval()
+
     def _step_nursery_output_product(self):
         self.ensure_one()
         self.check_access("write")
-        operation = self.operation_id
-        operation._check_nursery_output_product()
         product = self.step_nursery_output_product_id
-        species = self.production_id.step_nursery_plan_ids.cycle_id.species_id
+        species = self.step_nursery_stage_species_ids
         if (not self.step_is_nursery_manufacturing or self.state in ("done", "cancel") or not product
-                or not product.active or species - product.step_nursery_output_species_ids):
+                or not product.active or not species or species - product.step_nursery_output_species_ids
+                or not (product.step_nursery_raw_output or product.step_nursery_wip_output)
+                or product.product_tmpl_id == self.production_id.product_id.product_tmpl_id
+                or (product.company_id and product.company_id != self.company_id)):
             raise ValidationError(_("La OT debe estar abierta y tener un producto obtenido compatible con su especie."))
         return product
 
@@ -118,6 +162,7 @@ class NurseryStageOutput(models.Model):
             order = self.env["mrp.workorder"].browse(vals.get("workorder_id")).exists()
             if not order:
                 raise ValidationError(_("Registre la producción desde una orden de trabajo."))
+            order._check_nursery_approval()
             product = order._step_nursery_output_product()
             vals.update({
                 "kind": "stage_output", "production_id": order.production_id.id, "material_id": product.id,
@@ -279,6 +324,70 @@ class NurseryOutputConsume(models.TransientModel):
         native.picked = True
         native._action_done()
         self.consumption_move_id = native
+        return {"type": "ir.actions.act_window_close"}
+
+
+class NurseryComponentRegister(models.TransientModel):
+    _name = "step.nursery.component.register"
+    _description = "Registro de componente de la OT"
+
+    workorder_id = fields.Many2one("mrp.workorder", required=True, readonly=True)
+    company_id = fields.Many2one(related="workorder_id.company_id")
+    component_id = fields.Many2one("stock.move", string="Componente pendiente")
+    product_id = fields.Many2one("product.product", string="Producto", required=True)
+    uom_id = fields.Many2one(related="product_id.uom_id", string="UdM")
+    quantity = fields.Float(string="Cantidad real", required=True, digits="Product Unit of Measure")
+    registered_move_id = fields.Many2one("stock.move", readonly=True, copy=False)
+
+    @api.onchange("component_id")
+    def _onchange_component(self):
+        if self.component_id:
+            self.product_id = self.component_id.product_id
+            self.quantity = self.component_id.product_uom._compute_quantity(
+                self.component_id.quantity or self.component_id.product_uom_qty, self.product_id.uom_id)
+
+    def action_register(self):
+        self.ensure_one()
+        self.check_access("write")
+        self.env.cr.execute("SELECT id FROM step_nursery_component_register WHERE id=%s FOR UPDATE", (self.id,))
+        self.invalidate_recordset()
+        if self.registered_move_id:
+            return {"type": "ir.actions.act_window_close"}
+        order = self.workorder_id
+        order.check_access("write")
+        production = order.production_id
+        production.check_access("write")
+        self.env.cr.execute("SELECT id FROM mrp_production WHERE id=%s FOR UPDATE", (production.id,))
+        self.env.cr.execute("SELECT id FROM mrp_workorder WHERE id=%s FOR UPDATE", (order.id,))
+        production.invalidate_recordset()
+        order.invalidate_recordset()
+        order._check_nursery_component_open()
+        product = self.product_id
+        if (not product.active or product.type != "consu" or product == production.product_id
+                or (product.company_id and product.company_id != order.company_id)
+                or not isfinite(self.quantity)
+                or float_compare(self.quantity, 0, precision_rounding=product.uom_id.rounding) <= 0):
+            raise ValidationError(_("Seleccione un componente válido de la empresa y una cantidad positiva."))
+        move = self.component_id
+        if move:
+            if move not in order._step_offline_components() or move.product_id != product:
+                raise ValidationError(_("Seleccione un componente pendiente de esta OT."))
+        else:
+            if product.tracking != "none":
+                raise ValidationError(_("Añada los componentes con seguimiento de lotes en la MO y reserve su lote antes de registrar el consumo."))
+            if order._step_offline_components().filtered(lambda pending: pending.product_id == product):
+                raise ValidationError(_("Seleccione el componente pendiente existente para registrar su consumo."))
+            values = production._get_move_raw_values(product, self.quantity, product.uom_id, operation_id=order.operation_id.id)
+            values.update({"workorder_id": order.id, "manual_consumption": True})
+            move = self.env["stock.move"].create(values)
+            move._action_confirm(merge=False)
+        quantity = product.uom_id._compute_quantity(self.quantity, move.product_uom)
+        order._step_offline_consume({
+            "move": move.id, "quantity": quantity, "revision": fields.Datetime.to_string(move.write_date),
+            "previous": move.quantity,
+        })
+        move.manual_consumption = True
+        self.registered_move_id = move
         return {"type": "ir.actions.act_window_close"}
 
 
