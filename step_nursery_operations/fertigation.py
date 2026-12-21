@@ -206,6 +206,11 @@ class Irrigation(models.Model):
         if self.filtered(lambda row: row.step_nursery_fertigation and row.state != "status1"):
             raise ValidationError(_("Conserve el fertirriego ejecutado para la trazabilidad."))
 
+    def _nursery_application_date(self):
+        self.ensure_one()
+        timezone = self.company_id.resource_calendar_id.tz or "America/Santiago"
+        return fields.Date.context_today(self.with_context(tz=timezone), timestamp=self.step_nursery_applied_at)
+
     def _check_nursery_irrigation_ready(self):
         self.ensure_one()
         if (not self.step_nursery_fertigation or self.state != "status1" or not self.water_ids
@@ -229,7 +234,7 @@ class Irrigation(models.Model):
                 raise ValidationError(_("La especie de la receta debe coincidir con la orden de fabricación."))
         self.product_ids._check_nursery_product()
         if self.step_nursery_parent_cost_id:
-            applied_date = self.step_nursery_applied_at.date()
+            applied_date = self._nursery_application_date()
             week = applied_date - timedelta(days=applied_date.weekday())
             if self.env["step.nursery.cost.run"].sudo().search_count([
                 ("parent_id", "=", self.step_nursery_parent_cost_id.id), ("week_start", "=", week), ("state", "=", "done"),
@@ -300,7 +305,7 @@ class Irrigation(models.Model):
         products = self.product_ids.step_nursery_product_id
         applied = self.step_nursery_applied_at
         self.with_context(nursery_fertigation_execution=_EXECUTE).write({
-            "state": "status2", "fecha_aplicacin": applied.date(), "litros_mezcla": self.step_nursery_liters,
+            "state": "status2", "fecha_aplicacin": self._nursery_application_date(), "litros_mezcla": self.step_nursery_liters,
             "tipo_mezcla": "Sólo riego" if self.slo_riego else "Riego y fertilización",
             "step_nursery_reentry_until": applied + timedelta(hours=max(products.mapped("hrs_reingreso"), default=0)),
             "step_nursery_withholding_until": applied + timedelta(days=max(products.mapped("dia_carencia"), default=0)),
@@ -354,6 +359,7 @@ class IrrigationWater(models.Model):
         for water in self:
             water.step_nursery_available_order_ids = self.env["mrp.workorder"].search([
                 ("company_id", "=", water.irrigation_id.company_id.id), ("step_nursery_fertigation_stage", "=", True),
+                ("production_id.state", "in", ["confirmed", "progress", "to_close"]),
                 ("state", "not in", ["done", "cancel"]), "|",
                 ("production_id.step_nursery_plan_ids.bench_id", "=", water.step_nursery_bench_id.id),
                 ("production_id.step_nursery_plan_ids.slot_ids.bench_id", "=", water.step_nursery_bench_id.id),
@@ -503,8 +509,8 @@ class CostRun(models.Model):
             ("irrigation_id.step_nursery_fertigation", "=", True),
             ("irrigation_id.state", "in", ["status2", "status3"]),
             ("irrigation_id.step_nursery_parent_cost_id", "=", self.parent_id.id),
-            ("irrigation_id.step_nursery_applied_at", ">=", fields.Datetime.to_datetime(self.week_start)),
-            ("irrigation_id.step_nursery_applied_at", "<", fields.Datetime.to_datetime(self.week_start + timedelta(days=7))),
+            ("irrigation_id.fecha_aplicacin", ">=", self.week_start),
+            ("irrigation_id.fecha_aplicacin", "<=", self.week_end),
         ])
 
     def _driver_weights(self, driver, children):

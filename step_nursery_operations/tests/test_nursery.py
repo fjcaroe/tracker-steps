@@ -934,7 +934,9 @@ class TestNursery(TransactionCase):
             "name": "QA Equipo de riego", "company_id": self.company.id, "step_nursery_irrigation_equipment": True,
             "step_nursery_hourly_cost": 100,
         })
-        applied = fields.Datetime.now() - timedelta(minutes=5)
+        # A late shift on Sunday in Chile is still part of the prior local week.
+        self.company.resource_calendar_id.tz = "America/Santiago"
+        applied = datetime(2026, 1, 12, 1, 0)
         irrigation = self.env["step.agriculture.irrigation"].create({
             "name": "QA Riego conjunto", "company_id": self.company.id, "step_nursery_fertigation": True,
             "step_nursery_recipe_id": recipe.id, "slo_riego": False, "step_nursery_applied_at": applied,
@@ -948,6 +950,7 @@ class TestNursery(TransactionCase):
         irrigation.action_nursery_execute_irrigation()
         irrigation.action_nursery_execute_irrigation()
         self.assertEqual(irrigation.state, "status2")
+        self.assertEqual(irrigation.fecha_aplicacin, applied.date() - timedelta(days=1))
         self.assertEqual(irrigation.product_ids.cantidad_producto, 2.5)
         self.assertEqual(len(irrigation.step_nursery_material_move_ids), 2)
         self.assertEqual(sorted(irrigation.step_nursery_material_move_ids.mapped("quantity")), [1, 1.5])
