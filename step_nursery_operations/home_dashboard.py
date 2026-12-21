@@ -94,6 +94,9 @@ class NurseryHomeDashboard(models.TransientModel):
                 continue
             plants = self._home_plant_qty(order.product_qty, order.product_uom_id, factor)
             trays = order.step_nursery_standard_trays
+            # Seed-custody preparation produces seed inventory, not plants.
+            if order.product_id.categ_id.step_nursery_consigned_seed:
+                plants = 0
             if source and set(source.mapped("quantity_basis")) == {"trays"}:
                 trays = self._home_plant_qty(order.product_qty, order.product_uom_id, 1)
             work = order.workorder_ids.filtered(lambda item: item.state != "cancel")
@@ -150,6 +153,7 @@ class NurseryHomeDashboard(models.TransientModel):
         return {"date_from": fields.Date.to_string(first), "date_to": fields.Date.to_string(last),
                 "species_options": species, "currency": panel.env.company.currency_id.name,
                 "rows": [panel._home_format_mo(row) for row in rows],
+                "missing_quantities": total["actual_plants"] is None or total["actual_trays"] is None,
                 "total": panel._home_format_mo(total)}
 
     @api.model

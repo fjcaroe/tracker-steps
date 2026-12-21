@@ -100,6 +100,9 @@
                         <article t-else="" class="o_step_nursery_home_card o_step_nursery_dashboard_table">
                             <t t-set="operations" t-value="state.result"/>
                             <h2>Órdenes de fabricación</h2>
+                            <div t-if="operations.missing_quantities" class="alert alert-info" role="status">
+                                Hay cantidades sin conversión a plantas o bandejas; se muestran con —.
+                            </div>
                             <div class="table-responsive">
                                 <table class="table table-sm mb-0 align-middle">
                                     <thead><tr><th>MO</th><th>Producto</th><th>Bandejas</th><th>Plantas</th><th>Costo real (<t t-esc="operations.currency"/>)</th><th>Costo St MO</th><th>Variación</th><th>% variación</th></tr></thead>

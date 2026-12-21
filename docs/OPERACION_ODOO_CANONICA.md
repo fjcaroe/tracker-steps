@@ -12,7 +12,8 @@ Las cantidades se convierten a plantas con el ciclo y formato de cada producto.
 El cuadro de costos presupuestados reutiliza el presupuesto de receta y
 etapas del programa. El real usa las MO de vivero por fecha de inicio y suma
 los costos de sus OT registradas. Las bandejas y plantas corresponden a las
-cantidades de fabricación de esas MO. Los costos unitarios y porcentajes de
+cantidades de fabricación de esas MO; la preparación de semilla en custodia
+no aporta plantas. Los costos unitarios y porcentajes de
 los totales se recalculan con sus denominadores. Una cantidad sin conversión
 o un presupuesto incompleto se indica en pantalla. El margen previsto
 conserva el cálculo de la venta confirmada y su fabricación vinculada.

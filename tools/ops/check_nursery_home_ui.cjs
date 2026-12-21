@@ -39,15 +39,23 @@ async function main() {
         const options = await filter.locator("select option").allTextContents();
         assert(options.length > 1);
         await filter.locator("select").selectOption({ index: 1 });
-        await filter.getByRole("button", { name: "Aplicar", exact: true }).click();
+        await Promise.all([
+            page.waitForResponse(response => response.url().includes("/get_executive_overview") && response.ok()),
+            filter.getByRole("button", { name: "Aplicar", exact: true }).click(),
+        ]);
         await home.getByRole("heading", { name: "Ventas", exact: true }).waitFor();
+        await page.waitForFunction(() => !document.querySelector(".o_step_nursery_exec_filters button")?.disabled);
         const selectedRows = home.locator(".o_step_nursery_dashboard_table").first().locator("tbody tr th");
         for (const name of await selectedRows.allTextContents()) {
             assert.equal(name, options[1]);
         }
         await filter.locator("select").selectOption("");
-        await filter.getByRole("button", { name: "Aplicar", exact: true }).click();
+        await Promise.all([
+            page.waitForResponse(response => response.url().includes("/get_executive_overview") && response.ok()),
+            filter.getByRole("button", { name: "Aplicar", exact: true }).click(),
+        ]);
         await home.getByRole("heading", { name: "Costos", exact: true }).waitFor();
+        await page.waitForFunction(() => !document.querySelector(".o_step_nursery_exec_filters button")?.disabled);
         await page.screenshot({ path: path.join(output, "resumen-ejecutivo.png") });
         await showOperations();
         assert(await filter.locator("select").isVisible());
@@ -124,6 +132,7 @@ async function main() {
         await page.screenshot({ path: path.join(output, "mesones-vivero.png") });
         await page.setViewportSize({ width: 390, height: 844 });
         await open();
+        await home.getByRole("heading", { name: "Costos", exact: true }).waitFor();
         assert(await home.evaluate(el => el.scrollWidth <= el.clientWidth + 2));
         await page.screenshot({ path: path.join(output, "inicio-vivero-movil.png"), fullPage: true });
         assert.deepEqual(errors, []);

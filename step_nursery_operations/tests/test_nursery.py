@@ -111,6 +111,19 @@ class TestNursery(TransactionCase):
         self.assertEqual(row["actual_cost"], sum(wo._cal_cost() for wo in production.workorder_ids))
         self.assertEqual(row["variation"], row["actual_cost"] - row["standard_cost"])
         self.assertEqual(operations["total"]["actual_plants"], 1280)
+        category = self.env["product.category"].create({
+            "name": "QA Semilla en custodia", "step_nursery_consigned_seed": True,
+        })
+        self.seed.categ_id = category
+        seed_mo = self.env["mrp.production"].create({
+            "product_id": self.seed.id, "product_qty": 1, "product_uom_id": self.seed.uom_id.id,
+            "company_id": self.company.id, "step_nursery_order": True,
+            "date_start": datetime(2051, 1, 15, 15),
+        })
+        operations = panel.get_home_operations(first, first)
+        seed_row = next(row for row in operations["rows"] if row["id"] == seed_mo.id)
+        self.assertEqual(seed_row["actual_plants"], 0)
+        self.assertEqual(operations["total"]["actual_plants"], 1280)
         self.assertFalse(panel.get_home_operations(first - timedelta(days=1), first - timedelta(days=1),
                                                    self.species.id)["rows"])
         with self.assertRaises(UserError):
