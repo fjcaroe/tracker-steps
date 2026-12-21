@@ -1,5 +1,32 @@
 # Operación y publicación de Odoo
 
+### T374 — Etapas, registro diario y costeo de fabricación del vivero
+
+Las OT muestran las fechas y días de la etapa en el plan. El seguimiento de
+tiempo obtiene el costo hora del contrato vigente en la fecha de trabajo.
+Un administrador puede actualizar las tasas pendientes después de completar
+el contrato. Las producciones de etapa usan el equipo y su capacidad y costo
+hora; las salidas de inventario mantienen la receta, el consumo y su valoración
+nativos. Otros costos permiten preparar la factura nativa en borrador cuando
+se indica proveedor y folio. El reparto semanal de cada lote se distribuye
+entre las etapas con días de ocupación de esa semana, respetando las relaciones
+de centros definidas en los centros de trabajo cuando existen.
+
+La MO muestra el resumen por etapas y un saldo de materiales y reparto sin
+etapa. El registro diario de producto terminado utiliza las cantidades del
+mismo producto y unidad de fabricación, tanto desde la MO como desde la
+última OT. Para cerrar, el botón Registrar producción y cerrar MO usa la
+validación de inventario de Fabricación. Cuando la MO tiene registros diarios,
+el costo de conversión registrado se fija al ejecutar el ingreso de inventario,
+con la valoración y los asientos nativos según la categoría del producto.
+La actualización no revaloriza las MO cerradas anteriormente.
+
+Certificar el paquete en una copia fresca de Desarrollo con
+`release_nursery_forecast.py --occupancy-only --home-review`, incluyendo
+los campos de costeo de OT, el resumen, el registro de producción y el ensayo
+funcional de cierre y valorización. Publicar el mismo paquete con respaldo y
+bloqueo compartido, solo en Desarrollo.
+
 ### T373 — Inicio ejecutivo y operacional del vivero
 
 Inicio admite especie y fechas en ambas vistas. Ventas presupuestadas usa

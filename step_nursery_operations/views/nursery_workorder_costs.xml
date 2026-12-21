@@ -45,6 +45,10 @@
                 <field name="step_nursery_planned_end" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_planned_days" invisible="not step_is_nursery_manufacturing"/>
             </field>
+            <xpath expr="//page[@name='time_tracking']/field[@name='time_ids']" position="before">
+                <button name="action_nursery_refresh_pending_rates" type="object" string="Actualizar costos hora pendientes"
+                        groups="step_nursery_operations.group_nursery_manager" invisible="not step_is_nursery_manufacturing or state in ('done', 'cancel')"/>
+            </xpath>
             <xpath expr="//page[@name='time_tracking']/field[@name='time_ids']/list/field[@name='step_nursery_hours_worked']" position="after">
                 <field name="step_nursery_currency_id" column_invisible="1"/>
                 <field name="step_nursery_contract_rate" column_invisible="not parent.step_is_nursery_manufacturing"/>
@@ -113,15 +117,17 @@
                         <field name="step_nursery_stage_currency_id" invisible="1"/>
                         <field name="step_nursery_allocated_cost"/>
                     </group>
-                    <field name="step_nursery_allocated_cost_ids" readonly="1">
+                    <field name="step_nursery_allocated_cost_ids" readonly="1" context="{'nursery_workorder_id': id}">
                         <list create="0" edit="0" delete="0">
-                            <field name="allocation_id"/>
-                            <field name="weight"/>
+                            <field name="step_nursery_allocation_week"/>
+                            <field name="step_nursery_allocation_center_id"/>
+                            <field name="allocation_id" optional="show"/>
                             <field name="currency_id" column_invisible="1"/>
                             <field name="amount" string="Total asignado al lote"/>
+                            <field name="step_nursery_ot_share" sum="Total OT"/>
                         </list>
                     </field>
-                    <p>La participación de esta etapa se calcula por los días planificados de la semana del reparto y el centro de costo de la OT.</p>
+                    <p>Participación según los días planificados de la semana del reparto. Si hay centros de costo asociados a las etapas, se emplea esa asignación.</p>
                 </page>
             </xpath>
         </field>

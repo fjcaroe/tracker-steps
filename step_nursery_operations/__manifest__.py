@@ -6,7 +6,7 @@
     "author": "Steps Consulting",
     "category": "Operations/Agriculture",
     "depends": ["web", "web_gantt", "sale_mrp", "mrp", "product_expiry", "step_agriculture_catalogs",
-                "hr", "mrp_account", "mrp_workorder", "mrp_maintenance", "purchase", "quality_mrp", "step_nursery_shared_costs", "step_export_receiver_profile", "step_labor_operations_core"],
+                "hr", "mrp_account", "mrp_workorder", "mrp_maintenance", "purchase", "quality_mrp", "step_nursery_shared_costs", "step_export_receiver_profile", "hr_contract", "step_hr"],
     "data": [
         "security/nursery_rules.xml",
         "security/nursery_quality.xml",

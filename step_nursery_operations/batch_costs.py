@@ -115,7 +115,8 @@ class MrpProduction(models.Model):
             raise UserError(_("El lote no tiene producción útil registrada en unidades."))
         layers = native.move_raw_ids.filtered(lambda m: m.state == "done").stock_valuation_layer_ids
         material_cost = -sum(layers.mapped("value"))
-        work_cost = sum(order._cal_cost() for order in native.workorder_ids)
+        work_cost = sum(order.step_nursery_personnel_cost + order.step_nursery_machine_cost + order.step_nursery_other_cost
+                        for order in native.workorder_ids if order.state != "cancel")
         overhead_rows = self.env["step.nursery.batch.allocation.line"].search([
             ("production_id", "=", native.id), ("allocation_id.run_id.state", "=", "done"),
         ])

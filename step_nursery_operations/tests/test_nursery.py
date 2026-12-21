@@ -1770,7 +1770,7 @@ class TestNursery(TransactionCase):
         event_model = self.env["step.nursery.event"]
         first = event_model.create({"production_id": mo.id, "kind": "finished_output", "quantity": 60})
         second = event_model.create({"workorder_id": order.id, "kind": "finished_output", "quantity": mo.product_qty - 60})
-        self.assertEqual(mo.step_nursery_finished_output_ids, first | second)
+        self.assertEqual(set(mo.step_nursery_finished_output_ids.ids), {first.id, second.id})
         self.assertEqual(mo.step_nursery_finished_recorded_qty, mo.product_qty)
         self.assertAlmostEqual(order.step_nursery_total_cost, 2 * mo.product_qty + time.step_nursery_employee_cost + 300)
         mo.action_nursery_register_finished()

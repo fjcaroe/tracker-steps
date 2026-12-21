@@ -99,12 +99,11 @@ class NurseryHomeDashboard(models.TransientModel):
                 plants = 0
             if source and set(source.mapped("quantity_basis")) == {"trays"}:
                 trays = self._home_plant_qty(order.product_qty, order.product_uom_id, 1)
-            work = order.workorder_ids.filtered(lambda item: item.state != "cancel")
             rows.append({
                 "id": order.id, "name": order.name, "product": order.product_id.display_name,
                 "species_id": species.id or False, "species": species.display_name or _("Sin especie"),
                 "actual_trays": trays, "actual_plants": plants,
-                "actual_cost": sum(item._cal_cost() for item in work),
+                "actual_cost": order.step_nursery_actual_total,
                 "standard_cost": order.step_nursery_standard_total,
             })
         return rows

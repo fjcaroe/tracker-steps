@@ -4,6 +4,8 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import float_compare
 
+from .workorder_costs import _VALUATION
+
 
 class NurseryFinishedProduction(models.Model):
     _inherit = "mrp.production"
@@ -57,7 +59,9 @@ class NurseryFinishedProduction(models.Model):
                 )
                 if order == last:
                     conversion += production.step_nursery_unassigned_overhead
-                order.write({"step_nursery_valuation_conversion_cost": conversion, "step_nursery_valuation_ready": True})
+                order.with_context(nursery_valuation_write=_VALUATION).write({
+                    "step_nursery_valuation_conversion_cost": conversion, "step_nursery_valuation_ready": True,
+                })
         return super(NurseryFinishedProduction, self.with_context(nursery_registered_valuation=True))._post_inventory(
             cancel_backorder=cancel_backorder
         )

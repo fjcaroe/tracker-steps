@@ -5,6 +5,9 @@ from odoo import _, api, Command, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 
+_VALUATION = object()
+
+
 class NurseryTimeCost(models.Model):
     _inherit = "mrp.workcenter.productivity"
 
@@ -23,7 +26,7 @@ class NurseryTimeCost(models.Model):
         contracts = self.env["hr.contract"].sudo()
         for line in self:
             matches = contracts.browse()
-            if line.employee_id and line.date_start and line.company_id:
+            if "cost_hora" in contracts._fields and line.employee_id and line.date_start and line.company_id:
                 day = fields.Date.context_today(line.with_context(tz="America/Santiago"), line.date_start)
                 matches = contracts.search([
                     ("employee_id", "=", line.employee_id.id), ("company_id", "=", line.company_id.id),
@@ -170,6 +173,17 @@ class NurseryWorkorderCosts(models.Model):
             order.step_nursery_planned_end = end
             order.step_nursery_planned_days = (end - start).days + 1 if start and end else 0
 
+    def write(self, vals):
+        if {"step_nursery_valuation_ready", "step_nursery_valuation_conversion_cost"} & vals.keys() and self.env.context.get("nursery_valuation_write") is not _VALUATION:
+            raise AccessError(_("El costo de conversión valorizado se fija al cerrar la fabricación."))
+        return super().write(vals)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if any({"step_nursery_valuation_ready", "step_nursery_valuation_conversion_cost"} & vals.keys() for vals in vals_list):
+            raise AccessError(_("El costo de conversión valorizado se fija al cerrar la fabricación."))
+        return super().create(vals_list)
+
     def _cal_cost(self, date=False):
         if not self.env.context.get("nursery_registered_valuation"):
             return super()._cal_cost(date)
@@ -186,9 +200,9 @@ class NurseryWorkorderCosts(models.Model):
         def overlap(order):
             start, end = order.step_nursery_planned_start, order.step_nursery_planned_end
             return max(0, (min(end, week + timedelta(days=6)) - max(start, week)).days + 1) if start and end else 0
-        peers = self.production_id.workorder_ids.filtered(
-            lambda order: order.state != "cancel" and order.workcenter_id.step_nursery_cost_center_id == line.allocation_id.center_id
-        ).sorted("id")
+        all_orders = self.production_id.workorder_ids.filtered(lambda order: order.state != "cancel")
+        specific = all_orders.filtered(lambda order: order.workcenter_id.step_nursery_cost_center_id == line.allocation_id.center_id)
+        peers = (specific or all_orders.filtered(lambda order: not order.workcenter_id.step_nursery_cost_center_id)).sorted("id")
         if self not in peers:
             return 0
         weights = [overlap(order) for order in peers]
@@ -199,6 +213,16 @@ class NurseryWorkorderCosts(models.Model):
         currency = self.company_id.currency_id
         before = sum(weights[:pos])
         return currency.round(line.amount * (before + weights[pos]) / total) - currency.round(line.amount * before / total)
+
+    def action_nursery_refresh_pending_rates(self):
+        self.check_access("write")
+        if not self.env.user.has_group("step_nursery_operations.group_nursery_manager"):
+            raise AccessError(_("La revisión del costo horario requiere un administrador de vivero."))
+        pending = self.filtered(lambda order: order.state not in ("done", "cancel")).time_ids.filtered(
+            lambda line: line.employee_id and not line.step_nursery_contract_found
+        )
+        pending._compute_nursery_contract_rate()
+        return True
 
     @api.depends("move_raw_ids.step_nursery_actual_material_cost", "move_raw_ids.product_id.step_nursery_raw_output",
                  "time_ids.step_nursery_employee_cost", "step_nursery_stage_output_ids.step_nursery_equipment_total",
@@ -256,6 +280,23 @@ class NurseryMOActualCost(models.Model):
             production.step_nursery_actual_total = sum(orders.mapped("step_nursery_total_cost")) + (
                 production.step_nursery_unassigned_material_cost + production.step_nursery_unassigned_overhead
             )
+
+
+class NurseryBatchAllocationDetail(models.Model):
+    _inherit = "step.nursery.batch.allocation.line"
+
+    step_nursery_allocation_week = fields.Date(related="allocation_id.run_id.week_start", string="Semana")
+    step_nursery_allocation_center_id = fields.Many2one(related="allocation_id.center_id", string="Centro de costo")
+    step_nursery_ot_share = fields.Monetary(string="Costo asignado a la OT", compute="_compute_nursery_ot_share")
+
+    @api.depends_context("nursery_workorder_id")
+    @api.depends("amount", "production_id")
+    def _compute_nursery_ot_share(self):
+        order = self.env["mrp.workorder"].browse(self.env.context.get("nursery_workorder_id")).exists()
+        if order:
+            order.check_access("read")
+        for line in self:
+            line.step_nursery_ot_share = order._nursery_allocation_share(line) if order and order.production_id == line.production_id else 0
 
 
 class NurseryExpense(models.Model):

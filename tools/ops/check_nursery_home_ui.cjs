@@ -130,6 +130,38 @@ async function main() {
         await page.locator('.o_field_widget[name="bench_id"]').first().waitFor({state: "attached"});
         assert(await page.locator('.o_field_widget[name="slot_ids"] th[data-name="bench_id"]').isVisible());
         await page.screenshot({ path: path.join(output, "mesones-vivero.png") });
+        await page.goto(new URL(`/odoo/mrp.production/${request.cost_mo_id}?cids=${request.company}`, origin).href, {waitUntil: "domcontentloaded"});
+        await page.getByRole("tab", {name: "Resumen costos", exact: true}).click();
+        const costSummary = page.locator('.o_field_widget[name="workorder_ids"]:visible');
+        for (const name of ["step_nursery_personnel_cost", "step_nursery_machine_cost", "step_nursery_allocated_cost", "step_nursery_total_cost"]) {
+            assert(await costSummary.locator(`th[data-name="${name}"]`).isVisible());
+        }
+        await page.screenshot({path: path.join(output, "resumen-costos-mo.png")});
+        await page.getByRole("tab", {name: "Producción", exact: true}).click();
+        await page.locator('.o_field_widget[name="step_nursery_finished_output_ids"]').waitFor();
+        await page.screenshot({path: path.join(output, "produccion-registrada-mo.png")});
+        await page.getByRole("tab", {name: "Órdenes de trabajo", exact: true}).click();
+        await page.locator('.o_field_widget[name="workorder_ids"]:visible button[name="action_open_wizard"]').first().click();
+        const dialog = page.locator(".modal-dialog").last();
+        await dialog.locator('.o_field_widget[name="step_nursery_planned_start"]').waitFor();
+        await dialog.getByRole("tab", {name: "Seguimiento de tiempo", exact: true}).click();
+        assert(await dialog.locator('th[data-name="step_nursery_contract_rate"]').isVisible());
+        assert(await dialog.locator('th[data-name="step_nursery_employee_cost"]').isVisible());
+        await page.screenshot({path: path.join(output, "seguimiento-tiempo-ot.png")});
+        await dialog.getByRole("tab", {name: "Producción", exact: true}).click();
+        assert(await dialog.locator('th[data-name="step_nursery_equipment_id"]').first().isVisible());
+        assert(await dialog.locator('th[data-name="step_nursery_actual_rate"]').first().isVisible());
+        await page.screenshot({path: path.join(output, "produccion-ot.png")});
+        await dialog.getByRole("tab", {name: "Componentes", exact: true}).click();
+        assert(await dialog.locator('th[data-name="step_nursery_actual_material_cost"]').isVisible());
+        await page.screenshot({path: path.join(output, "componentes-ot.png")});
+        await dialog.getByRole("tab", {name: "Otros costos", exact: true}).click();
+        assert(await dialog.locator('.o_field_widget[name="step_nursery_other_cost_ids"]').isVisible());
+        await page.screenshot({path: path.join(output, "otros-costos-ot.png")});
+        await dialog.getByRole("tab", {name: "Costos asignados", exact: true}).click();
+        assert(await dialog.locator('.o_field_widget[name="step_nursery_allocated_cost_ids"]').isVisible());
+        await page.screenshot({path: path.join(output, "costos-asignados-ot.png")});
+        await dialog.locator("button.btn-close").first().click();
         await page.setViewportSize({ width: 390, height: 844 });
         await open();
         await home.getByRole("heading", { name: "Costos", exact: true }).waitFor();
@@ -138,7 +170,7 @@ async function main() {
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
             target: request.database,
-            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard"],
+            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard", "workorder_cost_form", "finished_production_form"],
         }));
         console.log("NURSERY_HOME_BROWSER_OK");
     } finally {

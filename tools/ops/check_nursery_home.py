@@ -9,7 +9,7 @@ from pathlib import Path
 
 from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 
-CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard"}
+CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard", "workorder_cost_form", "finished_production_form"}
 
 
 def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
@@ -75,6 +75,19 @@ else:
     form_arch = etree.fromstring(production.get_view(view_type="form")["arch"])
     assert form_arch.xpath("//page[@name='step_nursery']//field[@name='step_nursery_current_workorder_id']")
     assert form_arch.xpath("//button[@name='action_nursery_generic_allocate']")
+    assert form_arch.xpath("//page[@name='step_nursery_cost_summary']//field[@name='step_nursery_total_cost']")
+    assert form_arch.xpath("//page[@name='step_nursery_output']//field[@name='step_nursery_finished_output_ids']")
+    cost_order = production.search([("company_id", "=", company.id),
+                                   ("step_is_nursery_manufacturing", "=", True),
+                                   ("workorder_ids", "!=", False), ("state", "not in", ["done", "cancel"])], limit=1)
+    assert cost_order
+    wo = review["mrp.workorder"]
+    work_arch = etree.fromstring(wo.get_view(view_id=review.ref("mrp.mrp_production_workorder_form_view_inherit").id,
+                                              view_type="form")["arch"])
+    for field in ("step_nursery_contract_rate", "step_nursery_employee_cost", "step_nursery_equipment_id",
+                  "step_nursery_equipment_total", "step_nursery_actual_material_cost",
+                  "step_nursery_other_cost_ids", "step_nursery_allocated_cost_ids"):
+        assert work_arch.xpath("//field[@name=$field]", field=field), field
     for key in ("menu_nursery_purchase_requirements", "menu_nursery_loss_report"):
         selected = review.ref("{MODULE}." + key)
         assert selected.id in review["ir.ui.menu"].load_menus(False)[selected.parent_id.id]["children"]
@@ -114,7 +127,7 @@ else:
     http.root.session_store.save(browser_session)
     file.write_text(json.dumps({{"session_id": browser_session.sid, "company": company.id, "database": env.cr.dbname,
                                 "origin": {"http://127.0.0.1:" + str(port) if port else PORTAL!r},
-                                "path": path, "plan_id": plan.id, "counts": metrics}}))
+                                "path": path, "plan_id": plan.id, "cost_mo_id": cost_order.id, "counts": metrics}}))
     print("NURSERY_HOME_FORM_OK")
 env.cr.rollback()
 """
