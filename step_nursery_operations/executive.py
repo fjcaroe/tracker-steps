@@ -17,31 +17,32 @@ class NurseryExecutivePanel(models.TransientModel):
         return result
 
     @api.model
-    def get_executive_overview(self, date_from=False, date_to=False):
+    def get_executive_overview(self, date_from=False, date_to=False, species_id=False):
         if (not self.env.company.step_nursery_company
                 or not self.env.user.has_group("step_nursery_operations.group_nursery_operator")
                 or not self.env.user.has_group("account.group_account_user")):
             raise AccessError(_("El resumen ejecutivo requiere acceso a Vivero y Contabilidad."))
         panel = self.with_context(allowed_company_ids=self.env.company.ids)
-        today = fields.Date.context_today(panel)
-        first = fields.Date.to_date(date_from) if date_from else fields.Date.start_of(today, "month")
-        last = fields.Date.to_date(date_to) if date_to else today
-        if first > last:
-            raise UserError(_("La fecha Desde debe ser anterior o igual a Hasta."))
-        return panel._executive_totals(first, last)
+        first, last = panel._home_period(date_from, date_to)
+        tables, selected_sales = panel._home_executive_tables(first, last, species_id)
+        result = panel._executive_totals(first, last, sale_line_ids=selected_sales)
+        result["tables"] = tables
+        return result
 
     @api.model
-    def _executive_totals(self, first, last):
+    def _executive_totals(self, first, last, sale_line_ids=None):
         company = self.env.company
         currency = company.currency_id
         start, stop = self._utc_bounds(first, last)
         confirmed = [("company_id", "=", company.id), ("order_id.state", "=", "sale"),
                      ("order_id.date_order", ">=", start), ("order_id.date_order", "<", stop), ("display_type", "=", False),
                      ("is_downpayment", "=", False), ("order_id.step_nursery_generic_order", "=", False)]
+        if sale_line_ids is not None:
+            confirmed.append(("id", "in", sale_line_ids))
         lines = self.env["sale.order.line"].search(confirmed)
         plans = self.env["step.nursery.plan"].search([
             ("company_id", "=", company.id), ("order_id.state", "=", "sale"),
-            ("order_id.date_order", ">=", start), ("order_id.date_order", "<", stop),
+            ("sale_line_id", "in", lines.ids), ("order_id.date_order", ">=", start), ("order_id.date_order", "<", stop),
         ])
         # Include the native sales-linked MOs even if their sowing plan was never created.
         orders = self.env["mrp.production"].search([

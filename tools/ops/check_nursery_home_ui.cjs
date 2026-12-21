@@ -24,20 +24,46 @@ async function main() {
     };
     const showOperations = async () => {
         await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
-        await home.locator(".o_step_nursery_home_metrics dd").first().waitFor();
+        await home.getByRole("heading", { name: "Órdenes de fabricación", exact: true }).waitFor();
     };
     try {
         await open();
         assert.equal(await home.getByRole("heading", { level: 1 }).innerText(), "Operación de vivero");
         await home.locator(".o_step_nursery_exec_metrics article").first().waitFor();
-        assert.equal(await home.locator(".o_step_nursery_exec_metrics article").count(), 3);
-        assert(await home.getByRole("heading", { name: "Productos con mayores ventas", exact: true }).isVisible());
-        assert(await home.getByRole("heading", { name: "Productos con mayor margen previsto", exact: true }).isVisible());
-        await home.getByRole("button", { name: "Aplicar", exact: true }).click();
-        await page.waitForFunction(() => !document.querySelector(".o_step_nursery_exec_filters button")?.disabled);
+        assert.equal(await home.locator(".o_step_nursery_exec_metrics article").count(), 4);
+        assert(await home.getByRole("heading", { name: "Ventas presupuestadas", exact: true }).isVisible());
+        assert(await home.getByRole("heading", { name: "Ventas", exact: true }).isVisible());
+        assert(await home.getByRole("heading", { name: "Costos", exact: true }).isVisible());
+        const filter = home.locator(".o_step_nursery_exec_filters");
+        assert.equal(await filter.locator("select").count(), 1);
+        const options = await filter.locator("select option").allTextContents();
+        assert(options.length > 1);
+        await filter.locator("select").selectOption({ index: 1 });
+        await filter.getByRole("button", { name: "Aplicar", exact: true }).click();
+        await home.getByRole("heading", { name: "Ventas", exact: true }).waitFor();
+        const selectedRows = home.locator(".o_step_nursery_dashboard_table").first().locator("tbody tr th");
+        for (const name of await selectedRows.allTextContents()) {
+            assert.equal(name, options[1]);
+        }
+        await filter.locator("select").selectOption("");
+        await filter.getByRole("button", { name: "Aplicar", exact: true }).click();
+        await home.getByRole("heading", { name: "Costos", exact: true }).waitFor();
         await page.screenshot({ path: path.join(output, "resumen-ejecutivo.png") });
         await showOperations();
-        assert.equal(await home.locator(".o_step_nursery_home_metrics dd").count(), 5);
+        assert(await filter.locator("select").isVisible());
+        assert.equal(await filter.locator('input[type="date"]').count(), 2);
+        const moTable = home.locator(".o_step_nursery_dashboard_table");
+        assert(await moTable.getByText("% variación", { exact: true }).isVisible());
+        assert(await moTable.getByText("Costo St MO", { exact: true }).isVisible());
+        const moLink = moTable.locator("tbody button").first();
+        if (await moLink.count()) {
+            const reference = await moLink.innerText();
+            await moLink.click();
+            await page.locator(".o_form_view").waitFor();
+            assert((await page.locator(".o_form_view").innerText()).includes(reference));
+            await open();
+            await showOperations();
+        }
         assert.equal(await home.locator(".o_step_nursery_home_hero").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(23, 63, 51)");
         assert.equal(await home.locator(".o_step_nursery_home_grid").evaluate(el => getComputedStyle(el).display), "grid");
         assert.equal(await page.locator("css_error_message").count(), 0);
@@ -103,7 +129,7 @@ async function main() {
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
             target: request.database,
-            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program"],
+            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard"],
         }));
         console.log("NURSERY_HOME_BROWSER_OK");
     } finally {

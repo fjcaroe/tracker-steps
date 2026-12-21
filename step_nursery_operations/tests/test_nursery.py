@@ -84,6 +84,38 @@ class TestNursery(TransactionCase):
         self.assertEqual(summary["unplanned"], 1)
         self.assertIsNone(summary["margin"])
 
+    def test_home_species_filter_and_manufacturing_table_use_native_trays(self):
+        self.company.step_nursery_company = True
+        self.env.user.write({"groups_id": [
+            Command.link(self.env.ref("step_nursery_operations.group_nursery_operator").id),
+            Command.link(self.env.ref("account.group_account_user").id),
+        ]})
+        self.cycle.write({"product_id": self.plant.id, "quantity_basis": "trays"})
+        self.seed.standard_price = 2
+        plan = self._plan(quantity=10)
+        plan.order_id.action_confirm()
+        plan.order_id.date_order = datetime(2051, 1, 15, 15)
+        plan.action_create_production()
+        production = plan.production_id
+        production.date_start = datetime(2051, 1, 15, 15)
+        panel = self.env["step.nursery.operational.panel"]
+        first = fields.Date.to_date("2051-01-15")
+        overview = panel.get_executive_overview(first, first, self.species.id)["tables"]
+        self.assertEqual(overview["total"]["confirmed_sales"], plan.sale_line_id.price_subtotal)
+        self.assertEqual(overview["total"]["confirmed_plants"], 1280)
+        operations = panel.get_home_operations(first, first, self.species.id)
+        row = next(row for row in operations["rows"] if row["id"] == production.id)
+        self.assertEqual(row["actual_trays"], 10)
+        self.assertEqual(row["actual_plants"], 1280)
+        self.assertEqual(row["standard_cost"], production.step_nursery_standard_total)
+        self.assertEqual(row["actual_cost"], sum(wo._cal_cost() for wo in production.workorder_ids))
+        self.assertEqual(row["variation"], row["actual_cost"] - row["standard_cost"])
+        self.assertEqual(operations["total"]["actual_plants"], 1280)
+        self.assertFalse(panel.get_home_operations(first - timedelta(days=1), first - timedelta(days=1),
+                                                   self.species.id)["rows"])
+        with self.assertRaises(UserError):
+            panel.get_home_operations(first + timedelta(days=1), first, self.species.id)
+
     def test_purchase_requirements_allocate_stock_once_by_customer(self):
         self.company.step_nursery_company = True
         earlier = self._plan(quantity=1000)
@@ -322,7 +354,19 @@ class TestNursery(TransactionCase):
         material_report.current_only = True
         material_report.action_open()
         self.assertEqual(material_report.line_ids.program_id, program)
+        panel = self.env["step.nursery.operational.panel"]
+        first, last = fields.Date.to_date("2027-01-04"), fields.Date.to_date("2027-02-01")
+        overview, _sales = panel._home_executive_tables(first, last, self.species.id)
+        self.assertEqual(overview["total"]["planned_sales"], 10000)
+        self.assertEqual(overview["total"]["planned_plants"], 2560)
+        self.assertEqual(overview["total"]["planned_trays"], 20)
+        self.assertEqual(overview["total"]["planned_cost"], 2 * (3250 + 30 + 400))
+        partial, _sales = panel._home_executive_tables(first, first, self.species.id)
+        self.assertEqual(partial["total"]["planned_plants"], 1280)
         self.seed.step_export_budget_cost = 0
+        incomplete, _sales = panel._home_executive_tables(first, last, self.species.id)
+        self.assertIsNone(incomplete["total"]["planned_cost"])
+        self.assertEqual(incomplete["missing_budget"], 2)
         material_report.action_open()
         self.assertTrue(all(material_report.line_ids.filtered(lambda row: row.material_id == self.seed).mapped("missing_cost")))
         self.assertFalse(version.line_ids.plan_ids)

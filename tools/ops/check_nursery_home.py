@@ -9,7 +9,7 @@ from pathlib import Path
 
 from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 
-CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program"}
+CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard"}
 
 
 def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
@@ -53,7 +53,18 @@ else:
     assert set(("plans", "trays", "without_production", "materials_consumed", "materials_over_standard")) <= metrics.keys()
     assert metrics["executive_allowed"]
     summary = review["step.nursery.operational.panel"].get_executive_overview()
-    assert {{"amounts", "sales_ranking", "margin_ranking", "budget", "cost"}} <= summary.keys()
+    assert {{"amounts", "sales_ranking", "margin_ranking", "budget", "cost", "tables"}} <= summary.keys()
+    tables = summary["tables"]
+    assert {{"species_options", "rows", "total", "planned_sales"}} <= tables.keys()
+    assert tables["species_options"]
+    selected = tables["species_options"][0]["id"]
+    filtered = review["step.nursery.operational.panel"].get_executive_overview(
+        summary["date_from"], summary["date_to"], selected)["tables"]
+    assert all(row["species_id"] == selected for row in filtered["rows"])
+    operational = review["step.nursery.operational.panel"].get_home_operations()
+    assert {{"rows", "total", "species_options"}} <= operational.keys()
+    assert all(row["variation"] == row["actual_cost"] - row["standard_cost"] for row in operational["rows"])
+    assert operational["total"]["actual_cost"] == sum(row["actual_cost"] for row in operational["rows"])
     progress = review.ref("{MODULE}.menu_nursery_progress")
     operations = review.ref("{MODULE}.menu_nursery_operations")
     assert progress.id in review["ir.ui.menu"].load_menus(False)[operations.id]["children"]

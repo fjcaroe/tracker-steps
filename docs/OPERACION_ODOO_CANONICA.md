@@ -1,5 +1,31 @@
 # Operación y publicación de Odoo
 
+### T373 — Inicio ejecutivo y operacional del vivero
+
+Inicio admite especie y fechas en ambas vistas. Ventas presupuestadas usa
+solo programas de ventas vigentes y sus semanas de entrega. Ventas
+confirmadas usa la fecha de la nota de venta, sin pedidos genéricos;
+facturación usa la fecha de factura contabilizada y resta notas de crédito.
+Las especies históricas equivalentes se consolidan en la especie comercial.
+Las cantidades se convierten a plantas con el ciclo y formato de cada producto.
+
+El cuadro de costos presupuestados reutiliza el presupuesto de receta y
+etapas del programa. El real usa las MO de vivero por fecha de inicio y suma
+los costos de sus OT registradas. Las bandejas y plantas corresponden a las
+cantidades de fabricación de esas MO. Los costos unitarios y porcentajes de
+los totales se recalculan con sus denominadores. Una cantidad sin conversión
+o un presupuesto incompleto se indica en pantalla. El margen previsto
+conserva el cálculo de la venta confirmada y su fabricación vinculada.
+
+En la vista operacional se listan MO, producto, bandejas, plantas, costo real
+de OT, costo estándar total de MO y sus variaciones absoluta y porcentual.
+La variación porcentual negativa se muestra en azul y la positiva en rojo.
+El folio abre la MO nativa. La navegación de Inicio permanece accesible.
+Certificar en una copia de Desarrollo con release_nursery_forecast.py,
+--occupancy-only y --home-review. Verificar los dos filtros, tablas, totales
+y navegación a fabricación en el navegador antes de publicar.
+
+
 ### T371 — Ubicaciones dentro de las naves
 
 En Operación de vivero → Configuraciones → Naves o mesones se muestran

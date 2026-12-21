@@ -1,7 +1,6 @@
 /** @odoo-module **/
 
 import { Component, onWillStart, useState } from "@odoo/owl";
-import { formatInteger } from "@web/views/fields/formatters";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 
@@ -33,9 +32,10 @@ class NurseryHome extends Component {
         this.menu = useService("menu");
         this.company = useService("company").currentCompany;
         this.orm = useService("orm");
+        this.action = useService("action");
         this.state = useState({
-            data: null, error: false, mode: "operation", executive: null,
-            executiveError: false, loading: false, first: "", last: "",
+            data: null, error: false, mode: "operation", result: null,
+            panelError: false, loading: false, first: "", last: "", species: "", speciesOptions: [],
         });
         onWillStart(() => this.loadOverview());
     }
@@ -46,25 +46,28 @@ class NurseryHome extends Component {
             this.state.data = await this.orm.call("step.nursery.operational.panel", "get_home_overview", []);
             if (this.state.data.executive_allowed) {
                 this.state.mode = "executive";
-                await this.loadExecutive();
             }
+            await this.loadPanel();
         } catch {
             this.state.error = true;
         }
     }
 
-    async loadExecutive() {
+    async loadPanel() {
         this.state.loading = true;
-        this.state.executiveError = false;
+        this.state.panelError = false;
+        this.state.result = null;
         try {
-            const result = await this.orm.call("step.nursery.operational.panel", "get_executive_overview", [
-                this.state.first || false, this.state.last || false,
+            const method = this.executiveMode ? "get_executive_overview" : "get_home_operations";
+            const result = await this.orm.call("step.nursery.operational.panel", method, [
+                this.state.first || false, this.state.last || false, this.state.species || false,
             ]);
-            this.state.executive = result;
+            this.state.result = result;
             this.state.first = result.date_from;
             this.state.last = result.date_to;
+            this.state.speciesOptions = (result.tables || result).species_options;
         } catch {
-            this.state.executiveError = true;
+            this.state.panelError = true;
         } finally {
             this.state.loading = false;
         }
@@ -76,6 +79,7 @@ class NurseryHome extends Component {
 
     toggleMode() {
         this.state.mode = this.executiveMode ? "operation" : "executive";
+        return this.loadPanel();
     }
 
     get executiveLinks() {
@@ -112,8 +116,19 @@ class NurseryHome extends Component {
         return this.menu.selectMenu(id);
     }
 
-    formatCount(value) {
-        return formatInteger(value);
+    openManufacturing(id) {
+        return this.action.doAction({
+            type: "ir.actions.act_window",
+            name: "Orden de fabricación",
+            res_model: "mrp.production",
+            res_id: id,
+            views: [[false, "form"]],
+            target: "current",
+        });
+    }
+
+    variationClass(value) {
+        return value < 0 ? "o_step_nursery_below" : value > 0 ? "o_step_nursery_above" : "";
     }
 }
 
