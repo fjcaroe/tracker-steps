@@ -1,0 +1,15 @@
+{
+  "archive_sha256": "d7c2d88dd25998babc374c2bdb4ac0aa164c5c9ae1e1df637d2acc3228c2f44e",
+  "files": 4,
+  "lf_source_files": {
+    "step_cerro_receipt_form": [
+      "__init__.py",
+      "__manifest__.py",
+      "hooks.py",
+      "models.py"
+    ]
+  },
+  "module_trees": {
+    "step_cerro_receipt_form": "c8abc0b6d451551b4c1a03446aba6a5676383e7814769b90105fdf3b379c23ce"
+  }
+}
