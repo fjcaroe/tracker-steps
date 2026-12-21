@@ -28,3 +28,5 @@ from . import loss_reporting
 from . import sales_program
 from . import program_budget
 from . import home_dashboard
+from . import workorder_costs
+from . import finished_output

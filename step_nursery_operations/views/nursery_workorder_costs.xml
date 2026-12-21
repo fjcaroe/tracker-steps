@@ -1,0 +1,181 @@
+<odoo>
+    <record id="view_nursery_equipment_hourly_cost" model="ir.ui.view">
+        <field name="name">maintenance.equipment.form.nursery.hourly.cost</field>
+        <field name="model">maintenance.equipment</field>
+        <field name="inherit_id" ref="view_nursery_maintenance_equipment"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_capacity_per_hour" position="after">
+                <field name="step_nursery_hourly_cost" groups="step_nursery_operations.group_nursery_operator"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_workcenter_cost_center" model="ir.ui.view">
+        <field name="name">mrp.workcenter.form.nursery.cost.center</field>
+        <field name="model">mrp.workcenter</field>
+        <field name="inherit_id" ref="mrp.mrp_workcenter_view"/>
+        <field name="arch" type="xml">
+            <field name="costs_hour" position="after">
+                <field name="step_nursery_cost_center_id" options="{'no_create': True}"
+                       groups="step_nursery_operations.group_nursery_manager"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_workorder_schedule_list" model="ir.ui.view">
+        <field name="name">mrp.workorder.list.nursery.schedule</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_manufacturing_workorder_list"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_expected_days" position="after">
+                <field name="step_nursery_planned_start" column_invisible="not parent.step_is_nursery_manufacturing" optional="show"/>
+                <field name="step_nursery_planned_end" column_invisible="not parent.step_is_nursery_manufacturing" optional="show"/>
+                <field name="step_nursery_planned_days" column_invisible="not parent.step_is_nursery_manufacturing"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_workorder_cost_detail" model="ir.ui.view">
+        <field name="name">mrp.workorder.form.nursery.cost.detail</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_workorder_stage_output"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="attributes">
+                <attribute name="class" add="o_nursery_workorder_cost_form" separator=" "/>
+            </xpath>
+            <field name="step_nursery_expected_days" position="after">
+                <field name="step_nursery_planned_start" invisible="not step_is_nursery_manufacturing" class="o_nursery_workorder_details"/>
+                <field name="step_nursery_planned_end" invisible="not step_is_nursery_manufacturing"/>
+                <field name="step_nursery_planned_days" invisible="not step_is_nursery_manufacturing"/>
+            </field>
+            <xpath expr="//page[@name='time_tracking']/field[@name='time_ids']/list/field[@name='step_nursery_hours_worked']" position="after">
+                <field name="step_nursery_currency_id" column_invisible="1"/>
+                <field name="step_nursery_contract_rate" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_employee_cost" column_invisible="not parent.step_is_nursery_manufacturing" sum="Total personal"/>
+                <field name="step_nursery_contract_found" column_invisible="not parent.step_is_nursery_manufacturing" optional="hide"/>
+            </xpath>
+            <xpath expr="//page[@name='nursery_stage_output']/field[@name='step_nursery_stage_output_ids']/list/field[@name='step_nursery_output_hours']" position="after">
+                <field name="step_nursery_event_currency_id" column_invisible="1"/>
+                <field name="step_nursery_equipment_id" options="{'no_create': True}" domain="[('company_id', 'in', [False, parent.company_id])]"/>
+                <field name="step_nursery_equipment_capacity"/>
+                <field name="step_nursery_equipment_capacity_uom_id" optional="show"/>
+                <field name="step_nursery_actual_rate"/>
+                <field name="step_nursery_equipment_rate"/>
+                <field name="step_nursery_equipment_total" sum="Total maquinaria"/>
+            </xpath>
+            <xpath expr="//page[@name='nursery_stage_output']/field[@name='step_nursery_stage_output_ids']" position="after">
+                <field name="step_nursery_is_final_stage" invisible="1"/>
+                <separator string="Producto terminado" invisible="not step_nursery_is_final_stage"/>
+                <field name="step_nursery_finished_output_ids" context="{'default_kind': 'finished_output'}"
+                       invisible="not step_nursery_is_final_stage" readonly="production_state in ('done', 'cancel')">
+                    <list editable="bottom">
+                        <field name="performed_at" string="Fecha" widget="date"/>
+                        <field name="material_id" string="Producto" readonly="1"/>
+                        <field name="quantity" string="Total UdM" required="1" sum="Total"/>
+                        <field name="uom_id" readonly="1"/>
+                        <field name="step_nursery_output_shift"/>
+                        <field name="step_nursery_output_hours"/>
+                        <field name="step_nursery_equipment_id" options="{'no_create': True}"/>
+                        <field name="step_nursery_equipment_capacity"/>
+                        <field name="step_nursery_equipment_capacity_uom_id" optional="show"/>
+                        <field name="step_nursery_actual_rate"/>
+                        <field name="step_nursery_event_currency_id" column_invisible="1"/>
+                        <field name="step_nursery_equipment_rate"/>
+                        <field name="step_nursery_equipment_total" sum="Total maquinaria"/>
+                    </list>
+                </field>
+            </xpath>
+            <xpath expr="//page[@name='components']/field[@name='move_raw_ids']/list" position="inside">
+                <field name="step_nursery_component_currency_id" column_invisible="1"/>
+                <field name="step_nursery_material_unit_cost" column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_actual_material_cost" column_invisible="not parent.step_is_nursery_manufacturing" sum="Costo materiales"/>
+            </xpath>
+            <xpath expr="//page[@name='components']" position="after">
+                <page name="nursery_other_costs" string="Otros costos" invisible="not step_is_nursery_manufacturing"
+                      groups="step_nursery_operations.group_nursery_operator">
+                    <field name="step_nursery_other_cost_ids" readonly="state in ('done', 'cancel')">
+                        <list editable="bottom">
+                            <field name="partner_id"/>
+                            <field name="date"/>
+                            <field name="reference"/>
+                            <field name="product_id" options="{'no_create': True}"/>
+                            <field name="detail"/>
+                            <field name="quantity"/>
+                            <field name="price_unit"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="amount" sum="Total"/>
+                            <field name="bill_id" optional="show" groups="account.group_account_invoice"/>
+                            <button name="action_open_vendor_bill" string="Abrir factura" type="object" icon="fa-file-text-o"
+                                    groups="account.group_account_invoice" invisible="not partner_id or not reference"/>
+                        </list>
+                    </field>
+                </page>
+                <page name="nursery_allocated_costs" string="Costos asignados" invisible="not step_is_nursery_manufacturing"
+                      groups="account.group_account_user">
+                    <group>
+                        <field name="step_nursery_stage_currency_id" invisible="1"/>
+                        <field name="step_nursery_allocated_cost"/>
+                    </group>
+                    <field name="step_nursery_allocated_cost_ids" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="allocation_id"/>
+                            <field name="weight"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="amount" string="Total asignado al lote"/>
+                        </list>
+                    </field>
+                    <p>La participación de esta etapa se calcula por los días planificados de la semana del reparto y el centro de costo de la OT.</p>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_manufacturing_actual_cost" model="ir.ui.view">
+        <field name="name">mrp.production.form.nursery.actual.cost</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="view_nursery_manufacturing_standard_cost"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='step_nursery_output']/field[@name='step_nursery_output_move_ids']" position="before">
+                <group string="Registro diario de producto terminado">
+                    <field name="step_nursery_final_workorder_id" readonly="1"/>
+                    <field name="step_nursery_finished_recorded_qty"/>
+                </group>
+                <field name="step_nursery_finished_output_ids" context="{'default_kind': 'finished_output'}"
+                       readonly="state in ('done', 'cancel')">
+                    <list editable="bottom">
+                        <field name="performed_at" string="Fecha" widget="date"/>
+                        <field name="material_id" string="Producto" readonly="1"/>
+                        <field name="quantity" string="Cantidad" required="1" sum="Total registrado"/>
+                        <field name="uom_id" readonly="1"/>
+                        <field name="workorder_id" readonly="1" optional="show"/>
+                        <field name="step_nursery_output_shift" optional="hide"/>
+                        <field name="step_nursery_output_hours" optional="hide"/>
+                    </list>
+                </field>
+                <button name="action_nursery_register_finished" type="object" string="Registrar producción y cerrar MO"
+                        class="btn-primary" invisible="state in ('draft', 'done', 'cancel') or not step_nursery_finished_recorded_qty"/>
+                <separator string="Ingreso real a inventario"/>
+            </xpath>
+            <xpath expr="//page[@name='step_nursery_output']" position="after">
+                <page name="step_nursery_cost_summary" string="Resumen costos" invisible="not step_is_nursery_manufacturing"
+                      groups="step_nursery_operations.group_nursery_operator">
+                    <field name="workorder_ids" readonly="1">
+                        <list create="0" edit="0" delete="0">
+                            <field name="name" string="Etapa del ciclo"/>
+                            <field name="step_nursery_stage_currency_id" column_invisible="1"/>
+                            <field name="step_nursery_component_cost" sum="Componentes"/>
+                            <field name="step_nursery_raw_cost" sum="Materia prima"/>
+                            <field name="step_nursery_personnel_cost" sum="Personal"/>
+                            <field name="step_nursery_machine_cost" sum="Maquinaria"/>
+                            <field name="step_nursery_other_cost" sum="Otros gastos"/>
+                            <field name="step_nursery_allocated_cost" sum="Costos asignados"/>
+                            <field name="step_nursery_total_cost" sum="Total etapas"/>
+                        </list>
+                    </field>
+                    <group>
+                        <field name="step_nursery_standard_currency_id" invisible="1"/>
+                        <field name="step_nursery_unassigned_material_cost"/>
+                        <field name="step_nursery_unassigned_overhead"/>
+                        <field name="step_nursery_actual_total"/>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1710,6 +1710,79 @@ class TestNursery(TransactionCase):
             model._ingest_offline_event(dict(consumed, id=str(uuid4())))
         self.assertNotIn(wo.state, ("done", "cancel"))
 
+    def test_registered_workorder_costs_and_finished_stock(self):
+        center = self.env["mrp.workcenter"].create({"name": "QA Costeo vivero", "company_id": self.company.id})
+        intermediate = self.env["product.product"].create({
+            "name": "QA Producto en proceso", "step_nursery_wip_output": True,
+            "step_nursery_output_species_ids": [Command.set(self.species.ids)],
+        })
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "QA Última etapa", "workcenter_id": center.id, "bom_id": self.bom.id,
+            "step_nursery_days": 35, "step_nursery_cycle_ids": [Command.set(self.cycle.ids)],
+            "step_nursery_output_product_id": intermediate.id,
+        })
+        self.cycle.operation_ids = operation
+        self.bom.bom_line_ids.operation_id = operation
+        self.seed.standard_price = 2
+        self.plant.categ_id.with_company(self.company).property_cost_method = "average"
+        plan = self._plan(quantity=100)
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        mo.action_confirm()
+        order = mo.workorder_ids
+        self.assertEqual(order.step_nursery_planned_start, plan.stage_ids.start_date)
+        self.assertEqual(order.step_nursery_planned_end, plan.stage_ids.end_date)
+        self.assertEqual(order.step_nursery_expected_days, 35)
+        employee = self.env["hr.employee"].create({"name": "QA Operario costeo", "company_id": self.company.id})
+        contract = self.env["hr.contract"].create({
+            "name": "QA Contrato costeo", "employee_id": employee.id, "company_id": self.company.id,
+            "date_start": "2026-01-01", "state": "open", "resource_calendar_id": self.company.resource_calendar_id.id,
+            "wage": 1000000,
+        })
+        time = self.env["mrp.workcenter.productivity"].create({
+            "workorder_id": order.id, "workcenter_id": center.id, "employee_id": employee.id,
+            "user_id": self.env.uid, "date_start": "2026-12-20 12:00:00", "date_end": "2026-12-20 14:00:00",
+            "loss_id": self.env["mrp.workcenter.productivity.loss"].search([("loss_type", "=", "productive")], limit=1).id,
+        })
+        self.assertTrue(time.step_nursery_contract_found)
+        self.assertAlmostEqual(time.step_nursery_contract_rate, contract.cost_hora)
+        self.assertAlmostEqual(time.step_nursery_employee_cost, contract.cost_hora * 2)
+        equipment = self.env["maintenance.equipment"].create({
+            "name": "QA Máquina costeo", "company_id": self.company.id, "step_nursery_hourly_cost": 100,
+        })
+        event = self.env["step.nursery.event"].create({
+            "workorder_id": order.id, "kind": "stage_output", "quantity": 12, "step_nursery_output_shift": 1,
+            "step_nursery_output_hours": 2, "step_nursery_equipment_id": equipment.id,
+        })
+        self.assertEqual(event.step_nursery_equipment_total, 200)
+        self.assertEqual(event.step_nursery_actual_rate, 6)
+        expense = self.env["step.nursery.workorder.expense"].create({
+            "workorder_id": order.id, "product_id": intermediate.id, "quantity": 2, "price_unit": 50,
+        })
+        self.assertEqual(expense.amount, 100)
+        seed_lot = self.env["stock.lot"].create({"name": "QA-SEM-REGISTERED", "product_id": self.seed.id, "company_id": self.company.id})
+        finished_lot = self.env["stock.lot"].create({"name": "QA-PLT-REGISTERED", "product_id": self.plant.id, "company_id": self.company.id})
+        self.env["stock.quant"]._update_available_quantity(self.seed, mo.location_src_id, mo.product_qty, lot_id=seed_lot)
+        mo.action_assign()
+        mo.lot_producing_id = finished_lot
+        mo.move_raw_ids.picked = True
+        event_model = self.env["step.nursery.event"]
+        first = event_model.create({"production_id": mo.id, "kind": "finished_output", "quantity": 60})
+        second = event_model.create({"workorder_id": order.id, "kind": "finished_output", "quantity": mo.product_qty - 60})
+        self.assertEqual(mo.step_nursery_finished_output_ids, first | second)
+        self.assertEqual(mo.step_nursery_finished_recorded_qty, mo.product_qty)
+        self.assertAlmostEqual(order.step_nursery_total_cost, 2 * mo.product_qty + time.step_nursery_employee_cost + 300)
+        mo.action_nursery_register_finished()
+        self.assertEqual(mo.state, "done")
+        self.assertEqual(mo.step_nursery_produced_qty, mo.product_qty)
+        self.assertTrue(order.step_nursery_valuation_ready)
+        self.assertAlmostEqual(order.step_nursery_valuation_conversion_cost, time.step_nursery_employee_cost + 300)
+        self.assertAlmostEqual(sum(mo.move_finished_ids.stock_valuation_layer_ids.mapped("value")),
+                               2 * mo.product_qty + order.step_nursery_valuation_conversion_cost, delta=1)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            first.quantity = 1
+
     def test_batch_cost_absorbs_normal_waste_after_native_production(self):
         plan = self._plan(quantity=100)
         plan.sale_line_id.order_id.action_confirm()

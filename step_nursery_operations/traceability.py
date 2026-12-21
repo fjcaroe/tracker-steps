@@ -163,7 +163,8 @@ class MrpWorkorder(models.Model):
                 raise ValidationError(_("Indique una cantidad de turnos y horas por turno válidas, o deje ambos en cero."))
 
     @api.depends("duration_expected", "duration", "step_nursery_shift_count", "step_nursery_shift_hours",
-                 "workcenter_id.resource_calendar_id.hours_per_day", "company_id.resource_calendar_id.hours_per_day")
+                 "workcenter_id.resource_calendar_id.hours_per_day", "company_id.resource_calendar_id.hours_per_day",
+                 "step_nursery_planned_days")
     def _compute_nursery_days(self):
         for order in self:
             expected_hours = order.step_nursery_shift_count * order.step_nursery_shift_hours
@@ -172,7 +173,7 @@ class MrpWorkorder(models.Model):
             calendar = order.workcenter_id.resource_calendar_id or order.company_id.resource_calendar_id
             hours_per_day = calendar.hours_per_day or order.step_nursery_shift_hours
             order.step_nursery_expected_hours = expected_hours
-            order.step_nursery_expected_days = expected_hours / hours_per_day if hours_per_day else 0
+            order.step_nursery_expected_days = order.step_nursery_planned_days or (expected_hours / hours_per_day if hours_per_day else 0)
             order.step_nursery_actual_days = order.duration / 60 / hours_per_day if hours_per_day else 0
 
 
