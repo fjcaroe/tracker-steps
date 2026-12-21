@@ -14,11 +14,15 @@ class NurseryTimeCost(models.Model):
     step_nursery_currency_id = fields.Many2one(related="company_id.currency_id")
     step_nursery_contract_rate = fields.Float(
         string="Costo hora", digits=(16, 6), compute="_compute_nursery_contract_rate", store=True,
+        groups="step_nursery_operations.group_nursery_operator",
     )
-    step_nursery_contract_found = fields.Boolean(compute="_compute_nursery_contract_rate", store=True)
+    step_nursery_contract_found = fields.Boolean(
+        string="Contrato vigente", compute="_compute_nursery_contract_rate", store=True,
+        groups="step_nursery_operations.group_nursery_operator",
+    )
     step_nursery_employee_cost = fields.Monetary(
         string="Costo empleado", currency_field="step_nursery_currency_id",
-        compute="_compute_nursery_employee_cost",
+        compute="_compute_nursery_employee_cost", groups="step_nursery_operations.group_nursery_operator",
     )
 
     @api.depends("workorder_id", "employee_id", "date_start", "company_id")
@@ -26,7 +30,8 @@ class NurseryTimeCost(models.Model):
         contracts = self.env["hr.contract"].sudo()
         for line in self:
             matches = contracts.browse()
-            if "cost_hora" in contracts._fields and line.employee_id and line.date_start and line.company_id:
+            if ("cost_hora" in contracts._fields and line.workorder_id.step_is_nursery_manufacturing
+                    and line.employee_id and line.date_start and line.company_id):
                 day = fields.Date.context_today(line.with_context(tz="America/Santiago"), line.date_start)
                 matches = contracts.search([
                     ("employee_id", "=", line.employee_id.id), ("company_id", "=", line.company_id.id),
@@ -198,8 +203,10 @@ class NurseryWorkorderCosts(models.Model):
         self.ensure_one()
         week = line.allocation_id.run_id.week_start
         def overlap(order):
-            start, end = order.step_nursery_planned_start, order.step_nursery_planned_end
-            return max(0, (min(end, week + timedelta(days=6)) - max(start, week)).days + 1) if start and end else 0
+            stages = order.production_id.step_nursery_plan_ids.stage_ids.filtered(
+                lambda stage: stage.operation_id == order.operation_id)
+            return sum(any(stage.start_date <= week + timedelta(days=day) <= stage.end_date for stage in stages)
+                       for day in range(7))
         all_orders = self.production_id.workorder_ids.filtered(lambda order: order.state != "cancel")
         specific = all_orders.filtered(lambda order: order.workcenter_id.step_nursery_cost_center_id == line.allocation_id.center_id)
         peers = (specific or all_orders.filtered(lambda order: not order.workcenter_id.step_nursery_cost_center_id)).sorted("id")

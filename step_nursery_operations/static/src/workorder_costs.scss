@@ -1,6 +1,7 @@
 /* Expand the nursery workorder dialog while preserving the native form and responsive layout. */
 .modal-dialog:has(.o_nursery_workorder_cost_form .o_nursery_workorder_details:not(.o_invisible_modifier)) {
-    max-width: min(96vw, 1600px);
+    width: 96vw;
+    max-width: 1600px;
 }
 .o_nursery_workorder_cost_form .o_form_sheet {
     max-width: 1600px;

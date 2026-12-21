@@ -53,7 +53,7 @@
                 <field name="step_nursery_currency_id" column_invisible="1"/>
                 <field name="step_nursery_contract_rate" column_invisible="not parent.step_is_nursery_manufacturing"/>
                 <field name="step_nursery_employee_cost" column_invisible="not parent.step_is_nursery_manufacturing" sum="Total personal"/>
-                <field name="step_nursery_contract_found" column_invisible="not parent.step_is_nursery_manufacturing" optional="hide"/>
+                <field name="step_nursery_contract_found" column_invisible="not parent.step_is_nursery_manufacturing" optional="show"/>
             </xpath>
             <xpath expr="//page[@name='nursery_stage_output']/field[@name='step_nursery_stage_output_ids']/list/field[@name='step_nursery_output_hours']" position="after">
                 <field name="step_nursery_event_currency_id" column_invisible="1"/>

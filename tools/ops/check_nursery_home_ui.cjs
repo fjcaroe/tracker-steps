@@ -28,6 +28,7 @@ async function main() {
     };
     try {
         await open();
+        assert.equal(await page.locator("css_error_message").count(), 0);
         assert.equal(await home.getByRole("heading", { level: 1 }).innerText(), "Operación de vivero");
         await home.locator(".o_step_nursery_exec_metrics article").first().waitFor();
         assert.equal(await home.locator(".o_step_nursery_exec_metrics article").count(), 4);
@@ -144,6 +145,7 @@ async function main() {
         await page.locator('.o_field_widget[name="workorder_ids"]:visible button[name="action_open_wizard"]').first().click();
         const dialog = page.locator(".modal-dialog").last();
         await dialog.locator('.o_field_widget[name="step_nursery_planned_start"]').waitFor();
+        assert(await dialog.evaluate(el => el.getBoundingClientRect().width >= window.innerWidth * 0.85));
         await dialog.getByRole("tab", {name: "Seguimiento de tiempo", exact: true}).click();
         assert(await dialog.locator('th[data-name="step_nursery_contract_rate"]').isVisible());
         assert(await dialog.locator('th[data-name="step_nursery_employee_cost"]').isVisible());

@@ -44,7 +44,7 @@ class NurseryFinishedProduction(models.Model):
                              precision_rounding=production.product_uom_id.rounding):
                 raise UserError(_("La cantidad a ingresar debe coincidir con el registro de producción diaria."))
             orders = production.workorder_ids.filtered(lambda order: order.state != "cancel")
-            missing = orders.time_ids.filtered(
+            missing = orders.time_ids.sudo().filtered(
                 lambda time: time.employee_id and time.date_end and not time.step_nursery_contract_found
             )
             if missing:
