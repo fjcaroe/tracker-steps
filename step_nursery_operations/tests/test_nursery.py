@@ -164,6 +164,19 @@ class TestNursery(TransactionCase):
         self.assertEqual(action["res_model"], "purchase.order")
         self.assertEqual(action["context"]["default_order_line"][0][2]["product_qty"], second_row["purchase_qty"])
 
+    def test_generic_sale_validation_explains_conflicting_options(self):
+        self.company.step_nursery_company = True
+        order = self._plan().order_id
+        line = order.order_line
+        order.step_nursery_generic_order = True
+        with self.assertRaisesRegex(ValidationError, "desmarque Abastecer desde producción genérica"), self.cr.savepoint():
+            line.step_nursery_use_generic_stock = True
+        with self.assertRaisesRegex(ValidationError, "desmarque Producción genérica en el pedido"), self.cr.savepoint():
+            line.step_nursery_use_generic_stock = True
+        order.step_nursery_generic_order = False
+        line.step_nursery_use_generic_stock = True
+        self.assertTrue(line.step_nursery_use_generic_stock)
+
     def test_generic_lot_proposes_partial_allocations_by_delivery_and_market(self):
         self.company.step_nursery_company = True
         market, other_market = self.env["step.fruit.market"].create([

@@ -86,17 +86,31 @@ class NurseryGenericSaleLine(models.Model):
     def _check_generic_line(self):
         for line in self.filtered(lambda line: line.order_id.step_nursery_generic_order and not line.display_type
                                   and line.order_id.state == "sale"):
-            if (not line.product_id.is_storable or line.product_id.tracking != "lot" or line.price_unit
-                    or line.step_nursery_delivery_ids):
-                raise ValidationError(_("La línea genérica debe ser un producto almacenable por lote, sin venta valorizada ni despacho comercial."))
+            if not line.product_id.is_storable or line.product_id.tracking != "lot":
+                raise ValidationError(_("Producción genérica: configure el producto %(product)s como almacenable y con seguimiento por lotes en su ficha de Inventario.", product=line.product_id.display_name))
+            if line.price_unit:
+                raise ValidationError(_("Producción genérica: el precio unitario de %(product)s debe ser 0. Si desea vender con precio, desmarque Producción genérica en el pedido.", product=line.product_id.display_name))
+            if line.step_nursery_delivery_ids:
+                raise ValidationError(_("Producción genérica: elimine las entregas comerciales programadas de %(product)s o desmarque Producción genérica en el pedido.", product=line.product_id.display_name))
 
     @api.constrains("step_nursery_use_generic_stock", "product_id", "order_id", "state")
     def _check_generic_stock_route(self):
         for line in self.filtered("step_nursery_use_generic_stock"):
             order = line.order_id
-            if (not order.company_id.step_nursery_company or order.step_nursery_generic_order or not line.product_id.is_storable
-                    or line.product_id.tracking != "lot" or order.warehouse_id.delivery_steps != "ship_only"):
-                raise ValidationError(_("Use un producto de vivero por lote, en un pedido comercial con entrega de un paso."))
+            product = line.product_id
+            if order.step_nursery_generic_order:
+                raise ValidationError(_(
+                    "La línea %(product)s tiene marcada la opción Abastecer desde producción genérica, "
+                    "pero el pedido también tiene marcada Producción genérica. Para fabricar stock genérico, "
+                    "desmarque Abastecer desde producción genérica en la línea y deje su precio unitario en 0. "
+                    "Para una venta comercial que consuma stock genérico, desmarque Producción genérica en el pedido.",
+                    product=product.display_name))
+            if not order.company_id.step_nursery_company:
+                raise ValidationError(_("Abastecer desde producción genérica solo está disponible para empresas de vivero. Desmarque la opción en la línea %(product)s.", product=product.display_name))
+            if not product.is_storable or product.tracking != "lot":
+                raise ValidationError(_("Abastecer desde producción genérica: configure %(product)s como almacenable y con seguimiento por lotes en su ficha de Inventario, o desmarque la opción en la línea.", product=product.display_name))
+            if order.warehouse_id.delivery_steps != "ship_only":
+                raise ValidationError(_("Abastecer desde producción genérica: el almacén %(warehouse)s debe tener entregas directas en un paso (Inventario → Configuración → Almacenes). Seleccione un almacén compatible o desmarque la opción en %(product)s.", warehouse=order.warehouse_id.display_name, product=product.display_name))
             if order.state == "sale" and not (order.step_nursery_market_id or order.partner_id.step_export_market_id):
                 raise ValidationError(_("Indique el mercado del pedido para consumir producción genérica."))
 
