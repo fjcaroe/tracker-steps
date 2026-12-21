@@ -18,9 +18,10 @@ Informar el avance y el resultado con evidencia, sin convertir el aviso en una
 solicitud de permiso.
 
 - El ambiente objetivo sale del pedido o del ticket y sus comentarios vigentes.
-  Si no está indicado, probar y desplegar primero en Desarrollo o Demo; no
-  asumir que «desplegar» significa Producción. Una petición explícita de
-  Producción autoriza también ese despliegue tras las verificaciones técnicas.
+  Para tickets urgentes, seguir la regla de Producción en `AGENTS.md`. En los
+  demás casos, si no se indica el ambiente, probar y desplegar primero en
+  Desarrollo o Demo. Una petición explícita de Producción autoriza también ese
+  despliegue tras las verificaciones técnicas.
 - Antes de publicar, comprobar destino, rama y versión, pruebas relevantes,
   respaldo recuperable y ausencia de otro upgrade sobre la misma base. Después,
   verificar servicio, logs y flujo funcional. Corregir o revertir si falla.
