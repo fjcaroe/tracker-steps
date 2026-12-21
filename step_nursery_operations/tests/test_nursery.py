@@ -897,6 +897,80 @@ class TestNursery(TransactionCase):
         self.assertTrue(created.picked and created.manual_consumption)
         self.assertEqual(len(order.move_raw_ids.filtered(lambda m: m.product_id == output)), 1)
 
+    def test_fertigation_uses_native_ots_locations_and_proportional_consumption(self):
+        center = self.env["mrp.workcenter"].create({"name": "QA Fertirriego", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "Riego y fertilización", "workcenter_id": center.id, "bom_id": self.bom.id,
+            "step_nursery_days": 2, "step_nursery_fertigation_stage": True,
+        })
+        self.cycle.operation_ids = operation
+        sector = self.env["step.agriculture.irrigation.sector"].create({
+            "name": "QA Sector de riego 1", "company_id": self.company.id,
+            "step_nursery_greenhouse_id": self.location.id,
+        })
+        benches = self.env["stock.location"].create([{
+            "name": name, "location_id": self.location.id, "company_id": self.company.id,
+            "usage": "internal", "step_nursery_irrigation_sector_id": sector.id,
+        } for name in ("QA Mesón 1", "QA Mesón 2")])
+        orders = self.env["mrp.workorder"]
+        for bench in benches:
+            plan = self._plan(quantity=100)
+            plan.write({"greenhouse_id": self.location.id, "bench_id": bench.id})
+            plan.order_id.action_confirm()
+            plan.action_create_production()
+            plan.production_id.action_confirm()
+            orders |= plan.production_id.workorder_ids
+        kg = self.env.ref("uom.product_uom_kgm")
+        fertilizer = self.env["product.product"].create({
+            "name": "QA Fertilizante", "is_storable": True, "uom_id": kg.id, "uom_po_id": kg.id,
+            "is_bpa": True, "dia_carencia": 3, "hrs_reingreso": 6, "standard_price": 10,
+        })
+        recipe = self.env["step.agriculture.irrigation.recipe"].create({
+            "name": "QA Receta lechuga", "step_nursery_recipe": True, "step_nursery_company_id": self.company.id,
+            "step_nursery_species_id": self.species.id,
+            "line_ids": [Command.create({"step_nursery_product_id": fertilizer.id, "step_nursery_dose_1000": 2.5})],
+        })
+        equipment = self.env["maintenance.equipment"].create({
+            "name": "QA Equipo de riego", "company_id": self.company.id, "step_nursery_irrigation_equipment": True,
+            "step_nursery_hourly_cost": 100,
+        })
+        applied = fields.Datetime.now() - timedelta(minutes=5)
+        irrigation = self.env["step.agriculture.irrigation"].create({
+            "name": "QA Riego conjunto", "company_id": self.company.id, "step_nursery_fertigation": True,
+            "step_nursery_recipe_id": recipe.id, "slo_riego": False, "step_nursery_applied_at": applied,
+            "step_nursery_equipment_id": equipment.id, "step_nursery_equipment_hours": 2,
+            "water_ids": [Command.create({"step_nursery_bench_id": bench.id, "step_nursery_workorder_id": order.id,
+                                           "litros_de_agua": liters}) for bench, order, liters in zip(benches, orders, (400, 600))],
+            "product_ids": [Command.create({"step_nursery_product_id": fertilizer.id, "dosis_x_1000_lt": 2.5})],
+        })
+        self.assertTrue(all(order.step_nursery_fertigation_stage for order in orders))
+        self.assertEqual(irrigation.step_nursery_liters, 1000)
+        irrigation.action_nursery_execute_irrigation()
+        irrigation.action_nursery_execute_irrigation()
+        self.assertEqual(irrigation.state, "status2")
+        self.assertEqual(irrigation.product_ids.cantidad_producto, 2.5)
+        self.assertEqual(len(irrigation.step_nursery_material_move_ids), 2)
+        self.assertEqual(sorted(irrigation.step_nursery_material_move_ids.mapped("quantity")), [1, 1.5])
+        self.assertTrue(all(irrigation.step_nursery_material_move_ids.mapped("picked")))
+        self.assertEqual(sum(orders.mapped("step_nursery_irrigation_liters")), 1000)
+        self.assertEqual(sum(orders.mapped("step_nursery_machine_cost")), 200)
+        self.assertEqual(irrigation.step_nursery_withholding_until, applied + timedelta(days=3))
+        self.assertEqual(irrigation.step_nursery_reentry_until, applied + timedelta(hours=6))
+        events = self.env["step.nursery.event"].search([("step_nursery_irrigation_water_id", "in", irrigation.water_ids.ids)])
+        self.assertEqual(len(events), 4)
+        self.assertEqual(sum(events.filtered(lambda event: event.kind == "fertilizing").mapped("quantity")), 2.5)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            irrigation.water_ids[0].litros_de_agua = 50
+        plain = self.env["step.agriculture.irrigation"].create({
+            "name": "QA Solo agua", "company_id": self.company.id, "step_nursery_fertigation": True,
+            "slo_riego": True, "step_nursery_applied_at": applied,
+            "water_ids": [Command.create({"step_nursery_bench_id": benches[0].id,
+                                            "step_nursery_workorder_id": orders[0].id, "litros_de_agua": 100})],
+        })
+        plain.action_nursery_execute_irrigation()
+        self.assertFalse(plain.step_nursery_material_move_ids)
+        self.assertEqual(orders[0].step_nursery_irrigation_liters, 500)
+
     def _stage_output_consumption(self, demand=400):
         kg = self.env.ref("uom.product_uom_kgm")
         category = self.env["product.category"].create({"name": "QA FIFO intermedio", "property_cost_method": "fifo"})

@@ -233,7 +233,7 @@ class NurseryWorkorderCosts(models.Model):
 
     @api.depends("move_raw_ids.step_nursery_actual_material_cost", "move_raw_ids.product_id.step_nursery_raw_output",
                  "time_ids.step_nursery_employee_cost", "step_nursery_stage_output_ids.step_nursery_equipment_total",
-                 "step_nursery_finished_output_ids.step_nursery_equipment_total", "step_nursery_other_cost_ids.amount", "step_nursery_planned_start", "step_nursery_planned_end",
+                 "step_nursery_finished_output_ids.step_nursery_equipment_total", "step_nursery_irrigation_event_ids.step_nursery_equipment_total", "step_nursery_other_cost_ids.amount", "step_nursery_planned_start", "step_nursery_planned_end",
                  "workcenter_id.step_nursery_cost_center_id", "production_id.step_nursery_batch_allocation_ids.amount",
                  "production_id.step_nursery_batch_allocation_ids.allocation_id.run_state")
     def _compute_nursery_stage_costs(self):
@@ -243,7 +243,7 @@ class NurseryWorkorderCosts(models.Model):
             order.step_nursery_component_cost = sum((moves - raw).mapped("step_nursery_actual_material_cost"))
             order.step_nursery_raw_cost = sum(raw.mapped("step_nursery_actual_material_cost"))
             order.step_nursery_personnel_cost = sum(order.time_ids.mapped("step_nursery_employee_cost"))
-            outputs = order.step_nursery_stage_output_ids | order.step_nursery_finished_output_ids
+            outputs = order.step_nursery_stage_output_ids | order.step_nursery_finished_output_ids | order.step_nursery_irrigation_event_ids
             order.step_nursery_machine_cost = sum(outputs.mapped("step_nursery_equipment_total"))
             if not outputs.filtered("step_nursery_equipment_id") and not order.time_ids.filtered("step_nursery_contract_found"):
                 order.step_nursery_machine_cost = super(NurseryWorkorderCosts, order)._cal_cost()
