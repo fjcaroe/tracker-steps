@@ -34,6 +34,14 @@ class StockLocation(models.Model):
         "step.agriculture.irrigation.sector", string="Sector de riego", check_company=True, ondelete="restrict",
     )
     step_nursery_irrigation_valve_id = fields.Many2one("step.agriculture.irrigation.valve", string="Válvula de riego", ondelete="restrict")
+    step_nursery_irrigation_water_ids = fields.One2many("step.agriculture.irrigation.water", "step_nursery_bench_id")
+    step_nursery_reentry_until = fields.Datetime(string="Reingreso permitido desde", compute="_compute_nursery_reentry")
+
+    @api.depends("step_nursery_irrigation_water_ids.irrigation_id.step_nursery_reentry_until")
+    def _compute_nursery_reentry(self):
+        for location in self:
+            applications = location.step_nursery_irrigation_water_ids.irrigation_id.filtered(lambda row: row.state in ("status2", "status3"))
+            location.step_nursery_reentry_until = max(filter(None, applications.mapped("step_nursery_reentry_until")), default=False)
 
     @api.constrains("step_nursery_irrigation_sector_id", "step_nursery_irrigation_valve_id", "location_id", "company_id", "usage")
     def _check_nursery_irrigation_sector(self):
@@ -57,6 +65,18 @@ class NurseryOperation(models.Model):
     _inherit = "mrp.routing.workcenter"
 
     step_nursery_fertigation_stage = fields.Boolean(string="Etapa de riego y fertilización")
+
+
+class NurseryProduction(models.Model):
+    _inherit = "mrp.production"
+
+    step_nursery_withholding_until = fields.Datetime(string="Carencia hasta", compute="_compute_nursery_withholding")
+
+    @api.depends("workorder_ids.step_nursery_irrigation_line_ids.irrigation_id.step_nursery_withholding_until")
+    def _compute_nursery_withholding(self):
+        for production in self:
+            applications = production.workorder_ids.step_nursery_irrigation_line_ids.irrigation_id.filtered(lambda row: row.state in ("status2", "status3"))
+            production.step_nursery_withholding_until = max(filter(None, applications.mapped("step_nursery_withholding_until")), default=False)
 
 
 class NurseryWorkorder(models.Model):
