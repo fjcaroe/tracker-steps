@@ -910,6 +910,82 @@ class TestNursery(TransactionCase):
         self.assertTrue(created.picked and created.manual_consumption)
         self.assertEqual(len(order.move_raw_ids.filtered(lambda m: m.product_id == output)), 1)
 
+    def test_foliar_bpa_application_consumes_native_order_and_exports_book(self):
+        import base64
+        from io import BytesIO
+        from zipfile import ZipFile
+
+        self.company.step_nursery_company = True
+        self.env.user.write({"groups_id": [Command.link(self.env.ref("step_nursery_operations.group_nursery_manager").id)]})
+        center = self.env["mrp.workcenter"].create({"name": "QA Aplicaciones", "company_id": self.company.id})
+        operation = self.env["mrp.routing.workcenter"].create({
+            "name": "QA Fitosanitario", "workcenter_id": center.id, "bom_id": self.bom.id,
+            "step_nursery_days": 2, "step_nursery_foliar_stage": True,
+        })
+        self.cycle.operation_ids = operation
+        bench = self.env["stock.location"].create({
+            "name": "QA Mesón foliar", "location_id": self.location.id, "company_id": self.company.id,
+            "usage": "internal", "step_nursery_area_m2": 100,
+        })
+        plan = self._plan(quantity=100)
+        plan.write({"greenhouse_id": self.location.id, "bench_id": bench.id})
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        plan.production_id.action_confirm()
+        order = plan.production_id.workorder_ids.filtered("step_nursery_foliar_stage")
+        self.assertEqual(len(order), 1)
+        employee = self.env["hr.employee"].create({"name": "QA Aplicador", "company_id": self.company.id})
+        method = self.env["step.agriculture.application.method"].create({"name": "QA Foliar"})
+        app_type = self.env["step.agriculture.application.type"].create({"name": "QA Plagas"})
+        pest = self.env["step.agriculture.pest"].create({"name": "QA Objetivo"})
+        ingredient = self.env["step.agriculture.active.ingredient"].create({"name": "QA Ingrediente"})
+        aptitude = self.env["step.agriculture.pesticide.aptitude"].create({"name": "QA Aptitud"})
+        kg = self.env.ref("uom.product_uom_kgm")
+        product = self.env["product.product"].create({
+            "name": "QA Insumo fitosanitario", "is_storable": True, "is_bpa": True, "uom_id": kg.id,
+            "uom_po_id": kg.id, "dia_carencia": 2, "hrs_reingreso": 4, "agriculture_us_withholding_days": 3,
+            "agriculture_active_ingredient_id": ingredient.id, "registration_aptitude_id": aptitude.id,
+        })
+        start = fields.Datetime.now() - timedelta(days=1, hours=1)
+        end = start + timedelta(hours=1)
+        values = {
+            "name": "QA Aplicación foliar", "step_nursery_foliar": True, "company_id": self.company.id,
+            "step_nursery_workorder_id": order.id, "step_nursery_bench_id": bench.id,
+            "especie_1_id": self.species.id, "step_nursery_season_id": self.season.id,
+            "forma_de_aplicar_id": method.id, "tipo_de_aplicacin_id": app_type.id,
+            "objetivo_aplicacin_id": pest.id, "step_nursery_recommended_by_id": employee.id,
+            "step_nursery_recommended_on": start.date() - timedelta(days=1), "trabajador_id": employee.id,
+            "step_nursery_started_at": start, "step_nursery_finished_at": end,
+            "total_hectreas": .01, "step_nursery_water_liters": 100,
+            "product_ids": [Command.create({"step_nursery_product_id": product.id, "dosis_100_lts": .25, "step_nursery_actual_qty": .3})],
+        }
+        app = self.env["step.agriculture.application"].create(values)
+        app.action_nursery_execute_foliar()
+        app.action_nursery_execute_foliar()
+        self.assertEqual(app.state, "status2")
+        self.assertEqual(len(app.step_nursery_material_move_ids), 1)
+        self.assertAlmostEqual(app.step_nursery_material_move_ids.quantity, .3)
+        self.assertEqual(app.step_nursery_material_move_ids.workorder_id, order)
+        self.assertEqual(app.product_ids.step_nursery_ingredient_id, ingredient)
+        self.assertEqual(app.step_nursery_reentry_until, end + timedelta(hours=4))
+        self.assertEqual(app.step_nursery_withholding_until, end + timedelta(days=3))
+        self.assertEqual(plan.production_id.step_nursery_withholding_until, app.step_nursery_withholding_until)
+        self.assertEqual(bench.step_nursery_reentry_until, app.step_nursery_reentry_until)
+        with self.assertRaises(ValidationError):
+            app.product_ids.step_nursery_actual_qty = .5
+        with self.assertRaises(ValidationError):
+            app.state = "status1"
+        book = self.env["step.nursery.field.book"].create({
+            "company_id": self.company.id, "date_from": app.date, "date_to": app.date, "book": "foliar",
+        })
+        headers, rows = book._foliar_data()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][headers.index("Orden de trabajo")], order.step_nursery_reference)
+        self.assertEqual(rows[0][headers.index("Cantidad producto total")], .3)
+        book.action_export()
+        with ZipFile(BytesIO(base64.b64decode(book.file_data))) as archive:
+            self.assertIn(b"QA Aplicador", archive.read("xl/sharedStrings.xml"))
+
     def test_fertigation_uses_native_ots_locations_and_proportional_consumption(self):
         center = self.env["mrp.workcenter"].create({"name": "QA Fertirriego", "company_id": self.company.id})
         operation = self.env["mrp.routing.workcenter"].create({
@@ -965,6 +1041,15 @@ class TestNursery(TransactionCase):
         self.assertEqual(irrigation.state, "status2")
         self.assertEqual(irrigation.fecha_aplicacin, applied.date() - timedelta(days=1))
         self.assertEqual(irrigation.product_ids.cantidad_producto, 2.5)
+        self.company.step_nursery_company = True
+        self.env.user.write({"groups_id": [Command.link(self.env.ref("step_nursery_operations.group_nursery_operator").id)]})
+        book = self.env["step.nursery.field.book"].new({
+            "company_id": self.company.id, "date_from": irrigation.fecha_aplicacin,
+            "date_to": irrigation.fecha_aplicacin, "book": "fertigation",
+        })
+        headers, rows = book._fertigation_data()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(sorted(row[headers.index("Cantidad real aplicada")] for row in rows), [1, 1.5])
         self.assertEqual(len(irrigation.step_nursery_material_move_ids), 2)
         self.assertEqual(sorted(irrigation.step_nursery_material_move_ids.mapped("quantity")), [1, 1.5])
         self.assertTrue(all(irrigation.step_nursery_material_move_ids.mapped("picked")))

@@ -96,6 +96,37 @@ class NurseryWorkorder(models.Model):
             order.step_nursery_irrigation_liters = sum(order.step_nursery_irrigation_line_ids.filtered(
                 lambda line: line.irrigation_id.state in ("status2", "status3")).mapped("litros_de_agua"))
 
+    def _nursery_register_bpa_material(self, product, lot, quantity, source_values):
+        self.ensure_one()
+        order = self
+        production = order.production_id
+        values = production._get_move_raw_values(product, quantity, product.uom_id, operation_id=order.operation_id.id)
+        values.update({"workorder_id": order.id, "manual_consumption": True, **source_values})
+        # The BPA document is the source of actual consumption on the OT. A
+        # planned component is decreased so it cannot be charged a second time.
+        remaining = quantity
+        pending = order._step_offline_components().filtered(lambda move: move.product_id == product
+            and not move._step_seed_custody() and not move.step_nursery_irrigation_id and not move.step_nursery_foliar_id)
+        for move in pending:
+            requested = product.uom_id._compute_quantity(remaining, move.product_uom)
+            reduction = min(move.product_uom_qty, requested)
+            move._do_unreserve()
+            move.product_uom_qty -= reduction
+            remaining -= move.product_uom._compute_quantity(reduction, product.uom_id)
+            if remaining <= 0:
+                break
+        native = self.env["stock.move"].create(values)
+        native._action_confirm(merge=False)
+        if product.tracking != "none":
+            native._do_unreserve()
+            reserved = native._update_reserved_quantity(quantity, production.location_src_id, lot_id=lot)
+            if (float_compare(reserved, quantity, precision_rounding=product.uom_id.rounding) != 0
+                    or any(move_line.lot_id != lot for move_line in native.move_line_ids.filtered("quantity"))):
+                raise UserError(_("No hay suficiente existencia libre del lote seleccionado para %s.") % product.display_name)
+        else:
+            native.quantity = quantity
+        native.picked = True
+
     def _nursery_allocation_share(self, line):
         run = line.allocation_id.run_id
         if not line.allocation_id.step_nursery_fertigation_allocation:
@@ -233,6 +264,11 @@ class Irrigation(models.Model):
             if recipe.step_nursery_species_id and water.step_nursery_workorder_id.production_id.step_nursery_plan_ids.cycle_id.species_id != recipe.step_nursery_species_id:
                 raise ValidationError(_("La especie de la receta debe coincidir con la orden de fabricación."))
         self.product_ids._check_nursery_product()
+        self.water_ids._check_field_book_details()
+        if self.step_nursery_recommended_by_id and self.step_nursery_recommended_by_id.company_id != self.company_id:
+            raise ValidationError(_("Seleccione un responsable de la misma empresa."))
+        if self.step_nursery_recommended_on and self.step_nursery_recommended_on > self._nursery_application_date():
+            raise ValidationError(_("La recomendación debe ser anterior o igual a la aplicación."))
         if self.step_nursery_parent_cost_id:
             applied_date = self._nursery_application_date()
             week = applied_date - timedelta(days=applied_date.weekday())
@@ -286,6 +322,8 @@ class Irrigation(models.Model):
                 raise ValidationError(_("La dosis total de %s es inferior a la precisión de su unidad de medida.") % product.display_name)
             line.with_context(nursery_fertigation_execution=_EXECUTE).write({
                 "producto_id": product.product_tmpl_id.id, "cantidad_producto": total, "litros_mezcla": self.step_nursery_liters,
+                "step_nursery_ingredient_id": product.agriculture_active_ingredient_id.id,
+                "step_nursery_aptitude_id": product.registration_aptitude_id.id,
             })
             previous = 0.0
             for order, liters in sorted(liters_by_order.items(), key=lambda pair: pair[0].id):
@@ -314,34 +352,8 @@ class Irrigation(models.Model):
 
     def _register_nursery_material(self, order, line, quantity):
         product = line.step_nursery_product_id
-        production = order.production_id
-        values = production._get_move_raw_values(product, quantity, product.uom_id, operation_id=order.operation_id.id)
-        values.update({"workorder_id": order.id, "manual_consumption": True, "step_nursery_irrigation_id": self.id})
-        # The irrigation document is the source of actual consumption on the OT. A
-        # planned component is decreased so it cannot be charged a second time.
-        remaining = quantity
-        pending = order._step_offline_components().filtered(lambda move: move.product_id == product
-            and not move._step_seed_custody() and not move.step_nursery_irrigation_id)
-        for move in pending:
-            requested = product.uom_id._compute_quantity(remaining, move.product_uom)
-            reduction = min(move.product_uom_qty, requested)
-            move._do_unreserve()
-            move.product_uom_qty -= reduction
-            remaining -= move.product_uom._compute_quantity(reduction, product.uom_id)
-            if remaining <= 0:
-                break
-        native = self.env["stock.move"].create(values)
-        native._action_confirm(merge=False)
-        if product.tracking != "none":
-            native._do_unreserve()
-            reserved = native._update_reserved_quantity(quantity, production.location_src_id, lot_id=line.step_nursery_lot_id)
-            if (float_compare(reserved, quantity, precision_rounding=product.uom_id.rounding) != 0
-                    or any(move_line.lot_id != line.step_nursery_lot_id for move_line in native.move_line_ids.filtered("quantity"))):
-                raise UserError(_("No hay suficiente existencia libre del lote seleccionado para %s.") % product.display_name)
-        else:
-            native.quantity = quantity
-        native.picked = True
-
+        order._nursery_register_bpa_material(product, line.step_nursery_lot_id, quantity,
+                                             {"step_nursery_irrigation_id": self.id})
 
 class IrrigationWater(models.Model):
     _inherit = "step.agriculture.irrigation.water"

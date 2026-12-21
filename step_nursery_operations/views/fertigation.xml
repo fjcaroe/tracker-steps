@@ -130,7 +130,7 @@
         <field name="name">mrp.workorder.nursery.fertigation</field><field name="model">mrp.workorder</field>
         <field name="inherit_id" ref="view_nursery_workorder_cost_detail"/>
         <field name="arch" type="xml"><xpath expr="//page[@name='components']" position="after">
-            <page string="Fertirriego" invisible="not step_is_nursery_manufacturing or not step_nursery_fertigation_stage">
+            <page name="nursery_fertigation" string="Fertirriego" invisible="not step_is_nursery_manufacturing or not step_nursery_fertigation_stage">
                 <group><field name="step_nursery_fertigation_stage" invisible="1"/><field name="step_nursery_irrigation_liters"/></group>
                 <field name="step_nursery_irrigation_line_ids" readonly="1"><list><field name="irrigation_id"/><field name="step_nursery_bench_id"/><field name="step_nursery_sector_snapshot_id"/><field name="litros_de_agua"/><field name="step_nursery_share"/><field name="cost_center_id"/></list></field>
             </page>

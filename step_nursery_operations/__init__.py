@@ -31,3 +31,5 @@ from . import home_dashboard
 from . import workorder_costs
 from . import finished_output
 from . import fertigation
+from . import nursery_bpa
+from . import field_book

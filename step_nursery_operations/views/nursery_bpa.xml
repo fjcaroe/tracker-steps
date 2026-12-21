@@ -1,0 +1,212 @@
+<odoo>
+    <record id="view_nursery_operation_foliar" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.nursery.foliar</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="inherit_id" ref="view_nursery_operation_fertigation"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_fertigation_stage" position="after">
+                <field name="step_nursery_foliar_stage" groups="step_nursery_operations.group_nursery_manager"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_stage_list_foliar" model="ir.ui.view">
+        <field name="name">mrp.routing.workcenter.nursery.list.foliar</field>
+        <field name="model">mrp.routing.workcenter</field>
+        <field name="inherit_id" ref="view_nursery_recipe_stage_list"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_days" position="after">
+                <field name="step_nursery_foliar_stage"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_foliar_list" model="ir.ui.view">
+        <field name="name">step.agriculture.application.nursery.list</field>
+        <field name="model">step.agriculture.application</field>
+        <field name="arch" type="xml">
+            <list string="Aplicaciones fitosanitarias">
+                <field name="name"/><field name="step_nursery_started_at"/><field name="step_nursery_workorder_id"/>
+                <field name="step_nursery_production_id"/><field name="step_nursery_bench_id"/>
+                <field name="especie_1_id"/><field name="objetivo_aplicacin_id"/>
+                <field name="trabajador_id"/><field name="step_nursery_water_liters"/>
+                <field name="step_nursery_withholding_until"/><field name="state" widget="badge"/>
+                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_foliar_form" model="ir.ui.view">
+        <field name="name">step.agriculture.application.nursery.form</field>
+        <field name="model">step.agriculture.application</field>
+        <field name="arch" type="xml">
+            <form string="Aplicación fitosanitaria" duplicate="0">
+                <header>
+                    <button name="action_nursery_execute_foliar" type="object" string="Registrar aplicación" class="oe_highlight" invisible="state != 'status1'" groups="step_nursery_operations.group_nursery_operator"/>
+                    <field name="state" widget="statusbar" statusbar_visible="status1,status2"/>
+                </header>
+                <sheet>
+                    <field name="step_nursery_foliar" invisible="1"/>
+                    <group>
+                        <group>
+                            <field name="name" readonly="state != 'status1'"/>
+                            <field name="company_id" required="1" readonly="state != 'status1'" domain="[('step_nursery_company','=',True)]"/>
+                            <field name="step_nursery_workorder_id" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id),('step_nursery_foliar_stage','=',True),('state','not in',['done','cancel']),('production_id.state','in',['confirmed','progress','to_close'])]" options="{'no_create':True}"/>
+                            <field name="step_nursery_production_id"/>
+                            <field name="step_nursery_available_location_ids" invisible="1"/>
+                            <field name="step_nursery_bench_id" required="1" readonly="state != 'status1'" domain="[('id','in',step_nursery_available_location_ids)]" options="{'no_create':True}"/>
+                            <field name="sector_id" readonly="1"/>
+                            <field name="especie_1_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
+                            <field name="step_nursery_variety_id" readonly="state != 'status1'" domain="[('especie_id','=',especie_1_id)]" options="{'no_create':True}"/>
+                            <field name="step_nursery_season_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
+                        </group>
+                        <group>
+                            <field name="step_nursery_started_at" required="1" readonly="state != 'status1'"/>
+                            <field name="step_nursery_finished_at" required="1" readonly="state != 'status1'"/>
+                            <field name="forma_de_aplicar_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
+                            <field name="tipo_de_aplicacin_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
+                            <field name="objetivo_aplicacin_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
+                            <field name="step_nursery_phenological_id" readonly="state != 'status1'" options="{'no_create':True}"/>
+                            <field name="total_hectreas" string="Superficie aplicada (ha)" required="1" readonly="state != 'status1'"/>
+                            <field name="step_nursery_water_liters" required="1" readonly="state != 'status1'"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Productos">
+                            <field name="product_ids" readonly="state != 'status1'">
+                                <list editable="bottom">
+                                    <field name="step_nursery_product_id" required="1" domain="[('is_bpa','=',True),('type','=','consu'),('company_id','in',[False,parent.company_id])]" options="{'no_create':True}"/>
+                                    <field name="step_nursery_tracking" column_invisible="1"/>
+                                    <field name="step_nursery_lot_id" required="step_nursery_tracking != 'none'" domain="[('product_id','=',step_nursery_product_id),('company_id','=',parent.company_id)]" options="{'no_create':True}"/>
+                                    <field name="objetivo_plaga_id" optional="show" options="{'no_create':True}"/>
+                                    <field name="dosis_100_lts" required="1"/>
+                                    <field name="step_nursery_actual_qty" required="1"/><field name="step_nursery_uom_id"/>
+                                    <field name="step_nursery_ingredient_id" optional="hide"/><field name="step_nursery_aptitude_id" optional="hide"/>
+                                    <field name="step_nursery_reentry_hours" optional="hide"/><field name="step_nursery_restrictive_days" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Responsables y equipo">
+                            <group>
+                                <group><field name="step_nursery_recommended_by_id" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
+                                    <field name="step_nursery_recommended_on" required="1" readonly="state != 'status1'"/>
+                                    <field name="trabajador_id" string="Aplicador" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
+                                    <field name="step_nursery_doser_id" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
+                                </group>
+                                <group><field name="step_nursery_equipment_id" readonly="state != 'status1'" domain="[('company_id','in',[False,company_id])]" options="{'no_create':True}"/>
+                                    <field name="step_nursery_weather" readonly="state != 'status1'"/>
+                                    <field name="viento_kmhr" readonly="state != 'status1'"/><field name="t_ambiente" readonly="state != 'status1'"/>
+                                    <field name="humedad" readonly="state != 'status1'"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="BPA y restricciones">
+                            <group><field name="step_nursery_reentry_until"/><field name="step_nursery_withholding_until"/></group>
+                            <field name="notes"/>
+                        </page>
+                        <page string="Consumos OT">
+                            <field name="step_nursery_material_move_ids" readonly="1">
+                                <list><field name="workorder_id"/><field name="product_id"/><field name="quantity"/><field name="product_uom"/></list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+    <record id="action_nursery_foliar" model="ir.actions.act_window">
+        <field name="name">Aplicaciones fitosanitarias</field><field name="res_model">step.agriculture.application</field>
+        <field name="view_mode">list,form</field><field name="domain">[('step_nursery_foliar','=',True)]</field>
+        <field name="context">{'default_step_nursery_foliar':True}</field>
+        <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'list','view_id':ref('view_nursery_foliar_list')}),(0,0,{'view_mode':'form','view_id':ref('view_nursery_foliar_form')})]"/>
+    </record>
+    <record id="view_nursery_workorder_foliar" model="ir.ui.view">
+        <field name="name">mrp.workorder.nursery.foliar</field><field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_workorder_fertigation"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='nursery_fertigation']" position="after">
+                <page string="Aplicaciones fitosanitarias" invisible="not step_is_nursery_manufacturing or not step_nursery_foliar_stage">
+                    <field name="step_nursery_foliar_stage" invisible="1"/>
+                    <field name="step_nursery_foliar_ids" readonly="1" context="{'form_view_ref':'step_nursery_operations.view_nursery_foliar_form'}">
+                        <list><field name="name"/><field name="step_nursery_started_at"/><field name="step_nursery_bench_id"/><field name="objetivo_aplicacin_id"/><field name="state"/><field name="step_nursery_withholding_until"/></list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="rule_nursery_foliar_company" model="ir.rule">
+        <field name="name">Aplicaciones de vivero: empresa autorizada</field>
+        <field name="model_id" ref="step_agriculture_records.model_step_agriculture_application"/>
+        <field name="domain_force">['|', ('step_nursery_foliar','=',False), ('company_id','in',company_ids)]</field>
+    </record>
+    <record id="rule_nursery_foliar_product_company" model="ir.rule">
+        <field name="name">Productos de aplicación de vivero: empresa autorizada</field>
+        <field name="model_id" ref="step_agriculture_records.model_step_agriculture_application_product"/>
+        <field name="domain_force">['|', ('application_id.step_nursery_foliar','=',False), ('application_id.company_id','in',company_ids)]</field>
+    </record>
+    <record id="view_nursery_field_book_form" model="ir.ui.view">
+        <field name="name">step.nursery.field.book.form</field><field name="model">step.nursery.field.book</field>
+        <field name="arch" type="xml">
+            <form string="Cuaderno de campo BPA">
+                <group><field name="company_id" domain="[('step_nursery_company','=',True)]"/>
+                    <field name="book"/><field name="date_from"/><field name="date_to"/>
+                </group>
+                <p>Exporta los registros ejecutados del período. Los datos históricos que no fueron registrados se muestran vacíos.</p>
+                <footer><button name="action_export" type="object" string="Descargar Excel" class="btn-primary"/><button string="Cerrar" special="cancel" class="btn-secondary"/></footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_nursery_field_book" model="ir.actions.act_window">
+        <field name="name">Cuaderno de campo BPA</field><field name="res_model">step.nursery.field.book</field>
+        <field name="view_mode">form</field><field name="view_id" ref="view_nursery_field_book_form"/><field name="target">new</field>
+    </record>
+    <record id="view_nursery_fertigation_field_book" model="ir.ui.view">
+        <field name="name">step.agriculture.irrigation.nursery.field.book</field><field name="model">step.agriculture.irrigation</field>
+        <field name="inherit_id" ref="view_nursery_fertigation_form"/>
+        <field name="arch" type="xml">
+            <field name="responsaable_id" position="after">
+                <field name="step_nursery_recommended_by_id" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
+                <field name="step_nursery_recommended_on" readonly="state != 'status1'"/>
+                <field name="tipo_de_aplicacin_id" readonly="state != 'status1'" options="{'no_create':True}"/>
+                <field name="step_nursery_objective_id" readonly="state != 'status1'" options="{'no_create':True}"/>
+            </field>
+            <xpath expr="//field[@name='water_ids']/list/field[@name='litros_de_agua']" position="after">
+                <field name="step_nursery_area_ha" optional="show"/>
+                <field name="step_nursery_variety_id" optional="hide" options="{'no_create':True}"/>
+            </xpath>
+        </field>
+    </record>
+    <menuitem id="menu_nursery_foliar" name="Aplicaciones fitosanitarias" parent="menu_nursery_operations" action="action_nursery_foliar" groups="group_nursery_operator" sequence="23"/>
+    <menuitem id="menu_nursery_field_book" name="Cuaderno de campo BPA" parent="menu_nursery_operations" action="action_nursery_field_book" groups="group_nursery_operator" sequence="24"/>
+    <menuitem id="menu_nursery_bpa_config" name="Configuraciones de BPA" parent="menu_nursery_configuration" groups="group_nursery_manager" sequence="47"/>
+
+    <record id="action_nursery_bpa_application_method" model="ir.actions.act_window">
+        <field name="name">Forma de aplicación</field><field name="res_model">step.agriculture.application.method</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'list','view_id':ref('step_agriculture_records.view_application_method_list')}),(0,0,{'view_mode':'form','view_id':ref('step_agriculture_records.view_application_method_form')})]"/>
+    </record>
+    <menuitem id="menu_nursery_bpa_application_method" name="Forma de aplicación" parent="menu_nursery_bpa_config" action="action_nursery_bpa_application_method" sequence="10"/>
+    <record id="action_nursery_bpa_application_type" model="ir.actions.act_window">
+        <field name="name">Tipo de Aplicaciones</field><field name="res_model">step.agriculture.application.type</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'list','view_id':ref('step_agriculture_records.view_application_type_list')}),(0,0,{'view_mode':'form','view_id':ref('step_agriculture_records.view_application_type_form')})]"/>
+    </record>
+    <menuitem id="menu_nursery_bpa_application_type" name="Tipo de Aplicaciones" parent="menu_nursery_bpa_config" action="action_nursery_bpa_application_type" sequence="20"/>
+    <record id="action_nursery_bpa_pest" model="ir.actions.act_window">
+        <field name="name">Objetivo o plaga</field><field name="res_model">step.agriculture.pest</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'list','view_id':ref('step_agriculture_records.view_pest_list')}),(0,0,{'view_mode':'form','view_id':ref('step_agriculture_records.view_pest_form')})]"/>
+    </record>
+    <menuitem id="menu_nursery_bpa_pest" name="Objetivo o plaga" parent="menu_nursery_bpa_config" action="action_nursery_bpa_pest" sequence="30"/>
+    <record id="action_nursery_bpa_phenological_stage" model="ir.actions.act_window">
+        <field name="name">Estado Fenológico</field><field name="res_model">step.agriculture.phenological.stage</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'list','view_id':ref('step_agriculture_records.view_phenological_stage_list')}),(0,0,{'view_mode':'form','view_id':ref('step_agriculture_records.view_phenological_stage_form')})]"/>
+    </record>
+    <menuitem id="menu_nursery_bpa_phenological_stage" name="Estado Fenológico" parent="menu_nursery_bpa_config" action="action_nursery_bpa_phenological_stage" sequence="40"/>
+    <record id="action_nursery_bpa_active_ingredient" model="ir.actions.act_window">
+        <field name="name">Sustancia activa</field><field name="res_model">step.agriculture.active.ingredient</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5,0,0),(0,0,{'view_mode':'list','view_id':ref('step_agriculture_records.view_active_ingredient_list')}),(0,0,{'view_mode':'form','view_id':ref('step_agriculture_records.view_active_ingredient_form')})]"/>
+    </record>
+    <menuitem id="menu_nursery_bpa_active_ingredient" name="Sustancia activa" parent="menu_nursery_bpa_config" action="action_nursery_bpa_active_ingredient" sequence="50"/>
+    <menuitem id="menu_nursery_bpa_aptitude" name="Aptitud plaguicidas" parent="menu_nursery_bpa_config" action="step_product_bpa.action_aptitudes" sequence="60"/>
+</odoo>
