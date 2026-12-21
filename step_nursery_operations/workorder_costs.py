@@ -13,7 +13,7 @@ class NurseryTimeCost(models.Model):
 
     step_nursery_currency_id = fields.Many2one(related="company_id.currency_id")
     step_nursery_contract_rate = fields.Float(
-        string="Costo hora", digits="Product Price", compute="_compute_nursery_contract_rate", store=True,
+        string="Costo hora", digits=(16, 6), compute="_compute_nursery_contract_rate", store=True,
     )
     step_nursery_contract_found = fields.Boolean(compute="_compute_nursery_contract_rate", store=True)
     step_nursery_employee_cost = fields.Monetary(

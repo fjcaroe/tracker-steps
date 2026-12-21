@@ -1710,6 +1710,52 @@ class TestNursery(TransactionCase):
             model._ingest_offline_event(dict(consumed, id=str(uuid4())))
         self.assertNotIn(wo.state, ("done", "cancel"))
 
+    def test_workorder_weekly_allocation_is_proportional_to_planned_days(self):
+        env = self.env
+        calendar = env.ref("analytic.analytic_plan_projects")
+        account_vals = {"plan_id": calendar.id, "company_id": self.company.id}
+        parent = env["account.analytic.account"].create(dict(account_vals, name="QA Padre OT", step_cost_pool=True))
+        child = env["account.analytic.account"].create(dict(account_vals, name="QA Hijo OT", step_cost_parent_id=parent.id))
+        driver = env["step.sawmill.costing.driver"].create({"name": "QA Días OT", "company_id": self.company.id})
+        env["step.nursery.cost.rule"].create({
+            "parent_id": parent.id, "labor_id": self.seed.product_tmpl_id.id, "driver_id": driver.id,
+        })
+        week = "2026-11-02"
+        env["step.nursery.cost.measure"].create({
+            "week_start": week, "company_id": self.company.id, "center_id": child.id, "driver_id": driver.id, "quantity": 1,
+        })
+        env["account.analytic.line"].create({
+            calendar._column_name(): parent.id, "date": week, "company_id": self.company.id,
+            "amount": -70, "name": "QA Reparto OT", "product_id": self.seed.id,
+        })
+        run = env["step.nursery.cost.run"].create({"parent_id": parent.id, "week_start": week})
+        run.action_preview()
+        run.action_confirm()
+        centers = env["mrp.workcenter"].create([
+            {"name": "QA reparto etapa %s" % index, "company_id": self.company.id}
+            for index in (1, 2)
+        ])
+        steps = env["mrp.routing.workcenter"].create([
+            {"name": center.name, "workcenter_id": center.id, "bom_id": self.bom.id,
+             "step_nursery_days": days, "sequence": sequence}
+            for center, days, sequence in zip(centers, (3, 4), (10, 20))
+        ])
+        self.cycle.write({"operation_ids": [Command.set(steps.ids)], "cycle_days": 7})
+        plan = self._plan(delivery=datetime(2026, 11, 8, 15))
+        plan.order_id.action_confirm()
+        plan.action_create_production()
+        mo = plan.production_id
+        allocation = env["step.nursery.batch.allocation"].create({
+            "run_id": run.id, "center_id": child.id, "company_id": self.company.id,
+            "line_ids": [Command.create({"production_id": mo.id, "weight": 1})],
+        })
+        orders = mo.workorder_ids.sorted(lambda order: order.operation_id.sequence)
+        self.assertEqual(orders.mapped("step_nursery_allocated_cost"), [30, 40])
+        self.assertEqual(mo.step_nursery_unassigned_overhead, 0)
+        self.assertEqual(allocation.line_ids.with_context(nursery_workorder_id=orders[0].id).step_nursery_ot_share, 30)
+        run.action_reverse()
+        self.assertEqual(orders.mapped("step_nursery_allocated_cost"), [0, 0])
+
     def test_registered_workorder_costs_and_finished_stock(self):
         center = self.env["mrp.workcenter"].create({"name": "QA Costeo vivero", "company_id": self.company.id})
         intermediate = self.env["product.product"].create({
@@ -1746,8 +1792,8 @@ class TestNursery(TransactionCase):
             "loss_id": self.env["mrp.workcenter.productivity.loss"].search([("loss_type", "=", "productive")], limit=1).id,
         })
         self.assertTrue(time.step_nursery_contract_found)
-        self.assertAlmostEqual(time.step_nursery_contract_rate, contract.cost_hora)
-        self.assertAlmostEqual(time.step_nursery_employee_cost, contract.cost_hora * 2)
+        self.assertAlmostEqual(time.step_nursery_contract_rate, contract.cost_hora, places=5)
+        self.assertAlmostEqual(time.step_nursery_employee_cost, contract.cost_hora * 2, delta=self.company.currency_id.rounding)
         equipment = self.env["maintenance.equipment"].create({
             "name": "QA Máquina costeo", "company_id": self.company.id, "step_nursery_hourly_cost": 100,
         })
@@ -1759,8 +1805,13 @@ class TestNursery(TransactionCase):
         self.assertEqual(event.step_nursery_actual_rate, 6)
         expense = self.env["step.nursery.workorder.expense"].create({
             "workorder_id": order.id, "product_id": intermediate.id, "quantity": 2, "price_unit": 50,
+            "partner_id": self.customer.id, "reference": "QA-T374-FACTURA",
         })
         self.assertEqual(expense.amount, 100)
+        draft = self.env["account.move"].browse(expense.action_open_vendor_bill()["res_id"])
+        self.assertEqual(expense.action_open_vendor_bill()["res_id"], draft.id)
+        self.assertEqual(draft.state, "draft")
+        self.assertEqual(draft.amount_untaxed, 100)
         seed_lot = self.env["stock.lot"].create({"name": "QA-SEM-REGISTERED", "product_id": self.seed.id, "company_id": self.company.id})
         finished_lot = self.env["stock.lot"].create({"name": "QA-PLT-REGISTERED", "product_id": self.plant.id, "company_id": self.company.id})
         self.env["stock.quant"]._update_available_quantity(self.seed, mo.location_src_id, mo.product_qty, lot_id=seed_lot)

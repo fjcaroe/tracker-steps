@@ -76,6 +76,9 @@ class NurseryFinishedProduction(models.Model):
         quantity = self.step_nursery_finished_recorded_qty
         if float_compare(quantity, 0, precision_rounding=self.product_uom_id.rounding) <= 0:
             raise UserError(_("Registre primero la producción diaria de producto terminado."))
+        self.move_raw_ids.filtered(
+            lambda move: move.picked and move.state not in ("done", "cancel")
+        ).manual_consumption = True
         self.qty_producing = quantity
         self._set_qty_producing()
         return self.button_mark_done()
