@@ -1,8 +1,8 @@
 /* Expand the nursery workorder dialog while preserving the native form and responsive layout. */
-.modal-dialog:has(.o_nursery_workorder_cost_form .o_nursery_workorder_details:not(.o_invisible_modifier)) {
+.modal-dialog:has(.o_field_widget[name="step_nursery_planned_start"]:not(.o_invisible_modifier)) {
     width: 96vw;
     max-width: 1600px;
 }
-.o_nursery_workorder_cost_form .o_form_sheet {
+.o_form_sheet:has(.o_field_widget[name="step_nursery_planned_start"]:not(.o_invisible_modifier)) {
     max-width: 1600px;
 }

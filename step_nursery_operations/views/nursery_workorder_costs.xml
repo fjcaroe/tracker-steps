@@ -37,11 +37,8 @@
         <field name="model">mrp.workorder</field>
         <field name="inherit_id" ref="view_nursery_workorder_stage_output"/>
         <field name="arch" type="xml">
-            <xpath expr="//form" position="attributes">
-                <attribute name="class" add="o_nursery_workorder_cost_form" separator=" "/>
-            </xpath>
             <field name="step_nursery_expected_days" position="after">
-                <field name="step_nursery_planned_start" invisible="not step_is_nursery_manufacturing" class="o_nursery_workorder_details"/>
+                <field name="step_nursery_planned_start" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_planned_end" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_planned_days" invisible="not step_is_nursery_manufacturing"/>
             </field>
