@@ -79,7 +79,9 @@ else:
     assert form_arch.xpath("//page[@name='step_nursery_output']//field[@name='step_nursery_finished_output_ids']")
     cost_order = production.search([("company_id", "=", company.id),
                                    ("step_is_nursery_manufacturing", "=", True),
-                                   ("workorder_ids", "!=", False), ("state", "not in", ["done", "cancel"])], limit=1)
+                                   ("step_nursery_plan_ids.stage_ids", "!=", False),
+                                   ("workorder_ids", "!=", False), ("state", "not in", ["done", "cancel"])],
+                                  order="id", limit=1)
     assert cost_order
     wo = review["mrp.workorder"]
     work_arch = etree.fromstring(wo.get_view(view_id=review.ref("mrp.mrp_production_workorder_form_view_inherit").id,
@@ -140,7 +142,7 @@ env.cr.rollback()
         print("NURSERY_HOME_FORM_OK", flush=True)
 
 
-def browse_copy(conf, db, user, stage, company_id, port):
+def browse_copy(conf, db, user, stage, company_id, port, *, required=CHECKS):
     session(conf, db, user, stage, company_id, port=port)
     proof_path = stage / "home-browser-proof.json"
     ready = stage / "home-browser-port"
@@ -156,7 +158,7 @@ def browse_copy(conf, db, user, stage, company_id, port):
                 assert server.poll() is None, "QA browser server exited"
                 if proof_path.is_file():
                     proof = json.loads(proof_path.read_text())
-                    assert proof["target"] == db and CHECKS <= set(proof["passed"])
+                    assert proof["target"] == db and required <= set(proof["passed"])
                     return proof
                 time.sleep(5)
             raise TimeoutError("Home browser verification was not received")

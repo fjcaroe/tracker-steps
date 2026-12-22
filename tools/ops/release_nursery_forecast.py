@@ -385,6 +385,7 @@ def main():
     parser.add_argument("--order-id", type=int)
     parser.add_argument("--occupancy-only", action="store_true")
     parser.add_argument("--home-review", action="store_true")
+    parser.add_argument("--greenhouse-review", action="store_true", help="Certify and release the guided route with Nursery")
     parser.add_argument("--sales-program-types", action="store_true")
     parser.add_argument("--sales-program-order-id", type=int)
     parser.add_argument("--sales-program-monthly-id", type=int)
@@ -400,9 +401,14 @@ def main():
         location, start, stop = args.occupancy_case
         report_case = (int(location), date.fromisoformat(start).isoformat(), date.fromisoformat(stop).isoformat())
     checks = OCCUPANCY_CHECKS if args.occupancy_only else CHECKS
+    if args.greenhouse_review and not args.home_review:
+        parser.error("--greenhouse-review requires --home-review")
     if args.home_review:
         from check_nursery_home import CHECKS as HOME_CHECKS, browse_copy, session
-        checks = checks | HOME_CHECKS
+        home_checks = HOME_CHECKS | {"nursery_charts", "operational_panel"}
+        if args.greenhouse_review:
+            home_checks |= {"greenhouse_route"}
+        checks = checks | home_checks
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
     assert os.path.ismount("/srv/odoo-data")
@@ -410,7 +416,7 @@ def main():
     validation.mkdir(mode=0o711, exist_ok=True)
     run_id = "nf" + args.commit[:8]
     stage = validation / ("nursery-dev_" + run_id)
-    release_modules = (MODULE,)
+    release_modules = ("step_ecoplantas_greenhouse", MODULE) if args.greenhouse_review else (MODULE,)
     identity = {"company_id": args.company_id, "order_id": args.order_id, "tool_sha256": file_hash(Path(__file__)),
                 "occupancy_check_sha256": file_hash(Path(__file__).with_name("check_nursery_occupancy.py")),
                 "occupancy_only": args.occupancy_only, "occupancy_case": list(report_case) if report_case else None}
@@ -444,6 +450,7 @@ def main():
         checks = checks | {"nursery_location"}
     if args.home_review:
         identity["home_review"] = True
+        identity["greenhouse_review"] = args.greenhouse_review
         identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
         identity["home_browser_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home_ui.cjs"))
 
@@ -468,7 +475,7 @@ def main():
                 if args.nursery_location_slot_id:
                     verify_nursery_location(config, database, user, work, args.company_id, args.nursery_location_slot_id, live=False)
                 if args.home_review:
-                    browse_copy(config, database, user, work, args.company_id, _port)
+                    browse_copy(config, database, user, work, args.company_id, _port, required=home_checks)
                 assert modules(DATABASE) == installed
                 return {"passed": sorted(checks), "source_modules": installed, **identity}
 

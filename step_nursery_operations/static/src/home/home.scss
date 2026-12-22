@@ -1,36 +1,135 @@
 .o_step_nursery_home {
+    $ink: #133f34;
+    $jade: #0b755a;
+    $muted: #546d65;
+    $line: #dce8e2;
+
     width: 100%;
     height: 100%;
     overflow: auto;
-    background: #f3f6f2;
-    color: #183d32;
-
-    .o_step_nursery_home_inner {
-        max-width: 1500px;
-        margin: 0 auto;
-        padding: clamp(16px, 3vw, 36px);
-    }
+    background: #f4f7f5;
+    color: $ink;
+    font-variant-numeric: tabular-nums;
+    button { color: inherit; border: 0; background: none; font-weight: 600; }
+    button:focus-visible { outline: 3px solid #56ae94; outline-offset: 2px; }
+    button:disabled { cursor: default; }
+    h2 { margin: 0; font-size: 1.22rem; font-weight: 700; letter-spacing: -.025em; color: $ink; }
+    .o_step_nursery_home_inner { max-width: 1500px; margin: auto; padding: clamp(12px, 1.8vw, 26px); }
     .o_step_nursery_home_hero {
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 28px;
-        padding: clamp(20px, 4vw, 40px);
-        border-radius: 18px;
-        background: radial-gradient(ellipse at 90% 0%, #39755e, transparent 60%), #173f33;
-        color: #fff;
+        gap: 18px;
+        padding: 26px 32px;
+        border-radius: 16px;
+        background: linear-gradient(95deg, #103b32 0%, #103b32ee 19%, #103b3220 65%, #103b325c),
+            url("/step_nursery_operations/static/src/home/vivero.jpg") center 50% / cover #173f33;
+        color: white;
+        p { margin: 0 0 5px; font-weight: 600; color: #e3f7cb; }
+        h1 { color: #fff; margin: 0; font-size: clamp(1.9rem, 2.55vw, 2.55rem); font-weight: 750; letter-spacing: -.04em; }
+        i { margin-inline-end: 5px; }
     }
-    .o_step_nursery_home_title {
-        display: flex;
-        gap: 16px;
-        align-items: center;
-        img { flex: none; }
-        p { color: #d8ff62; font-weight: 600; margin: 0 0 5px; }
-        h1 { color: #fff; margin: 0; font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 750; letter-spacing: -.035em; }
+    .nh-modes, .nh-toggle {
+        display: inline-flex;
+        gap: 3px;
+        align-items: stretch;
+        padding: 4px;
+        border-radius: 11px;
+        button { padding: 9px 13px; border-radius: 8px; }
+        button:hover { text-decoration: underline; }
+        button[aria-pressed="true"] { background: white; color: $ink; box-shadow: 0 1px 4px #103b321f; }
     }
-    .o_step_nursery_home_error { font-size: .9rem; }
-
+    .nh-modes { background: #10372be6; border: 1px solid #ffffff61; }
+    .nh-toggle { background: #eff4f1; color: $muted; padding: 3px; border-radius: 9px; font-size: .85rem; }
+    .nh-toggle button { padding: 5px 10px; border-radius: 6px; }
+    .o_step_nursery_exec_header, .nh-heading, .o_step_nursery_exec_filters, .o_step_nursery_exec_links {
+        display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    }
+    .o_step_nursery_exec_header { justify-content: space-between; margin: 14px 0 16px; }
+    .nh-heading h2 { font-size: 1.53rem; }
+    .nh-heading button, .nh-reset button { color: $jade; font-size: .9rem; &:hover { text-decoration: underline; } }
+    .nh-heading button { border-left: 1px solid #cddbd5; padding-left: 13px; }
+    .nh-reset { margin: 0 0 12px; }
+    .nh-reset button { padding: 5px 10px; background: #dff1e7; border-radius: 20px; }
+    .o_step_nursery_exec_filters {
+        align-items: flex-end;
+        label { margin: 0; color: $muted; font-size: .8rem; font-weight: 600; }
+        select, input, button { border: 1px solid #cddbd5; border-radius: 8px; height: 36px; background-color: #fff; color: $ink; }
+        select, input { margin-top: 3px; max-width: 210px; font-size: .95rem; }
+        button { background: $jade; color: white; border-color: $jade; padding: 0 18px; &:hover { background: $ink; } }
+    }
+    .o_step_nursery_exec_links button { border: 1px solid #cddbd5; border-radius: 8px; background: white; &:hover { background: #e3f3ec; } }
+    .o_step_nursery_home_card, .o_step_nursery_exec_metrics article {
+        padding: 18px 20px;
+        min-width: 0;
+        background: white;
+        border: 1px solid $line;
+        border-radius: 14px;
+        box-shadow: 0 2px 6px #103b3206;
+    }
+    .o_step_nursery_exec_metrics, .nh-charts, .o_step_nursery_home_grid { display: grid; gap: 14px; margin-bottom: 14px; }
+    .o_step_nursery_exec_metrics {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        article { display: flex; flex-direction: column; padding: 15px 18px; }
+        h3 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: .96rem; font-weight: 600; color: #35584e; }
+        i, .o_step_nursery_home_icon { flex: none; }
+        i { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 9px; background: #ddf4e8; color: $jade; }
+        article:nth-child(2) i { color: #3d67a2; background: #e9f1fd; }
+        article:nth-child(3) i { color: #a16507; background: #fff1d6; }
+        article:nth-child(4) i { color: #795e96; background: #f1edf8; }
+        strong { margin: 7px 0 2px; font-size: clamp(1.6rem, 2vw, 2rem); line-height: 1.25; letter-spacing: -.035em; font-weight: 750; overflow-wrap: anywhere; }
+        article:first-child strong { color: $jade; }
+        .nh-pending { color: $muted; font-weight: 550; }
+        small { margin-top: auto; font-size: .86rem; color: $muted; }
+    }
+    .nh-charts {
+        grid-template-columns: 1.1fr 1fr;
+        article { display: flex; flex-direction: column; }
+        header, footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+        header { margin-bottom: 12px; }
+        footer { border-top: 1px solid #edf2ef; font-size: .83rem; color: $muted; margin-top: 13px; padding-top: 10px; }
+        b { font-weight: 700; }
+        .nh-empty { margin: auto; text-align: center; color: $muted; padding: 38px 10px; }
+    }
+    .nh-bars, .nh-key {
+        button { width: 100%; display: grid; align-items: center; gap: 12px; text-align: start; border-radius: 7px; padding: 9px 6px; }
+        button:enabled:hover { background: #f1f8f5; color: $jade; }
+        .nh-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        b { text-align: end; white-space: nowrap; }
+    }
+    .nh-bars {
+        flex: 1; display: flex; flex-direction: column; justify-content: space-evenly;
+        button { grid-template-columns: 22% 1fr 9em; }
+        .nh-track {
+            position: relative; height: 14px; border-radius: 4px; background: #edf4f0;
+            span { position: absolute; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0e775d, #30aa81); }
+            .nh-credit { background: #c05146; }
+        }
+    }
+    .nh-mix { flex: 1; display: flex; align-items: center; gap: 5%; }
+    .nh-ring {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: clamp(125px, 11vw, 156px);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        div { display: flex; flex-direction: column; justify-content: center; align-items: center; width: 72%; height: 72%; background: white; border-radius: 50%; }
+        b { font-size: 1.35rem; letter-spacing: -.04em; }
+        span { font-size: .85rem; color: $muted; }
+    }
+    .nh-key {
+        flex: 1; min-width: 0;
+        button { grid-template-columns: 10px 1fr auto 4.7em; gap: 9px; }
+        button + button { border-top: 1px solid #edf2ef; }
+        span:nth-child(3) { color: $muted; font-weight: 450; }
+        .nh-dot { width: 10px; height: 10px; border-radius: 50%; }
+    }
+    .nh-help { color: $muted; margin: 0 0 14px; font-size: .88rem; }
+    .nh-help summary { font-weight: 600; cursor: pointer; width: fit-content; }
+    .nh-help p { margin: 6px 0; max-width: 85ch; }
+    .nh-notes { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; margin: 0 0 12px; padding: 9px 14px; border-radius: 9px; background: #fff4dd; color: #77501c; font-size: .88rem; }
     .o_step_nursery_home_grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -38,20 +137,9 @@
         margin-top: 20px;
         align-items: start;
     }
-    .o_step_nursery_home_card {
-        padding: 18px;
-        background: #fff;
-        border: 1px solid #d8e3da;
-        border-radius: 14px;
-        box-shadow: 0 3px 12px #173f3308;
-        h2 {
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            margin: 0 0 12px;
-            font-size: 1.1rem;
-            font-weight: 700;
-        }
+    .o_step_nursery_home_grid {
+        .o_step_nursery_home_icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #e4f5eb; color: $jade; }
+        h2 { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
         ul { padding: 0; margin: 0; list-style: none; }
         li + li { border-top: 1px solid #edf1ed; }
         button {
@@ -70,34 +158,11 @@
             &:focus-visible { outline: 2px solid #2f8068; outline-offset: 2px; border-radius: 6px; }
         }
     }
-    .o_step_nursery_home_icon {
-        display: grid;
-        place-items: center;
-        border-radius: 9px;
-        width: 36px;
-        height: 36px;
-        background: #e6f0e8;
-        color: #215942;
-        flex: none;
-    }
-    @media (max-width: 720px) {
-        .o_step_nursery_home_grid { grid-template-columns: 1fr; }
-        .o_step_nursery_home_title img { width: 42px; height: 42px; }
-    }
-}
-
-.o_step_nursery_executive {
-    margin-top: 20px;
-    .o_step_nursery_exec_header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: end; margin-bottom: 16px; }
-    h2 { font-size: 1.4rem; margin-bottom: 3px; }
-    .o_step_nursery_exec_filters, .o_step_nursery_exec_links { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
-    .o_step_nursery_exec_filters label { font-size: .8rem; font-weight: 600; }
-    .o_step_nursery_exec_metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
-    .o_step_nursery_exec_metrics article { color: #183d32; background: #fff; border: 1px solid #d8e3da; border-radius: 14px; padding: 20px; }
-    h3 { font-size: .95rem; font-weight: 600; }
-    strong { font-size: clamp(1.35rem, 3vw, 2rem); font-variant-numeric: tabular-nums; display: block; margin: 10px 0; }
-    small { color: #426553; }
     .o_step_nursery_dashboard_table {
+        h2 { margin-bottom: 12px; }
+        thead th[rowspan], tbody th, tfoot th { position: sticky; left: 0; background: white; z-index: 1; }
+        tfoot th, tfoot td { background: #e9f5ee; }
+        tbody tr:hover > * { background: #f3f9f6; }
         min-width: 0;
         margin-bottom: 16px;
         .table-responsive { max-width: 100%; overflow-x: auto; }
@@ -113,12 +178,50 @@
         .o_step_nursery_below { color: #145aab; font-weight: 600; }
         .o_step_nursery_above { color: #b42318; font-weight: 600; }
     }
-    @media (max-width: 1100px) {
+    @media (max-width: 1140px) {
+        .nh-charts { grid-template-columns: 1fr 1fr; }
+        .nh-mix { gap: 10px; }
+        .nh-bars button { grid-template-columns: 27% 1fr 8em; }
+        .o_step_nursery_exec_metrics article { padding: 12px; }
+    }
+    @media (max-width: 980px) {
+        .nh-charts { grid-template-columns: 1fr; }
         .o_step_nursery_exec_metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .nh-mix { gap: 5%; }
+        .nh-bars button { min-height: 44px; }
+        .o_step_nursery_home_hero { padding: 21px; }
     }
     @media (max-width: 720px) {
-        .o_step_nursery_exec_metrics { grid-template-columns: 1fr; }
-        .o_step_nursery_exec_filters label { flex: 1 1 140px; }
-        .o_step_nursery_exec_filters label select { max-width: 100%; }
+        .o_step_nursery_home_grid { grid-template-columns: 1fr; }
+        .nh-charts, .o_step_nursery_exec_metrics { gap: 9px; }
+        .o_step_nursery_home_card { padding: 14px; }
+        .o_step_nursery_home_hero { padding: 18px 13px 13px; background-position: 35% 50%; }
+        .o_step_nursery_home_title { text-shadow: 0 1px 5px #10362b; }
+        .nh-modes { width: 100%; font-size: .86rem; button { flex: 1; padding: 9px 3px; } }
+        .o_step_nursery_exec_filters {
+            width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px;
+            label { min-width: 0; }
+            label:first-child { grid-column: 1 / 3; grid-row: 1; padding-right: 92px; }
+            select, input { max-width: none; width: 100%; min-width: 0; }
+            button { grid-column: 2; grid-row: 1; justify-self: end; }
+        }
+        .o_step_nursery_exec_metrics {
+            h3 { font-size: .85rem; gap: 6px; }
+            i { width: 23px; height: 23px; border-radius: 7px; }
+            strong { font-size: clamp(1rem, 4.6vw, 1.5rem); }
+            small { font-size: .8rem; }
+        }
+        .nh-bars button { grid-template-columns: 1fr auto; gap: 4px; }
+        .nh-track { grid-column: 1 / 3; grid-row: 2; }
+        .nh-toggle button { padding: 7px; }
+        .nh-key button { min-height: 42px; }
+        .nh-volume .nh-mix { flex-direction: column; gap: 14px; }
+        .nh-key { width: 100%; }
+        .o_step_nursery_dashboard_table tbody th { max-width: 135px; white-space: normal; overflow-wrap: anywhere; }
+    }
+    @media (max-width: 410px) {
+        .o_step_nursery_home_hero button i { display: none; }
+        .nh-toggle { font-size: .78rem; }
+        .nh-toggle button { padding: 7px 5px; }
     }
 }

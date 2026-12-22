@@ -26,8 +26,38 @@ async function main() {
         await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
         await home.getByRole("heading", { name: "Órdenes de fabricación", exact: true }).waitFor();
     };
+    const passed = [];
+    const press = (parent, name) => parent.getByRole("button", { name, exact: true }).click();
+    const checkWidth = async target => assert(await target.evaluate(el => el.scrollWidth <= el.clientWidth + 2));
+    const shot = async name => {
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: path.join(output, name + ".png") });
+    };
     try {
         await open();
+        const route = home.locator(".nh-heading button");
+        if (await route.count()) {
+            await route.click();
+            const guide = page.locator(".o_ecoplantas_dashboard");
+            await guide.waitFor();
+            assert.equal(await guide.locator(".eco-stage").count(), 4);
+            await guide.locator(".eco-hero-visual img").first().evaluate(img => img.decode());
+            await checkWidth(guide);
+            await shot("invernadero");
+            await page.setViewportSize({ width: 390, height: 844 });
+            await checkWidth(guide);
+            await shot("invernadero-movil");
+            await page.setViewportSize({ width: 1440, height: 940 });
+            await press(guide, "Ver indicadores");
+            await home.waitFor();
+            passed.push("greenhouse_route");
+        }
+        await home.locator(".o_step_nursery_home_hero").evaluate(async el => {
+            const image = new Image();
+            image.src = getComputedStyle(el).backgroundImage.match(/url\(["']?([^"')]+)/)[1];
+            await image.decode();
+        });
+        await checkWidth(home);
         assert.equal(await page.locator("css_error_message").count(), 0);
         assert.equal(await home.getByRole("heading", { level: 1 }).innerText(), "Operación de vivero");
         await home.locator(".o_step_nursery_exec_metrics article").first().waitFor();
@@ -37,6 +67,28 @@ async function main() {
         assert(await home.getByRole("heading", { name: "Costos", exact: true }).isVisible());
         const filter = home.locator(".o_step_nursery_exec_filters");
         assert.equal(await filter.locator("select").count(), 1);
+        const chart = home.locator(".nh-ranking");
+        const volume = home.locator(".nh-volume");
+        await press(chart, "Facturadas");
+        await chart.locator('button[aria-pressed="true"]').filter({ hasText: "Facturadas" }).waitFor();
+        await press(chart, "Presupuesto");
+        await press(chart, "Confirmadas");
+        await press(volume, "Bandejas");
+        await volume.locator('button[aria-pressed="true"]').filter({ hasText: "Bandejas" }).waitFor();
+        await press(volume, "Plantas");
+        if (await volume.locator(".nh-ring").count()) {
+            assert(await volume.locator(".nh-ring").evaluate(el => getComputedStyle(el).backgroundImage.includes("conic-gradient")));
+        }
+        const firstBar = chart.locator(".nh-bars button:enabled").first();
+        if (await firstBar.count()) {
+            const species = await firstBar.locator(".nh-name").innerText();
+            await firstBar.click();
+            await home.locator(".nh-reset button").waitFor();
+            assert.equal(await filter.locator("option:checked").innerText(), species);
+            await press(home, "Ver todas las especies");
+            await home.locator(".nh-reset").waitFor({state: "hidden"});
+            await home.locator(".nh-ranking").waitFor();
+        }
         const options = await filter.locator("select option").allTextContents();
         assert(options.length > 1);
         await filter.locator("select").selectOption({ index: 1 });
@@ -57,10 +109,19 @@ async function main() {
         ]);
         await home.getByRole("heading", { name: "Costos", exact: true }).waitFor();
         await page.waitForFunction(() => !document.querySelector(".o_step_nursery_exec_filters button")?.disabled);
-        await page.screenshot({ path: path.join(output, "resumen-ejecutivo.png") });
+        await home.evaluate(el => el.scrollTop = 0);
+        await shot("resumen-ejecutivo");
+        await page.setViewportSize({ width: 1366, height: 768 });
+        await checkWidth(home);
+        await shot("resumen-proyector");
+        await page.setViewportSize({ width: 1440, height: 940 });
         await showOperations();
         assert(await filter.locator("select").isVisible());
         assert.equal(await filter.locator('input[type="date"]').count(), 2);
+        await press(chart, "Estándar");
+        await chart.locator('button[aria-pressed="true"]').filter({ hasText: "Estándar" }).waitFor();
+        await press(chart, "Real");
+        passed.push("nursery_charts");
         const moTable = home.locator(".o_step_nursery_dashboard_table");
         assert(await moTable.getByText("% variación", { exact: true }).isVisible());
         assert(await moTable.getByText("Costo St MO", { exact: true }).isVisible());
@@ -80,6 +141,16 @@ async function main() {
         assert(await home.getByRole("heading", { name: "Operaciones", exact: true }).isVisible());
         assert(await home.getByRole("button", { name: /Planes de siembra$/ }).isVisible());
         await page.screenshot({ path: path.join(output, "inicio-vivero.png") });
+        await press(home, "Panel operacional");
+        const panel = page.locator(".o_step_nursery_panel");
+        await panel.locator(".o_step_nursery_report").first().waitFor();
+        assert.equal(await panel.locator(".o_step_nursery_report table").count(), 5);
+        await shot("panel-operacional");
+        await panel.locator("button[name='action_refresh']").first().click();
+        await panel.locator(".o_step_nursery_report table").first().waitFor();
+        passed.push("operational_panel");
+        await open();
+        await showOperations();
         await home.getByRole("button", { name: "Seguimiento de producción", exact: true }).click();
         await page.locator('.o_list_view th[data-name="step_nursery_current_workorder_id"]').waitFor();
         await page.screenshot({ path: path.join(output, "seguimiento-produccion.png") });
@@ -126,6 +197,14 @@ async function main() {
         await home.getByRole("button", { name: /Planes de siembra$/ }).click();
         await page.locator(".o_step_nursery_overview").waitFor();
         await page.locator(".o_list_view .o_data_row").first().waitFor();
+        await shot("planes-siembra");
+        const plans = page.locator(".o_step_nursery_overview");
+        const pending = plans.getByRole("button", {name: "Filtrar sin orden", exact: true});
+        if (await pending.count()) {
+            await pending.click();
+            await press(plans, "Quitar filtro sin orden");
+            await pending.waitFor();
+        }
         await page.locator(".o_list_view .o_data_row").first().click();
         await page.getByRole("tab", { name: "Ocupación", exact: true }).click();
         await page.locator('.o_field_widget[name="bench_id"]').first().waitFor({state: "attached"});
@@ -169,12 +248,20 @@ async function main() {
         await home.getByRole("heading", { name: "Costos", exact: true }).waitFor();
         assert(await home.evaluate(el => el.scrollWidth <= el.clientWidth + 2));
         await page.screenshot({ path: path.join(output, "inicio-vivero-movil.png"), fullPage: true });
+        await home.locator(".nh-volume").scrollIntoViewIfNeeded();
+        await shot("graficos-movil");
+        await showOperations();
+        await checkWidth(home);
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(output, "home-browser-proof.json"), JSON.stringify({
             target: request.database,
-            passed: ["home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard", "workorder_cost_form", "finished_production_form"],
+            passed: [...passed, "home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard", "workorder_cost_form", "finished_production_form"],
         }));
         console.log("NURSERY_HOME_BROWSER_OK");
+    } catch (error) {
+        console.error("Browser errors", errors);
+        await shot("diagnostico").catch(() => {});
+        throw error;
     } finally {
         await browser.close();
     }

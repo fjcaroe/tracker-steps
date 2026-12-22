@@ -5,16 +5,19 @@
             <div class="o_step_nursery_home_inner">
                 <header class="o_step_nursery_home_hero">
                     <div class="o_step_nursery_home_title">
-                        <img t-if="app?.webIconData" t-att-src="app.webIconData" width="60" height="60" alt=""/>
-                        <div>
-                            <p t-esc="company.name"/>
-                            <h1>Operación de vivero</h1>
-                        </div>
+                        <p><i class="fa fa-leaf" aria-hidden="true"/> <t t-esc="company.name"/></p>
+                        <h1>Operación de vivero</h1>
                     </div>
-                    <button t-if="state.data?.executive_allowed" type="button" t-on-click="toggleMode"
-                            t-att-disabled="state.loading" class="btn btn-outline-light">
-                        <t t-esc="executiveMode ? 'Vista operacional' : 'Resumen ejecutivo'"/>
-                    </button>
+                    <div t-if="state.data?.executive_allowed" class="nh-modes" role="group" aria-label="Vista de inicio">
+                        <button type="button" t-on-click="() => !this.executiveMode &amp;&amp; this.toggleMode()"
+                                t-att-aria-pressed="executiveMode ? 'true' : 'false'" t-att-disabled="state.loading">
+                            <i class="fa fa-pie-chart" aria-hidden="true"/> Resumen ejecutivo
+                        </button>
+                        <button type="button" t-on-click="() => this.executiveMode &amp;&amp; this.toggleMode()"
+                                t-att-aria-pressed="executiveMode ? 'false' : 'true'" t-att-disabled="state.loading">
+                            <i class="fa fa-th-large" aria-hidden="true"/> Vista operacional
+                        </button>
+                    </div>
                     <div t-if="state.error" class="o_step_nursery_home_error" role="status">
                         No fue posible cargar los indicadores.
                         <button type="button" class="btn btn-sm btn-light" t-on-click="loadOverview">Reintentar</button>
@@ -22,45 +25,71 @@
                 </header>
                 <section class="o_step_nursery_executive">
                     <div class="o_step_nursery_exec_header">
-                        <div>
+                        <div class="nh-heading">
                             <h2 t-esc="executiveMode ? 'Resumen ejecutivo' : 'Vista operacional'"/>
-                            <small t-if="executiveMode">Programas por semana de entrega, pedidos por fecha de confirmación, facturas contabilizadas por fecha de factura y MO por inicio.</small>
-                            <small t-else="">Órdenes por fecha de inicio. Costos registrados de sus OT y cantidades de fabricación.</small>
+                            <button t-if="greenhouse" type="button" t-on-click="() => this.openMenu(this.greenhouse.id)">
+                                <i class="fa fa-angle-left" aria-hidden="true"/> Invernadero
+                            </button>
                         </div>
                         <div class="o_step_nursery_exec_filters">
                             <label>Especie
                                 <select class="form-select" t-model="state.species" t-att-disabled="state.loading">
-                                    <option value="">Todas</option>
+                                    <option value="">Todas las especies</option>
                                     <option t-foreach="state.speciesOptions" t-as="species" t-key="species.id"
                                             t-att-value="species.id" t-esc="species.name"/>
                                 </select>
                             </label>
                             <label>Desde <input type="date" class="form-control" t-model="state.first" t-att-disabled="state.loading"/></label>
                             <label>Hasta <input type="date" class="form-control" t-model="state.last" t-att-disabled="state.loading"/></label>
-                            <button class="btn btn-primary" t-on-click="loadPanel" t-att-disabled="state.loading">Aplicar</button>
+                            <button class="btn" t-on-click="loadPanel" t-att-disabled="state.loading">Aplicar</button>
                         </div>
                     </div>
                     <div t-if="state.loading" role="status" class="text-muted py-4">Calculando indicadores…</div>
                     <div t-if="state.panelError" class="alert alert-warning" role="status">No se pudieron calcular los indicadores. Revise las fechas o reintente.</div>
                     <t t-if="state.result &amp;&amp; !state.panelError">
+                        <t t-set="summary" t-value="state.result"/>
+                        <t t-set="tables" t-value="chartData"/>
+                        <div class="nh-notes" role="status" t-if="!appliedFilter">Filtros modificados. Pulse Aplicar para actualizar las cifras.</div>
+                        <div t-elif="state.species" class="nh-reset">
+                            <button type="button" t-on-click="() => this.filterSpecies('')"><i class="fa fa-times" aria-hidden="true"/> Ver todas las especies</button>
+                        </div>
+                        <div class="o_step_nursery_exec_metrics">
+                            <t t-if="executiveMode">
+                                <article><h3><i class="fa fa-line-chart" aria-hidden="true"/>Ventas netas confirmadas</h3>
+                                    <strong t-esc="tables.confirmed_sales"/><small>Facturado <t t-esc="tables.invoiced_sales"/></small></article>
+                                <article><h3><i class="fa fa-calendar-o" aria-hidden="true"/>Ventas presupuestadas</h3>
+                                    <strong t-esc="tables.planned_sales"/><small>Programas vigentes</small></article>
+                                <article><h3><i class="fa fa-calculator" aria-hidden="true"/>Costos incurridos</h3>
+                                    <strong t-esc="tables.actual_cost"/><small>Presupuesto <t t-esc="tables.planned_cost"/><t t-if="tables.cost_deviation !== '—'"> · Desviación <t t-esc="tables.cost_deviation"/></t></small></article>
+                                <article><h3><i class="fa fa-percent" aria-hidden="true"/>Margen previsto</h3>
+                                    <strong t-if="summary.unplanned || summary.ambiguous" class="nh-pending">Pendiente</strong>
+                                    <strong t-else="" t-esc="summary.margin"/>
+                                    <small t-if="summary.unplanned || summary.ambiguous">Falta vincular pedidos y órdenes</small>
+                                    <small t-else=""><t t-if="summary.margin_pct !== '—'"><t t-esc="summary.margin_pct"/> · </t>Sobre ventas confirmadas</small></article>
+                            </t>
+                            <t t-else="">
+                                <article><h3><i class="fa fa-clipboard" aria-hidden="true"/>Órdenes</h3><strong t-esc="tables.rows.length"/><small>Iniciadas o previstas en el período</small></article>
+                                <article><h3><i class="fa fa-leaf" aria-hidden="true"/>Plantas</h3><strong t-esc="tables.total.display.actual_plants"/><small>En órdenes de fabricación</small></article>
+                                <article><h3><i class="fa fa-th" aria-hidden="true"/>Bandejas</h3><strong t-esc="tables.total.display.actual_trays"/><small>En órdenes de fabricación</small></article>
+                                <article><h3><i class="fa fa-calculator" aria-hidden="true"/>Costo real (<t t-esc="tables.currency"/>)</h3><strong t-esc="tables.total.display.actual_cost"/><small>Estándar <t t-esc="tables.total.display.standard_cost"/></small></article>
+                            </t>
+                        </div>
+                        <t t-call="step_nursery_operations.HomeCharts"/>
+                        <div t-if="tables.missing_budget || tables.missing_quantities || tables.unclassified || tables.ambiguous_invoices || summary.unplanned || summary.ambiguous" class="nh-notes" role="status">
+                            <i class="fa fa-info-circle" aria-hidden="true"/>
+                            <span t-if="tables.missing_budget">Semanas sin receta o costo presupuestado (<t t-esc="tables.missing_budget"/>).</span>
+                            <span t-if="tables.missing_quantities">El signo — indica cantidades sin conversión.</span>
+                            <span t-if="tables.unclassified">Hay partidas sin especie.</span>
+                            <span t-if="tables.ambiguous_invoices">Facturas con especie ambigua (<t t-esc="tables.ambiguous_invoices"/>).</span>
+                            <span t-if="summary.unplanned">Líneas de pedido sin fabricación vinculada de forma única (<t t-esc="summary.unplanned"/>).</span>
+                            <span t-if="summary.ambiguous">Órdenes compartidas (<t t-esc="summary.ambiguous"/>).</span>
+                        </div>
+                        <details class="nh-help">
+                            <summary>Cómo se calculan los indicadores</summary>
+                            <p t-if="executiveMode">El presupuesto usa la semana de entrega del programa, las ventas usan la fecha de confirmación y las facturas contabilizadas, la fecha de factura. El margen previsto descuenta el costo estándar de las órdenes vinculadas a cada pedido.</p>
+                            <p>Las órdenes se agrupan por fecha de inicio. El volumen corresponde a las cantidades de las órdenes y el costo real a los registros de sus órdenes de trabajo.</p>
+                        </details>
                         <t t-if="executiveMode">
-                            <t t-set="summary" t-value="state.result"/>
-                            <t t-set="tables" t-value="summary.tables"/>
-                            <div t-if="tables.missing_budget || tables.missing_quantities || tables.unclassified || tables.ambiguous_invoices" class="alert alert-info">
-                                <span t-if="tables.missing_budget">Semanas con receta o costo presupuesto pendiente: <t t-esc="tables.missing_budget"/>. </span>
-                                <span t-if="tables.missing_quantities">Hay cantidades sin conversión a plantas o bandejas; se muestran con —. </span>
-                                <span t-if="tables.unclassified">Existen partidas sin especie definida. </span>
-                                <span t-if="tables.ambiguous_invoices">Facturas con asignación de especie ambigua: <t t-esc="tables.ambiguous_invoices"/>. </span>
-                            </div>
-                            <div class="o_step_nursery_exec_metrics">
-                                <article><h3>Ventas presupuestadas</h3><strong t-esc="tables.planned_sales"/><small>Programas vigentes</small></article>
-                                <article><h3>Ventas netas confirmadas</h3><strong t-esc="tables.confirmed_sales"/><small>Facturado <t t-esc="tables.invoiced_sales"/></small></article>
-                                <article><h3>Costos incurridos</h3><strong t-esc="tables.actual_cost"/><small>Presupuesto <t t-esc="tables.planned_cost"/> · Desviación <t t-esc="tables.cost_deviation"/></small></article>
-                                <article><h3>Margen previsto</h3><strong t-esc="summary.margin"/><small><t t-esc="summary.margin_pct"/> · Pedidos confirmados y su estándar MO</small></article>
-                            </div>
-                            <div t-if="summary.unplanned || summary.ambiguous" class="alert alert-info">
-                                Cobertura del margen previsto: líneas sin fabricación <t t-esc="summary.unplanned"/>. Órdenes con vínculo compartido <t t-esc="summary.ambiguous"/>.
-                            </div>
                             <article class="o_step_nursery_home_card o_step_nursery_dashboard_table">
                                 <h2>Ventas</h2>
                                 <div class="table-responsive">
@@ -100,9 +129,6 @@
                         <article t-else="" class="o_step_nursery_home_card o_step_nursery_dashboard_table">
                             <t t-set="operations" t-value="state.result"/>
                             <h2>Órdenes de fabricación</h2>
-                            <div t-if="operations.missing_quantities" class="alert alert-info" role="status">
-                                Hay cantidades sin conversión a plantas o bandejas; se muestran con —.
-                            </div>
                             <div class="table-responsive">
                                 <table class="table table-sm mb-0 align-middle">
                                     <thead><tr><th>MO</th><th>Producto</th><th>Bandejas</th><th>Plantas</th><th>Costo real (<t t-esc="operations.currency"/>)</th><th>Costo St MO</th><th>Variación</th><th>% variación</th></tr></thead>
@@ -138,6 +164,70 @@
                 </div>
             </div>
         </main>
+    </t>
+    <t t-name="step_nursery_operations.HomeCharts">
+        <div class="nh-charts">
+            <article class="o_step_nursery_home_card nh-ranking">
+                <t t-set="rank" t-value="ranking"/>
+                <header>
+                    <h2 t-esc="executiveMode ? 'Ventas por especie' : 'Costos por orden'"/>
+                    <div t-if="executiveMode" class="nh-toggle" role="group" aria-label="Tipo de venta">
+                        <button t-foreach="[['confirmed_sales','Confirmadas'],['invoiced_sales','Facturadas'],['planned_sales','Presupuesto']]"
+                                t-as="item" t-key="item[0]" type="button" t-att-aria-pressed="state.salesMeasure === item[0] ? 'true' : 'false'"
+                                t-on-click="() => this.state.salesMeasure = item[0]" t-esc="item[1]"/>
+                    </div>
+                    <div t-else="" class="nh-toggle" role="group" aria-label="Tipo de costo">
+                        <button t-foreach="[['actual_cost','Real'],['standard_cost','Estándar']]" t-as="item" t-key="item[0]"
+                                type="button" t-att-aria-pressed="state.costMeasure === item[0] ? 'true' : 'false'"
+                                t-on-click="() => this.state.costMeasure = item[0]" t-esc="item[1]"/>
+                    </div>
+                </header>
+                <div t-if="rank.count" class="nh-bars">
+                    <button t-foreach="rank.rows" t-as="entry" t-key="entry.id" type="button"
+                            t-att-title="entry.detail" t-att-disabled="!entry.id || !appliedFilter"
+                            t-on-click="() => this.executiveMode ? this.filterSpecies(entry.id) : this.openManufacturing(entry.id)">
+                        <span class="nh-name" t-esc="entry.label"/>
+                        <span class="nh-track" aria-hidden="true"><span t-att-class="entry.negative ? 'nh-credit' : ''" t-att-style="entry.style"/></span>
+                        <b t-esc="entry.amount"/>
+                    </button>
+                </div>
+                <p t-else="" class="nh-empty">Sin importes para esta selección.</p>
+                <footer><span><t t-if="rank.count > 5">5 mayores importes · </t><t t-esc="tables.currency"/></span>
+                    <span t-if="rank.count &amp;&amp; appliedFilter" t-esc="executiveMode ? 'Selecciona una especie para filtrar' : 'Selecciona una orden para abrirla'"/>
+                </footer>
+            </article>
+            <article class="o_step_nursery_home_card nh-volume">
+                <t t-set="volume" t-value="distribution"/>
+                <header>
+                    <h2>Volumen por especie</h2>
+                    <div class="nh-toggle" role="group" aria-label="Unidad de volumen">
+                        <button t-foreach="[['actual_plants','Plantas'],['actual_trays','Bandejas']]" t-as="item" t-key="item[0]"
+                                type="button" t-att-aria-pressed="state.volumeMeasure === item[0] ? 'true' : 'false'"
+                                t-on-click="() => this.state.volumeMeasure = item[0]" t-esc="item[1]"/>
+                    </div>
+                </header>
+                <div t-if="volume.parts" class="nh-mix">
+                    <div class="nh-ring" t-att-style="volume.style" t-att-title="volume.exact + ' ' + volume.unit">
+                        <div><b t-esc="volume.total"/><span t-esc="volume.unit"/></div>
+                    </div>
+                    <div class="nh-key">
+                        <button t-foreach="volume.parts" t-as="part" t-key="part_index" type="button"
+                                t-att-disabled="!part.id || !appliedFilter" t-att-title="part.name + ' · ' + part.amount + ' ' + volume.unit"
+                                t-on-click="() => this.filterSpecies(part.id)">
+                            <span class="nh-dot" t-att-style="'background-color:' + part.color"/>
+                            <span class="nh-name" t-esc="part.name"/>
+                            <span t-esc="part.amount"/>
+                            <b t-esc="part.share"/>
+                        </button>
+                    </div>
+                </div>
+                <p class="nh-empty" t-elif="volume.missing">Faltan cantidades válidas para calcular la distribución.</p>
+                <p class="nh-empty" t-else="">Sin volumen para esta selección.</p>
+                <footer><span>Según órdenes de fabricación</span>
+                    <span t-if="volume.parts">Total <b t-esc="volume.exact"/></span>
+                </footer>
+            </article>
+        </div>
     </t>
     <t t-name="step_nursery_operations.HomeSalesCells">
         <td t-foreach="['planned_sales','confirmed_sales','confirmed_sales_pct','invoiced_sales','planned_plants','confirmed_plants','confirmed_plants_pct','invoiced_plants']"
