@@ -115,7 +115,7 @@
                                        domain="[('company_id', '=', company_id), ('state', '!=', 'cancel'),
                                                 '|', ('step_nursery_order', '=', True), ('step_nursery_plan_ids', '!=', False)]"/>
                             </div>
-                            <button name="action_refresh" type="object" string="Aplicar" class="btn btn-primary" icon="fa-filter"/>
+                            <button name="action_refresh" type="object" string="Aplicar" class="btn btn-primary"/>
                         </div>
                     </div>
                     <div class="o_step_nursery_panel_empty" invisible="panel">
