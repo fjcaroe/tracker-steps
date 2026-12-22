@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="confirm_form" model="ir.ui.view">
+        <field name="name">steps.helpdesk.confirm.form</field>
+        <field name="model">steps.helpdesk.confirm</field>
+        <field name="arch" type="xml">
+            <form string="Confirmar atención">
+                <field name="kind" invisible="1"/>
+                <div class="alert alert-info" role="status" invisible="kind != 'response'">
+                    Registra el primer contacto de una persona del equipo con el cliente.
+                    Excluye avisos automáticos, mensajes de IA y notas internas.
+                </div>
+                <div class="alert alert-info" role="status" invisible="kind != 'resolution'">
+                    Describe la comprobación realizada y el resultado. El ticket conserva su etapa.
+                </div>
+                <group>
+                    <field name="ticket_id" readonly="1" options="{'no_open': True}"/>
+                    <field name="occurred_at"/>
+                    <field name="channel" invisible="kind != 'response'" required="kind == 'response'"/>
+                </group>
+                <label for="evidence"/>
+                <field name="evidence" placeholder="Indica el mensaje, la llamada o la prueba que respalda el registro. Omite claves y datos sensibles."/>
+                <p class="text-muted">Uso interno. La confirmación queda registrada a tu nombre y no envía un mensaje al cliente.</p>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirmar registro" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>
