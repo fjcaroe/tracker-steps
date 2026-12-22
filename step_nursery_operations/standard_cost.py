@@ -103,11 +103,26 @@ class NurseryManufacturingStandardCost(models.Model):
     )
 
     @api.depends("step_nursery_plan_ids.tray_count", "product_qty", "product_uom_id.step_quality_basis",
+                 "company_id.step_nursery_company", "product_id", "sale_line_id.product_id",
+                 "sale_line_id.order_id.step_nursery_sales_program_id.line_ids.product_id",
+                 "sale_line_id.order_id.step_nursery_sales_program_id.line_ids.cycle_id.quantity_basis",
                  "move_raw_ids.state", "move_raw_ids.product_uom_qty", "move_raw_ids.product_uom",
                  "move_raw_ids.product_id.step_nursery_returnable_tray", "move_raw_ids.product_id.uom_id")
     def _compute_step_nursery_standard_trays(self):
         for production in self:
-            production.step_nursery_standard_trays = production._step_nursery_quality_totals()[0]
+            trays = production._step_nursery_quality_totals()[0]
+            # A native sales MO can precede the sowing plan. Unit-priced trays need
+            # their operation costs even when the recipe contains no returnable tray.
+            if (not trays and not production.step_nursery_plan_ids and production.company_id.step_nursery_company
+                    and production.sale_line_id and production.product_uom_id == self.env.ref("uom.product_uom_unit")):
+                # Manufacturing users need the unit basis only, never commercial amounts.
+                sale = production.sale_line_id.sudo()
+                program = sale.order_id.step_nursery_sales_program_id
+                if program.company_id == production.company_id and sale.product_id == production.product_id:
+                    cycles = program.line_ids.filtered(lambda row: row.product_id == production.product_id).cycle_id
+                    if set(cycles.mapped("quantity_basis")) == {"trays"}:
+                        trays = production.product_qty
+            production.step_nursery_standard_trays = trays
 
     @api.depends("step_nursery_standard_trays", "move_raw_ids.state", "move_raw_ids.step_nursery_standard_component_total",
                  "workorder_ids.state", "workorder_ids.step_nursery_standard_stage_total")

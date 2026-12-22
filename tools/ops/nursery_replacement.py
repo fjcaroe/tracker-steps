@@ -5,7 +5,7 @@ import json
 
 
 def replace_cancelled(env, company_id, cancelled_id, expected=None, verify_only=False):
-    from datetime import date
+    from datetime import date, timedelta
     from odoo import fields
 
     if not __debug__:
@@ -74,18 +74,26 @@ def replace_cancelled(env, company_id, cancelled_id, expected=None, verify_only=
             ("move_dest_ids.sale_line_id", "=", line.id), ("step_nursery_plan_ids.sale_line_id", "=", line.id),
         ])
 
-    plan = env["step.nursery.plan"].search([("sale_line_id", "=", line.id)]).with_env(review)
-    if not plan:
-        assert not verify_only and not linked() and before["unplanned"] == 1 and not before["ambiguous"]
-        plan = plans.create({"sale_line_id": line.id, "cycle_id": cycle.id,
-                             "bom_id": old.bom_id.id, "promised_at": promised})
-        plan.action_create_production()
+    assert not env["step.nursery.plan"].search_count([("sale_line_id", "=", line.id)])
+    # Use the sale's native MO link. A sowing schedule is a separate decision:
+    # cycle stages may belong to several recipes and must never be reassigned here.
+    assert week._budget_recipe() == old.bom_id
+    mo = linked().with_env(review)
+    if not mo:
+        assert not verify_only and before["unplanned"] == 1 and not before["ambiguous"]
+        mo = review["mrp.production"].create({
+            "company_id": company.id, "product_id": line.product_id.id,
+            "product_qty": line.product_uom_qty, "product_uom_id": line.product_uom.id,
+            "sale_line_id": line.id, "origin": order.name, "bom_id": old.bom_id.id,
+            "picking_type_id": old.picking_type_id.id, "date_deadline": promised,
+            "date_start": promised - timedelta(days=cycle.cycle_days),
+        })
         env.flush_all()
         env.invalidate_all()
-    plan.ensure_one()
-    mo = plan.production_id.ensure_one()
-    assert plan.promised_at == promised == mo.date_deadline and plan.cycle_id == cycle
+    mo.ensure_one()
+    assert mo.date_deadline == promised and mo.step_nursery_standard_trays == week.tray_qty
     assert linked() == mo and mo.sale_line_id == line and mo.bom_id == old.bom_id
+    assert order.mrp_production_ids.filtered(lambda item: item.state != "cancel") == mo
     assert mo.state == "draft" and mo.step_is_nursery_manufacturing and mo.origin == order.name
     assert mo.product_id == line.product_id and mo.product_qty == line.product_uom_qty
     assert mo.company_id == company and mo.picking_type_id == old.picking_type_id
@@ -95,6 +103,9 @@ def replace_cancelled(env, company_id, cancelled_id, expected=None, verify_only=
     assert old.state == "cancel" and deliveries() == shipping
     materials = sum(mo.move_raw_ids.mapped("step_nursery_standard_component_total"))
     labor = sum(mo.workorder_ids.mapped("step_nursery_standard_stage_total"))
+    budget_materials, budget_stages = week._budget_values()
+    assert not money.compare_amounts(labor, sum(row[-1] for row in budget_stages))
+    assert not money.compare_amounts(materials, sum(row[-1] for row in budget_materials))
     detail = panel._executive_totals(start, end, [line.id])["amounts"]
     assert detail["lines"] == 1 and not detail["unplanned"] and detail["budget"] > 0
     assert not money.compare_amounts(detail["budget"], materials + labor)
@@ -110,7 +121,7 @@ def replace_cancelled(env, company_id, cancelled_id, expected=None, verify_only=
                  subtotal=line.price_subtotal, margin=after["margin"], margin_pct=after["margin_pct"])
     if expected is not None:
         assert proof == expected, "The recovery differs from the tested copy"
-    return dict(proof=proof, production=mo.id, plan=plan.id, name=mo.name)
+    return dict(proof=proof, production=mo.id, name=mo.name)
 
 
 def reconcile(config, database, user, stage, company_id, cancelled_id, *, expected=None, verify_only=False):

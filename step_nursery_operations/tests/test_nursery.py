@@ -491,6 +491,34 @@ class TestNursery(TransactionCase):
         self.assertEqual(service_program.line_ids.mapped("program_type"), ["maquila", "maquila"])
         self.assertEqual(service_program.plant_qty, 512)
 
+    def test_direct_sale_mo_costs_use_program_trays_without_sowing_plan(self):
+        self.company.step_nursery_company = True
+        self.cycle.write({"product_id": self.plant.id, "quantity_basis": "trays"})
+        program = self.env["step.nursery.sales.program"].create({
+            "name": "QA Costos por bandeja", "partner_id": self.customer.id, "season_id": self.season.id,
+            "species_id": self.species.id, "date_start": "2027-01-04", "date_end": "2027-01-10",
+            "line_ids": [Command.create({"product_id": self.plant.id, "cycle_id": self.cycle.id,
+                                         "week_start": "2027-01-04", "tray_qty": 80, "price_tray": 100})],
+        })
+        program.action_validate()
+        sale = self.env["sale.order"].create({
+            "partner_id": self.customer.id, "warehouse_id": self.warehouse.id,
+            "step_nursery_sales_program_id": program.id,
+            "order_line": [Command.create({"product_id": self.plant.id, "product_uom_qty": 80, "price_unit": 100})],
+        })
+        sale.action_confirm()
+        mo = self.env["mrp.production"].create({
+            "product_id": self.plant.id, "bom_id": self.bom.id, "product_uom_id": self.unit.id,
+            "product_qty": 30, "picking_type_id": self.warehouse.manu_type_id.id,
+        })
+        self.assertEqual(mo.step_nursery_standard_trays, 0)
+        mo.sale_line_id = sale.order_line
+        self.assertEqual(mo.step_nursery_standard_trays, 30)
+        mo.product_qty = 50
+        self.assertEqual(mo.step_nursery_standard_trays, 50)
+        mo.sale_line_id = False
+        self.assertEqual(mo.step_nursery_standard_trays, 0)
+
     def test_sales_program_links_commercial_orders_and_counts_posted_quantities(self):
         self.company.step_nursery_company = True
         products = self.env["product.product"].create([
