@@ -1,11 +1,12 @@
 // On a bookmark Odoo restores the document without the previous action context.
 // The workspace service checks both the URL and the company's permitted record.
-body:not(.o_ecoplantas_company.o_ecoplantas_workspace) .o_eco_form_sections {
+body:not(.o_ecoplantas_company.o_ecoplantas_workspace) .o_ecoplantas_native_form .o_eco_form_sections {
     .o_eco_section_heading, .o_cell:has(> .o_eco_section_heading) { display: none !important; }
 }
 
-// Only the documents opened through the active company's greenhouse guide.
-body.o_ecoplantas_company.o_ecoplantas_workspace .o_ecoplantas_native_form.o_eco_document {
+// Greenhouse guide documents and the active company's purchase orders.
+body.o_ecoplantas_company.o_ecoplantas_workspace .o_ecoplantas_native_form.o_eco_document,
+body.o_ecoplantas_company .o_eco_purchase_form {
     --eco-form-ink: #133f34;
     --eco-form-jade: #118264;
     --eco-form-mint: #e6f6ee;

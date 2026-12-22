@@ -58,10 +58,15 @@ function matchingStage(data, { resModel, resId }) {
     return stages.find(stage => matches(data[stage.key]))?.key;
 }
 
+const purchaseMenus = {
+    "purchase.menu_purchase_rfq": "purchase",
+    "purchase.menu_purchase_form_action": "purchase-orders",
+};
+
 registry.category("services").add("steps_greenhouse_workspace", {
-    dependencies: ["action", "company", "orm"],
-    start(env, { action, company, orm }) {
-        const state = reactive({ key: null, recordModel: null, data: {}, refreshing: false });
+    dependencies: ["action", "company", "menu", "orm"],
+    start(env, { action, company, menu, orm }) {
+        const state = reactive({ key: null, recordModel: null, data: {}, refreshing: false, purchaseView: null });
         const enabled = company.currentCompany.id === session.steps_greenhouse_company;
         let pending;
         async function refresh() {
@@ -88,7 +93,18 @@ registry.category("services").add("steps_greenhouse_workspace", {
             const props = detail.componentProps || {};
             const key = props.context?.steps_greenhouse_stage;
             select(null);
+            state.purchaseView = null;
             if (!enabled) {
+                return;
+            }
+            if (props.resModel === "purchase.order" && ["list", "kanban"].includes(props.type)) {
+                // Proformas and advances use the same model under different actions.
+                const actionId = props.actionId || detail.action?.id || router.current.action;
+                const activeMenu = menu.getAll().find(item => purchaseMenus[item.xmlid] && item.actionID &&
+                    (String(item.actionID) === String(actionId) || purchaseMenus[item.xmlid] === actionId));
+                if (activeMenu) {
+                    state.purchaseView = { action: activeMenu.actionID };
+                }
                 return;
             }
             if (support.some(entry => entry.key === key)) {
@@ -155,6 +171,52 @@ registry.category("services").add("steps_greenhouse_workspace", {
     },
 });
 
+class PurchaseNavigation extends Component {
+    static template = "step_ecoplantas_greenhouse.PurchaseNavigation";
+    static props = ["current"];
+
+    setup() {
+        this.menu = useService("menu");
+        this.action = useService("action");
+    }
+
+    get links() {
+        const menus = this.menu.getAll();
+        const entries = [
+            ["purchase.menu_purchase_rfq", "purchase", _t("Cotizaciones"), "fa-file-text-o"],
+            ["purchase.menu_purchase_form_action", "purchase-orders", _t("Pedidos"), "fa-shopping-basket"],
+            ["stock.menu_stock_root", "receipts", _t("Recepciones"), "fa-inbox"],
+            ["account.menu_action_move_in_invoice_type", "bills", _t("Facturas"), "fa-file-o"],
+        ];
+        return entries.flatMap(([xmlid, path, title, icon]) => {
+            const menu = menus.find(entry => entry.xmlid === xmlid);
+            if (!menu || (!menu.actionID && path !== "receipts")) {
+                return [];
+            }
+            const active = menu.actionID === this.props.current.action;
+            return [{ path, title, icon, active, menuId: menu.id }];
+        });
+    }
+
+    open(link) {
+        if (link.path === "receipts") {
+            return this.action.doAction({
+                type: "ir.actions.act_window",
+                name: _t("Recepciones de compras"),
+                res_model: "stock.picking",
+                domain: [
+                    ["company_id", "=", session.steps_greenhouse_company],
+                    ["picking_type_code", "=", "incoming"],
+                    ["move_ids.purchase_line_id", "!=", false],
+                ],
+                views: [[false, "list"], [false, "form"]],
+                target: "current",
+            });
+        }
+        return this.menu.selectMenu(link.menuId);
+    }
+}
+
 class GreenhouseSubnav extends Component {
     static template = "step_ecoplantas_greenhouse.Subnav";
     static props = {};
@@ -198,5 +260,6 @@ patch(Layout.prototype, {
         super.setup();
         this.greenhouseWorkspace = useState(useService("steps_greenhouse_workspace").state);
         this.components.GreenhouseSubnav = GreenhouseSubnav;
+        this.components.PurchaseNavigation = PurchaseNavigation;
     },
 });

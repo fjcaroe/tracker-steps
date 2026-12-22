@@ -4,6 +4,38 @@
         <field name="model">purchase.order</field>
         <field name="inherit_id" ref="purchase.purchase_order_form"/>
         <field name="arch" type="xml">
+            <xpath expr="/form" position="attributes">
+                <attribute name="class" add="o_eco_purchase_form" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/div[hasclass('oe_title')]" position="inside">
+                <div class="eco-po-summary d-none" invisible="not step_nursery_company">
+                    <div class="eco-po-bill" invisible="not step_nursery_can_view_bill and not step_nursery_can_create_bill">
+                        <span class="eco-po-ready" invisible="not step_nursery_can_view_bill or step_nursery_can_create_bill">
+                            <i class="fa fa-file-text-o" aria-hidden="true"/> Factura vinculada
+                        </span>
+                        <span class="eco-po-pending" invisible="not step_nursery_can_create_bill">
+                            <i class="fa fa-clock-o" aria-hidden="true"/>
+                            <span invisible="step_nursery_can_view_bill">Por facturar</span>
+                            <span invisible="not step_nursery_can_view_bill">Facturación parcial</span>
+                        </span>
+                    </div>
+                    <div class="eco-po-total">
+                        <span>Total con impuestos</span>
+                        <field name="amount_total" widget="monetary" readonly="1" nolabel="1"/>
+                    </div>
+                </div>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]" position="attributes">
+                <attribute name="class" add="o_eco_form_sections" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[1]/*[1]" position="before">
+                <div class="o_horizontal_separator eco-po-caption d-none" invisible="not step_nursery_company"
+                     colspan="2" role="heading" aria-level="3">Proveedor y condiciones</div>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[2]/*[1]" position="before">
+                <div class="o_horizontal_separator eco-po-caption d-none" invisible="not step_nursery_company"
+                     colspan="2" role="heading" aria-level="3">Fechas y entrega</div>
+            </xpath>
             <!-- Odoo has a primary and a fallback Create Bill button. Keep
                  both native modifiers intact for all other companies. -->
             <xpath expr="(//header/button[@name='action_create_invoice'])[1]" position="before">

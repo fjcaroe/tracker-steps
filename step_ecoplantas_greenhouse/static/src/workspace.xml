@@ -43,9 +43,24 @@
             </div>
         </section>
     </t>
+    <t t-name="step_ecoplantas_greenhouse.PurchaseNavigation">
+        <section class="eco-buy-banner" aria-label="Compras de vivero">
+            <img class="eco-buy-mark" src="/step_ecoplantas_greenhouse/static/src/purchase_brand.svg" alt=""/>
+            <div class="eco-buy-intro"><span>EcoPlantas</span><h2>Compras de vivero</h2></div>
+            <nav aria-label="Accesos de compras">
+                <button t-foreach="links" t-as="link" t-key="link.path" type="button"
+                        t-att-aria-current="link.active ? 'page' : undefined" t-on-click="() => this.open(link)">
+                    <i t-att-class="'fa ' + link.icon" aria-hidden="true"/>
+                    <span t-esc="link.title"/>
+                </button>
+            </nav>
+        </section>
+    </t>
     <t t-name="step_ecoplantas_greenhouse.Layout" t-inherit="web.Layout" t-inherit-mode="extension">
         <xpath expr="//div[@t-ref='content']" position="before">
             <t t-if="!env.inDialog and greenhouseWorkspace.key" t-component="components.GreenhouseSubnav"/>
+            <t t-if="!env.inDialog and greenhouseWorkspace.purchaseView" t-component="components.PurchaseNavigation"
+                current="greenhouseWorkspace.purchaseView"/>
         </xpath>
     </t>
 </templates>
