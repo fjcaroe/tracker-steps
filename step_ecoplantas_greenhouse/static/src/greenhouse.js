@@ -29,7 +29,10 @@ function firstAction(menu) {
     return null;
 }
 
-function appIcon({ webIconData, webIconDataMimetype }) {
+function appIcon({ xmlid, webIconData, webIconDataMimetype }) {
+    if (xmlid === "purchase.menu_purchase_root") {
+        return "/step_ecoplantas_greenhouse/static/src/purchase_brand.svg";
+    }
     const icon = webIconData && webIconData.trim();
     if (!icon || icon.startsWith("data:image/") || icon.startsWith("/web/")) {
         return icon;
@@ -111,10 +114,11 @@ class Greenhouse extends Component {
     }
 
     get apps() {
-        const query = this.search;
+        const words = this.search.split(/\s+/);
         const apps = [];
         for (const app of this.menu.getApps()) {
-            if (!normalize(app.name).includes(query)) {
+            const name = normalize(app.name);
+            if (!words.every(word => name.includes(word))) {
                 continue;
             }
             const target = app.actionID ? app : firstAction(this.menu.getMenuAsTree(app.id));

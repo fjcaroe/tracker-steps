@@ -215,6 +215,15 @@ class PurchaseNavigation extends Component {
                 target: "current",
             });
         }
+        if (this.menu.getCurrentApp?.()?.xmlid === "step_ecoplantas_greenhouse.menu_greenhouse") {
+            const source = this.menu.getAll().find(item => item.id === link.menuId);
+            const shortcut = this.menu.getAll().find(item =>
+                item.xmlid?.startsWith("step_nursery_operations.menu_eco_") && item.actionID === source?.actionID
+            );
+            if (source?.actionID && shortcut) {
+                return this.menu.selectMenu(shortcut.id);
+            }
+        }
         return this.menu.selectMenu(link.menuId);
     }
 }

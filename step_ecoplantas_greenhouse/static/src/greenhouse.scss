@@ -151,8 +151,25 @@
     }
     .eco-more {
         display: flex;
-        justify-content: flex-end;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .6rem;
         margin-top: .8rem;
+        details { flex: 1 1 260px; }
+        summary {
+            padding: .8rem .6rem;
+            cursor: pointer;
+            font-weight: 650;
+            color: var(--eco-jade);
+            &:focus-visible { outline: 2px solid var(--eco-jade); }
+        }
+        .eco-directory {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: .5rem;
+            button { justify-content: space-between; }
+        }
         button { background: white; border: 1px solid #bdcdbb; }
         button:hover { background: #eaf1e6; }
     }
@@ -166,7 +183,7 @@
             padding: 1.25rem .7rem;
             &:hover { background: #f8fbf5; border-color: #82a678; }
         }
-        img { object-fit: contain; }
+        img { object-fit: contain; border-radius: 11px; }
         .eco-initials {
             display: grid;
             place-items: center;

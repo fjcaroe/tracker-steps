@@ -52,6 +52,26 @@ async function main() {
         assert.equal(await page.locator(".o_main_navbar").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(23, 63, 51)");
         assert.equal(await page.locator(".o_menu_brand").first().evaluate(el => getComputedStyle(el).color), "rgb(255, 255, 255)");
         assert(await board().locator(".eco-stage-link").first().isVisible());
+        const switchView = async name => {
+            const button = board().getByRole("button", { name, exact: true });
+            await button.click();
+            await board().locator('.eco-switch [aria-pressed="true"]').filter({ hasText: name }).waitFor();
+        };
+        await switchView("Por módulos");
+        const apps = board().locator(".eco-apps button");
+        await apps.first().waitFor();
+        const modules = await apps.count();
+        const search = board().locator('.eco-search input');
+        await search.fill("invernadero");
+        await board().locator(".eco-apps button").filter({ hasText: /^Invernadero$/i }).waitFor();
+        await search.fill("");
+        await page.waitForFunction(count => document.querySelectorAll(".eco-apps button").length === count, modules);
+        await save("modulos");
+        await switchView("Por proceso");
+        assert.equal(await board().locator(".eco-directory button").count(), modules);
+        await board().locator(".eco-more summary").click();
+        assert(await board().locator(".eco-directory button").first().isVisible());
+        await board().locator(".eco-more summary").click();
 
         const form = ".o_ecoplantas_native_form";
         await visit("Abrir recepción", form, "[DEMO] Semillas y sustrato");
@@ -70,7 +90,7 @@ async function main() {
         await board().getByRole("button", { name: "Abrir despacho", exact: true }).scrollIntoViewIfNeeded();
         await save("recorrido-movil");
         assert.deepEqual(failures, []);
-        const proof = { sha256, origin, home: true, desktop: true, mobile: true, destinations };
+        const proof = { sha256, origin, home: true, desktop: true, mobile: true, modules, destinations };
         fs.writeFileSync(path.join(output, "browser-proof.json"), JSON.stringify(proof, null, 2));
         console.log("ECOPLANTAS_LAYOUT_BROWSER_OK", JSON.stringify(proof));
     } catch (error) {

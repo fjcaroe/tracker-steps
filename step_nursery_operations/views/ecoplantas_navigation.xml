@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Keep the original applications and actions. These shortcuts retain the
+         Invernadero navigation while the operator moves between processes. -->
+    <menuitem id="menu_eco_start" name="Inicio" parent="step_ecoplantas_greenhouse.menu_greenhouse"
+              action="step_ecoplantas_greenhouse.action_greenhouse" sequence="1"
+              groups="step_ecoplantas_greenhouse.group_greenhouse"/>
+    <menuitem id="menu_eco_supply" name="Compras" parent="step_ecoplantas_greenhouse.menu_greenhouse"
+              groups="purchase.group_purchase_user" sequence="10"/>
+    <menuitem id="menu_eco_rfq" name="Cotizaciones" parent="menu_eco_supply"
+              action="purchase.purchase_rfq" sequence="1" groups="purchase.group_purchase_user"/>
+    <menuitem id="menu_eco_purchases" name="Pedidos de compra" parent="menu_eco_supply"
+              action="purchase.purchase_form_action" sequence="2" groups="purchase.group_purchase_user"/>
+    <menuitem id="menu_eco_stock" name="Bodega" parent="step_ecoplantas_greenhouse.menu_greenhouse"
+              action="stock.stock_picking_type_action" sequence="20" groups="stock.group_stock_user"/>
+    <menuitem id="menu_eco_grow" name="Producción" parent="step_ecoplantas_greenhouse.menu_greenhouse"
+              sequence="30" groups="group_nursery_operator,mrp.group_mrp_user"/>
+    <menuitem id="menu_eco_home" name="Indicadores" parent="menu_eco_grow"
+              action="action_nursery_home" sequence="1" groups="group_nursery_operator"/>
+    <menuitem id="menu_eco_plan" name="Planes de siembra" parent="menu_eco_grow"
+              action="action_nursery_plan" sequence="2" groups="group_nursery_operator"/>
+    <menuitem id="menu_eco_production" name="Órdenes de fabricación" parent="menu_eco_grow"
+              action="action_nursery_manufacturing" sequence="3" groups="mrp.group_mrp_user"/>
+    <menuitem id="menu_eco_sales" name="Notas de venta" parent="step_ecoplantas_greenhouse.menu_greenhouse"
+              action="action_nursery_sale_orders" sequence="40" groups="sales_team.group_sale_salesman"/>
+    <menuitem id="menu_eco_accounting" name="Facturación" parent="step_ecoplantas_greenhouse.menu_greenhouse"
+              sequence="50" groups="account.group_account_invoice,account.group_account_readonly"/>
+    <menuitem id="menu_eco_bills" name="Facturas de proveedor" parent="menu_eco_accounting"
+              action="account.action_move_in_invoice_type" sequence="1"
+              groups="account.group_account_invoice,account.group_account_readonly"/>
+    <menuitem id="menu_eco_invoices" name="Facturas de cliente" parent="menu_eco_accounting"
+              action="account.action_move_out_invoice_type" sequence="2"
+              groups="account.group_account_invoice,account.group_account_readonly"/>
+</odoo>
