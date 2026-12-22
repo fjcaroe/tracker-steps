@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_nursery_tank_quant_list" model="ir.ui.view">
+        <field name="name">stock.quant.nursery.tank.list</field>
+        <field name="model">stock.quant</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="Existencias por insumo y lote" create="0" edit="0" delete="0" import="0">
+                <field name="location_id"/>
+                <field name="product_id"/>
+                <field name="lot_id" string="Lote o serie"/>
+                <field name="quantity" string="En el estanque"/>
+                <field name="reserved_quantity" string="Reservado"/>
+                <field name="available_quantity" string="Disponible"/>
+                <field name="product_uom_id"/>
+                <field name="owner_id" optional="hide"/>
+                <field name="package_id" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_nursery_tank_list" model="ir.ui.view">
+        <field name="name">stock.location.nursery.tank.list</field>
+        <field name="model">stock.location</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <list string="Estanques de riego" class="o_step_nursery_register" delete="0" import="0">
+                <field name="step_nursery_tank_id"/>
+                <field name="complete_name" string="Ubicación"/>
+                <field name="warehouse_id" optional="show"/>
+                <button type="object" name="action_nursery_tank_stock" string="Existencias"
+                        groups="stock.group_stock_user" invisible="not step_nursery_tank_id"/>
+                <button type="object" name="action_nursery_tank_transfers" string="Traslados"
+                        groups="stock.group_stock_user" invisible="not step_nursery_tank_id"/>
+                <button type="object" name="action_nursery_tank_load" string="Preparar carga" class="btn-primary"
+                        groups="stock.group_stock_user" invisible="not step_nursery_tank_id"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_nursery_tank_form" model="ir.ui.view">
+        <field name="name">stock.location.nursery.tank.form</field>
+        <field name="model">stock.location</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <form string="Estanque de riego" class="o_step_nursery_document" delete="0" duplicate="0">
+                <header>
+                    <button type="object" name="action_nursery_tank_load" string="Preparar carga" class="btn-primary"
+                            groups="stock.group_stock_user" invisible="not id or not step_nursery_tank_id"/>
+                    <button type="object" name="action_nursery_tank_stock" string="Existencias"
+                            groups="stock.group_stock_user" invisible="not id or not step_nursery_tank_id"/>
+                    <button type="object" name="action_nursery_tank_transfers" string="Traslados"
+                            groups="stock.group_stock_user" invisible="not id or not step_nursery_tank_id"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Estanque y ubicación">
+                            <field name="company_id" readonly="1" options="{'no_open': True}"/>
+                            <field name="step_nursery_tank_id" required="1" options="{'no_create': True}"
+                                   domain="[('is_bpa', '=', True), ('company_id', '=', company_id)]"/>
+                            <field name="name" string="Nombre de ubicación" readonly="id"/>
+                            <field name="location_id" string="Vista del almacén" required="1" readonly="id"
+                                   domain="[('usage', '=', 'view'), ('company_id', '=', company_id)]"
+                                   options="{'no_create': True}"/>
+                        </group>
+                        <group string="Carga sin orden de trabajo">
+                            <p colspan="2">Preparar carga crea un traslado interno desde la bodega o abre tu borrador
+                                pendiente. Añade los insumos, sus cantidades y los lotes que correspondan.</p>
+                            <p colspan="2">Al validar el traslado, los insumos quedan disponibles en el estanque.
+                                Para registrar su consumo, selecciona esta ubicación como origen en Fertirriego.</p>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_nursery_tank_search" model="ir.ui.view">
+        <field name="name">stock.location.nursery.tank.search</field>
+        <field name="model">stock.location</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <search string="Estanques de riego">
+                <field name="step_nursery_tank_id"/>
+                <field name="name"/>
+                <filter name="linked" string="Con estanque" domain="[('step_nursery_tank_id', '!=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_nursery_tanks" model="ir.actions.act_window">
+        <field name="name">Estanques de riego</field>
+        <field name="res_model">stock.location</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_nursery_tank_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_nursery_tank_form')})]"/>
+        <field name="search_view_id" ref="view_nursery_tank_search"/>
+        <field name="domain">[('company_id', '=', allowed_company_ids[0]), ('usage', '=', 'internal'),
+            '|', ('step_nursery_tank_id', '!=', False), ('location_id.usage', '=', 'view')]</field>
+        <field name="context">{'search_default_linked': 1, 'default_usage': 'internal',
+            'default_company_id': allowed_company_ids[0], 'default_location_id': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Vincula un estanque BPA a una ubicación interna del almacén.</p>
+            <p>Crea la ubicación bajo la vista del almacén, fuera de la bodega.
+                Para vincular una ubicación existente, quita el filtro «Con estanque».</p>
+        </field>
+    </record>
+    <menuitem id="menu_nursery_tanks" name="Estanques de riego" parent="menu_nursery_operations"
+              action="action_nursery_tanks" groups="group_nursery_operator" sequence="21"/>
+</odoo>
