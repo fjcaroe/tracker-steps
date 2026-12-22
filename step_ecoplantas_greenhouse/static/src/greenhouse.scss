@@ -229,6 +229,10 @@
     }
     .eco-step { background: #eaf1e6; border-radius: 6px; padding: .35rem .45rem; font-size: .85rem; }
     .eco-tools { margin-top: .6rem; }
+    .eco-tools .eco-tool {
+        max-width: 100%;
+        small { display: block; font-weight: 450; color: var(--eco-muted); }
+    }
 
     @media (max-width: 1000px) {
         .eco-processes, .eco-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }

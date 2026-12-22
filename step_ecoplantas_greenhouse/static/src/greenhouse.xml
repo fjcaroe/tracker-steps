@@ -82,7 +82,21 @@
                             <i class="fa fa-arrow-right" aria-hidden="true"/>
                         </button>
                     </div>
-                    <t t-if="!search" t-call="step_ecoplantas_greenhouse.DemoRoute"/>
+                    <t t-if="!search">
+                        <t t-call="step_ecoplantas_greenhouse.DemoRoute"/>
+                        <!-- Keep the shared-cost extension point in the inherited dashboard. -->
+                        <div class="eco-tools">
+                            <button t-if="data.project" type="button" t-on-click="() => this.openRecord('project')">
+                                <i class="fa fa-calendar-check-o" aria-hidden="true"/> Labores de cultivo
+                            </button>
+                            <button t-if="data.maintenance" type="button" t-on-click="() => this.openRecord('maintenance')">
+                                <i class="fa fa-wrench" aria-hidden="true"/> Mantenimiento de riego
+                            </button>
+                            <button t-if="data.plant" type="button" t-on-click="() => this.openRecord('lots')">
+                                <i class="fa fa-barcode" aria-hidden="true"/> Trazabilidad de plantines
+                            </button>
+                        </div>
+                    </t>
                 </t>
                 <t t-else="">
                     <t t-set="available" t-value="apps"/>
@@ -123,17 +137,6 @@
                         </button>
                     </article>
                 </t>
-            </div>
-            <div class="eco-tools">
-                <button t-if="data.project" type="button" t-on-click="() => this.openRecord('project')">
-                    <i class="fa fa-calendar-check-o" aria-hidden="true"/> Labores de cultivo
-                </button>
-                <button t-if="data.maintenance" type="button" t-on-click="() => this.openRecord('maintenance')">
-                    <i class="fa fa-wrench" aria-hidden="true"/> Mantenimiento de riego
-                </button>
-                <button t-if="data.plant" type="button" t-on-click="() => this.openRecord('lots')">
-                    <i class="fa fa-barcode" aria-hidden="true"/> Trazabilidad de plantines
-                </button>
             </div>
         </section>
     </t>
