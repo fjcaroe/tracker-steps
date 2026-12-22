@@ -1,0 +1,59 @@
+<odoo>
+    <record id="rule_nursery_irrigation_schedule_company" model="ir.rule">
+        <field name="name">Destinos de fertirriego de empresas autorizadas</field>
+        <field name="model_id" ref="step_agriculture_records.model_step_agriculture_irrigation_schedule"/>
+        <field name="domain_force">['|', ('irrigation_id.company_id','in',company_ids),
+            '&amp;', ('step_nursery_greenhouse_id','=',False),
+                 '|', ('irrigation_id','=',False), ('irrigation_id.step_nursery_fertigation','=',False)]</field>
+    </record>
+    <record id="view_nursery_fertigation_destinations" model="ir.ui.view">
+        <field name="name">step.agriculture.irrigation.nursery.destinations</field>
+        <field name="model">step.agriculture.irrigation</field>
+        <field name="inherit_id" ref="view_nursery_fertigation_form"/>
+        <field name="arch" type="xml">
+            <field name="responsaable_id" position="after">
+                <field name="step_nursery_prep_room_id" readonly="state != 'status1'"
+                       domain="[('company_id','=',company_id),('usage','=','internal')]"
+                       options="{'no_create': True}"/>
+                <field name="estanque_riego_id" string="Estanque de riego" readonly="state != 'status1'"
+                       domain="[('company_id','=',company_id)]" options="{'no_create': True}"/>
+                <field name="litros_mezcla" string="Litros de mezcla" readonly="state != 'status1'"
+                       help="Si aún no se conoce el volumen, déjelo en cero. Al registrar la aplicación se usará la suma de litros de las OT."/>
+            </field>
+            <field name="step_nursery_liters" position="attributes">
+                <attribute name="string">Litros en OT</attribute>
+            </field>
+            <field name="step_nursery_liters" position="before">
+                <field name="step_nursery_planned_liters"/>
+            </field>
+            <xpath expr="//page[field[@name='water_ids']]" position="before">
+                <page name="nursery_preliminary_destinations" string="Destinos preliminares">
+                    <p class="text-muted" invisible="state != 'status1'">
+                        Si solo conoce la sala o el estanque, guarde el borrador sin destinos.
+                        Cuando conozca el invernadero y los litros, agregue una línea por destino.
+                        Puede completar el sector y la válvula más adelante.
+                    </p>
+                    <field name="schedule_ids" readonly="state != 'status1'">
+                        <list editable="bottom" delete="0" decoration-muted="step_nursery_excluded">
+                            <field name="step_nursery_greenhouse_id" required="1"
+                                   domain="[('company_id','=',parent.company_id),('usage','=','internal'),('step_nursery_tray_capacity','&gt;',0)]"
+                                   options="{'no_create': True}"/>
+                            <field name="sector_riego_id" string="Sector de riego" readonly="not step_nursery_greenhouse_id"
+                                   domain="[('company_id','=',parent.company_id),('step_nursery_greenhouse_id','=',step_nursery_greenhouse_id)]"
+                                   options="{'no_create': True}"/>
+                            <field name="vlvula_id" string="Válvula" readonly="not sector_riego_id"
+                                   domain="[('sector_id','=',sector_riego_id)]" options="{'no_create': True}"/>
+                            <field name="litros_riego" string="Litros" required="1"/>
+                            <field name="step_nursery_excluded"/>
+                        </list>
+                    </field>
+                    <p class="text-muted">
+                        Para registrar la aplicación, indique el mesón, la OT y los litros en «Ubicaciones y OT».
+                        Los litros de cada destino deben coincidir con sus OT. Los destinos excluidos quedan fuera del cálculo.
+                        La sala de preparación se registra como referencia. Verifique la ubicación de origen de cada insumo en «Productos».
+                    </p>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
