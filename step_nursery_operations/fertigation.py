@@ -96,12 +96,14 @@ class NurseryWorkorder(models.Model):
             order.step_nursery_irrigation_liters = sum(order.step_nursery_irrigation_line_ids.filtered(
                 lambda line: line.irrigation_id.state in ("status2", "status3")).mapped("litros_de_agua"))
 
-    def _nursery_register_bpa_material(self, product, lot, quantity, source_values):
+    def _nursery_register_bpa_material(self, product, lot, quantity, source_values, *, source=None):
         self.ensure_one()
         order = self
         production = order.production_id
         values = production._get_move_raw_values(product, quantity, product.uom_id, operation_id=order.operation_id.id)
         values.update({"workorder_id": order.id, "manual_consumption": True, **source_values})
+        if source:
+            values["location_id"] = source.id
         # The BPA document is the source of actual consumption on the OT. A
         # planned component is decreased so it cannot be charged a second time.
         remaining = quantity
@@ -117,12 +119,14 @@ class NurseryWorkorder(models.Model):
                 break
         native = self.env["stock.move"].create(values)
         native._action_confirm(merge=False)
-        if product.tracking != "none":
+        if source or product.tracking != "none":
             native._do_unreserve()
-            reserved = native._update_reserved_quantity(quantity, production.location_src_id, lot_id=lot)
+            location = source or production.location_src_id
+            reserved = native._update_reserved_quantity(quantity, location, lot_id=lot or None, strict=True)
             if (float_compare(reserved, quantity, precision_rounding=product.uom_id.rounding) != 0
-                    or any(move_line.lot_id != lot for move_line in native.move_line_ids.filtered("quantity"))):
-                raise UserError(_("No hay suficiente existencia libre del lote seleccionado para %s.") % product.display_name)
+                    or any(move_line.location_id != location or move_line.lot_id != lot
+                           for move_line in native.move_line_ids.filtered("quantity"))):
+                raise UserError(_("No hay suficiente existencia libre de %s en la ubicación y lote indicados.") % product.display_name)
         else:
             native.quantity = quantity
         native.picked = True
@@ -317,19 +321,20 @@ class Irrigation(models.Model):
             })
         for line in self.product_ids:
             product = line.step_nursery_product_id
-            total = line.dosis_x_1000_lt * self.step_nursery_liters / 1000
+            total = line.step_nursery_total
             if float_compare(total, 0, precision_rounding=product.uom_id.rounding) <= 0:
                 raise ValidationError(_("La dosis total de %s es inferior a la precisión de su unidad de medida.") % product.display_name)
             line.with_context(nursery_fertigation_execution=_EXECUTE).write({
                 "producto_id": product.product_tmpl_id.id, "cantidad_producto": total, "litros_mezcla": self.step_nursery_liters,
+                "dosis_x_1000_lt": line.step_nursery_effective_dose,
                 "step_nursery_ingredient_id": product.agriculture_active_ingredient_id.id,
                 "step_nursery_aptitude_id": product.registration_aptitude_id.id,
             })
             previous = 0.0
             for order, liters in sorted(liters_by_order.items(), key=lambda pair: pair[0].id):
-                before = float_round(previous * line.dosis_x_1000_lt / 1000, precision_rounding=product.uom_id.rounding)
+                before = float_round(total * previous / self.step_nursery_liters, precision_rounding=product.uom_id.rounding)
                 previous += liters
-                quantity = float_round(previous * line.dosis_x_1000_lt / 1000, precision_rounding=product.uom_id.rounding) - before
+                quantity = float_round(total * previous / self.step_nursery_liters, precision_rounding=product.uom_id.rounding) - before
                 if quantity > 0:
                     self._register_nursery_material(order, line, quantity)
             for water in self.water_ids:
@@ -337,7 +342,7 @@ class Irrigation(models.Model):
                     "kind": "fertilizing", "production_id": water.step_nursery_workorder_id.production_id.id,
                     "workorder_id": water.step_nursery_workorder_id.id, "bench_id": water.step_nursery_bench_id.id,
                     "performed_at": self.step_nursery_applied_at, "material_id": product.id,
-                    "quantity": line.dosis_x_1000_lt * water.litros_de_agua / 1000, "uom_id": product.uom_id.id,
+                    "quantity": total * water.litros_de_agua / self.step_nursery_liters, "uom_id": product.uom_id.id,
                     "step_nursery_irrigation_water_id": water.id,
                 })
         products = self.product_ids.step_nursery_product_id
@@ -352,8 +357,10 @@ class Irrigation(models.Model):
 
     def _register_nursery_material(self, order, line, quantity):
         product = line.step_nursery_product_id
-        order._nursery_register_bpa_material(product, line.step_nursery_lot_id, quantity,
-                                             {"step_nursery_irrigation_id": self.id})
+        order._nursery_register_bpa_material(
+            product, line.step_nursery_lot_id, quantity, {"step_nursery_irrigation_id": self.id},
+            source=line.step_nursery_source_id,
+        )
 
 class IrrigationWater(models.Model):
     _inherit = "step.agriculture.irrigation.water"
@@ -426,21 +433,51 @@ class IrrigationProduct(models.Model):
     step_nursery_uom_id = fields.Many2one(related="step_nursery_product_id.uom_id", string="UdM")
     step_nursery_lot_id = fields.Many2one("stock.lot", string="Lote del insumo", ondelete="restrict")
     step_nursery_tracking = fields.Selection(related="step_nursery_product_id.tracking")
+    step_nursery_source_id = fields.Many2one(
+        "stock.location", string="Ubicación de origen", ondelete="restrict",
+        help="Seleccione la sala de riego si tiene stock propio. Si se deja vacío se usa el origen de la orden de fabricación.",
+    )
+    step_nursery_by_quantity = fields.Boolean(
+        string="Por cantidad real", copy=False, help="Use el total medido en esta aplicación cuando la dosificación varía.",
+    )
+    step_nursery_measured_qty = fields.Float(string="Cantidad medida", digits=(16, 6), copy=False)
+    step_nursery_effective_dose = fields.Float(
+        string="Dosis efectiva por 1.000 L", compute="_compute_nursery_total", digits=(16, 6),
+    )
     step_nursery_total = fields.Float(string="Total de producto", compute="_compute_nursery_total", digits=(16, 6))
 
-    @api.depends("dosis_x_1000_lt", "irrigation_id.step_nursery_liters")
+    @api.depends("dosis_x_1000_lt", "irrigation_id.step_nursery_liters",
+                 "step_nursery_by_quantity", "step_nursery_measured_qty")
     def _compute_nursery_total(self):
         for line in self:
-            line.step_nursery_total = line.dosis_x_1000_lt * line.irrigation_id.step_nursery_liters / 1000
+            liters = line.irrigation_id.step_nursery_liters
+            if line.step_nursery_by_quantity:
+                line.step_nursery_total = line.step_nursery_measured_qty
+                line.step_nursery_effective_dose = line.step_nursery_measured_qty * 1000 / liters if liters else 0
+            else:
+                line.step_nursery_total = line.dosis_x_1000_lt * liters / 1000
+                line.step_nursery_effective_dose = line.dosis_x_1000_lt
 
-    @api.constrains("step_nursery_product_id", "step_nursery_lot_id", "dosis_x_1000_lt")
+    @api.constrains("step_nursery_product_id", "step_nursery_lot_id", "dosis_x_1000_lt",
+                    "step_nursery_source_id", "step_nursery_by_quantity", "step_nursery_measured_qty")
     def _check_nursery_product(self):
         for line in self.filtered(lambda row: row.irrigation_id.step_nursery_fertigation):
             product = line.step_nursery_product_id
+            source = line.step_nursery_source_id
+            value = line.step_nursery_measured_qty if line.step_nursery_by_quantity else line.dosis_x_1000_lt
             if (not product or not product.active or not product.is_bpa or product.type != "consu"
                     or (product.company_id and product.company_id != line.irrigation_id.company_id)
-                    or not isfinite(line.dosis_x_1000_lt) or line.dosis_x_1000_lt <= 0):
-                raise ValidationError(_("Seleccione un producto BPA y su dosis positiva por 1.000 litros."))
+                    or not isfinite(value) or value <= 0):
+                raise ValidationError(_("Seleccione un producto BPA e indique una dosis o cantidad real positiva."))
+            if line.step_nursery_by_quantity and abs(value - float_round(value, precision_rounding=product.uom_id.rounding)) > 1e-8:
+                raise ValidationError(_("La cantidad medida debe respetar la precisión de la unidad de medida."))
+            if source:
+                source.check_access("read")
+                if (not source.active or source.usage != "internal" or source.company_id != line.irrigation_id.company_id
+                        or not product.is_storable):
+                    raise ValidationError(_("Use un producto con inventario y una ubicación interna de la misma empresa."))
+            if product.tracking == "none" and line.step_nursery_lot_id:
+                raise ValidationError(_("Quite el lote del producto sin seguimiento."))
             if product.tracking != "none" and (line.step_nursery_lot_id.product_id != product
                     or line.step_nursery_lot_id.company_id != line.irrigation_id.company_id):
                 raise ValidationError(_("Seleccione el lote del producto aplicado."))

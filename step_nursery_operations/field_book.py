@@ -139,7 +139,8 @@ class FieldBook(models.TransientModel):
                 plan = order.production_id.step_nursery_plan_ids
                 area = water.step_nursery_area_ha
                 for line in list(app.product_ids) or [self.env["step.agriculture.irrigation.product"]]:
-                    actual = line.dosis_x_1000_lt * water.litros_de_agua / 1000 if line else 0
+                    actual = (line.step_nursery_total * water.litros_de_agua / app.step_nursery_liters
+                              if line and app.step_nursery_liters else 0)
                     rows.append([
                         self._names(plan.cycle_id.species_id), order.step_nursery_reference, order.production_id.name,
                         order.production_id.lot_producing_id.name, app.fecha_aplicacin,
@@ -149,7 +150,7 @@ class FieldBook(models.TransientModel):
                         line.step_nursery_ingredient_id.display_name if line else "",
                         app.tipo_de_aplicacin_id.display_name, app.step_nursery_objective_id.display_name,
                         line.step_nursery_aptitude_id.display_name if line else "",
-                        line.dosis_x_1000_lt / 10 if line else None, line.step_nursery_uom_id.display_name if line else "",
+                        line.step_nursery_effective_dose / 10 if line else None, line.step_nursery_uom_id.display_name if line else "",
                         actual / area if area and line else None, actual if line else None,
                         app.step_nursery_recommended_by_id.display_name, app.step_nursery_recommended_on,
                         app.step_nursery_equipment_id.display_name, water.litros_de_agua, app.responsaable_id.display_name,

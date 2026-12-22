@@ -98,4 +98,8 @@
     <menuitem id="menu_nursery_irrigation_balance" name="Conciliar sala de riego"
               parent="menu_nursery_operations" action="action_nursery_irrigation_balance"
               groups="group_nursery_operator" sequence="23"/>
+    <menuitem id="menu_eco_irrigation" name="Fertirriego" parent="menu_eco_grow"
+              action="action_nursery_fertigation" groups="group_nursery_operator" sequence="5"/>
+    <menuitem id="menu_eco_irrigation_balance" name="Conciliar sala de riego" parent="menu_eco_grow"
+              action="action_nursery_irrigation_balance" groups="group_nursery_operator" sequence="6"/>
 </odoo>

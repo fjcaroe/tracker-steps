@@ -1100,6 +1100,51 @@ class TestNursery(TransactionCase):
         self.assertFalse(plain.step_nursery_material_move_ids)
         self.assertEqual(orders[0].step_nursery_irrigation_liters, 500)
 
+        # Variable injection is a single measured quantity at the irrigation room.
+        # The 200/600 L split consumes 0.5/1.5 kg without modifying the recipe.
+        room = self.env["stock.location"].create({
+            "name": "QA Sala de riego", "location_id": self.location.id,
+            "usage": "internal", "company_id": self.company.id,
+        })
+        self.env["stock.quant"]._update_available_quantity(fertilizer, room, 4)
+        measured = self.env["step.agriculture.irrigation"].create({
+            "name": "QA Inyección variable", "company_id": self.company.id, "slo_riego": False,
+            "step_nursery_fertigation": True, "step_nursery_applied_at": applied,
+            "water_ids": [Command.create({
+                "step_nursery_bench_id": bench.id, "step_nursery_workorder_id": order.id,
+                "litros_de_agua": liters,
+            }) for bench, order, liters in zip(benches, orders, (200, 600))],
+            "product_ids": [Command.create({
+                "step_nursery_product_id": fertilizer.id, "step_nursery_source_id": room.id,
+                "step_nursery_by_quantity": True, "step_nursery_measured_qty": 2,
+            })],
+        })
+        product = measured.product_ids
+        self.assertFalse(measured.step_nursery_recipe_id)
+        self.assertEqual(product.step_nursery_total, 2)
+        self.assertEqual(product.step_nursery_effective_dose, 2.5)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            product.step_nursery_measured_qty = 0
+        with self.assertRaises(UserError), self.cr.savepoint():
+            product.step_nursery_measured_qty = 8
+            measured.action_nursery_execute_irrigation()
+        self.assertFalse(measured.step_nursery_material_move_ids)
+        measured.action_nursery_execute_irrigation()
+        measured.action_nursery_execute_irrigation()
+        self.assertEqual(product.cantidad_producto, 2)
+        self.assertEqual(product.dosis_x_1000_lt, 2.5)
+        self.assertEqual(recipe.line_ids.step_nursery_dose_1000, 2.5)
+        moves = measured.step_nursery_material_move_ids
+        self.assertEqual(moves.move_line_ids.location_id, room)
+        self.assertEqual(sorted(moves.mapped("quantity")), [0.5, 1.5])
+        self.assertEqual(sum(moves.mapped("step_nursery_actual_material_cost")), 20)
+        headers, rows = book._fertigation_data()
+        quantities = [row[headers.index("Cantidad real aplicada")] for row in rows
+                      if row[headers.index("Referencia")] == measured.name]
+        self.assertEqual(sorted(quantities), [0.5, 1.5])
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            product.step_nursery_measured_qty = 1
+
     def _stage_output_consumption(self, demand=400):
         kg = self.env.ref("uom.product_uom_kgm")
         category = self.env["product.category"].create({"name": "QA FIFO intermedio", "property_cost_method": "fifo"})

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_nursery_consumption_list" model="ir.ui.view">
+        <field name="name">stock.move.nursery.consumption.list</field>
+        <field name="model">stock.move</field>
+        <field name="priority">98</field>
+        <field name="arch" type="xml">
+            <list string="Consumos de bodega" create="0" edit="0" delete="0" import="0" default_order="date desc, id desc">
+                <field name="step_nursery_component_currency_id" column_invisible="True"/>
+                <field name="date" string="Fecha del movimiento" optional="show"/>
+                <field name="location_id" string="Origen"/>
+                <field name="product_id"/>
+                <field name="raw_material_production_id" string="Fabricación"/>
+                <field name="workorder_id" string="Etapa u OT" optional="show"/>
+                <field name="step_nursery_irrigation_id" optional="hide"/>
+                <field name="step_nursery_foliar_id" optional="hide"/>
+                <field name="quantity" string="Cantidad"/>
+                <field name="product_uom"/>
+                <field name="step_nursery_material_unit_cost" optional="show"/>
+                <field name="step_nursery_actual_material_cost" sum="Costo de materiales"/>
+                <field name="step_nursery_material_cost_source" string="Valoración" widget="badge"
+                       decoration-success="step_nursery_material_cost_source == 'valued'"
+                       decoration-warning="step_nursery_material_cost_source == 'catalog'"/>
+                <field name="state" optional="show"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_consumption_search" model="ir.ui.view">
+        <field name="name">stock.move.nursery.consumption.search</field>
+        <field name="model">stock.move</field>
+        <field name="priority">98</field>
+        <field name="arch" type="xml">
+            <search string="Consumos de bodega">
+                <field name="product_id"/>
+                <field name="raw_material_production_id"/>
+                <field name="workorder_id"/>
+                <field name="location_id"/>
+                <filter name="date" string="Fecha del movimiento" date="date"/>
+                <separator/>
+                <filter name="posted" string="Salidas realizadas" domain="[('state','=','done')]"/>
+                <filter name="pending" string="Pendientes de cierre" domain="[('state','!=','done')]"/>
+                <separator/>
+                <filter name="irrigation" string="Fertirriego" domain="[('step_nursery_irrigation_id','!=',False)]"/>
+                <filter name="foliar" string="Aplicaciones fitosanitarias" domain="[('step_nursery_foliar_id','!=',False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_location" string="Origen" context="{'group_by':'location_id'}"/>
+                    <filter name="by_product" string="Insumo" context="{'group_by':'product_id'}"/>
+                    <filter name="by_production" string="Fabricación" context="{'group_by':'raw_material_production_id'}"/>
+                    <filter name="by_stage" string="Orden de trabajo" context="{'group_by':'workorder_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_nursery_consumption" model="ir.actions.act_window">
+        <field name="name">Consumos de bodega</field>
+        <field name="res_model">stock.move</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_nursery_consumption_list"/>
+        <field name="search_view_id" ref="view_nursery_consumption_search"/>
+        <field name="domain">[('company_id', '=', allowed_company_ids[0]),
+            ('raw_material_production_id.step_is_nursery_manufacturing', '=', True),
+            ('state', 'not in', ['draft', 'cancel']), ('quantity', '&gt;', 0),
+            '|', ('state', '=', 'done'), ('picked', '=', True)]</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+        <field name="help" type="html">
+            <p>Consulta los insumos registrados en fabricación. El costo de catálogo es provisional hasta la valoración de inventario.</p>
+        </field>
+    </record>
+    <menuitem id="menu_nursery_consumption" name="Consumos de bodega" parent="menu_nursery_operations"
+              action="action_nursery_consumption" groups="group_nursery_operator" sequence="21"/>
+    <menuitem id="menu_eco_consumption" name="Consumos de bodega" parent="menu_eco_grow"
+              action="action_nursery_consumption" groups="group_nursery_operator" sequence="4"/>
+
+    <record id="view_nursery_labor_list" model="ir.ui.view">
+        <field name="name">mrp.workcenter.productivity.nursery.labor.list</field>
+        <field name="model">mrp.workcenter.productivity</field>
+        <field name="priority">98</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_manager')])]"/>
+        <field name="arch" type="xml">
+            <list string="Mano de obra por OT" create="0" edit="0" delete="0" import="0"
+                  default_order="date_start desc, id desc" decoration-muted="not date_end"
+                  decoration-warning="date_end and (not step_nursery_contract_found or not step_nursery_contract_rate)">
+                <field name="date_start"/>
+                <field name="date_end"/>
+                <field name="step_nursery_shift_number" optional="show"/>
+                <field name="employee_id"/>
+                <field name="workorder_id"/>
+                <field name="workcenter_id" optional="hide"/>
+                <field name="step_nursery_hours_worked" sum="Horas"/>
+                <field name="step_nursery_contract_found"/>
+                <field name="step_nursery_contract_rate"/>
+                <field name="step_nursery_currency_id" column_invisible="1"/>
+                <field name="step_nursery_employee_cost" sum="Costo del personal"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_labor_search" model="ir.ui.view">
+        <field name="name">mrp.workcenter.productivity.nursery.labor.search</field>
+        <field name="model">mrp.workcenter.productivity</field>
+        <field name="priority">98</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_manager')])]"/>
+        <field name="arch" type="xml">
+            <search string="Mano de obra por OT">
+                <field name="employee_id"/>
+                <field name="workorder_id"/>
+                <field name="workcenter_id"/>
+                <filter name="labor_period" string="Inicio del trabajo" date="date_start"/>
+                <separator/>
+                <filter name="close_pending" string="Sin hora de término" domain="[('date_end','=',False)]"/>
+                <filter name="closed" string="Tiempos cerrados" domain="[('date_end','!=',False)]"/>
+                <separator/>
+                <filter name="rate_missing" string="Revisar tarifa" domain="['|',('step_nursery_contract_found','=',False),('step_nursery_contract_rate','=',0)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_day" string="Día" context="{'group_by':'date_start:day'}"/>
+                    <filter name="by_employee" string="Empleado" context="{'group_by':'employee_id'}"/>
+                    <filter name="by_order" string="Orden de trabajo" context="{'group_by':'workorder_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="action_nursery_labor" model="ir.actions.act_window">
+        <field name="name">Mano de obra por OT</field>
+        <field name="res_model">mrp.workcenter.productivity</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_nursery_labor_list"/>
+        <field name="search_view_id" ref="view_nursery_labor_search"/>
+        <field name="domain">[('company_id','=',allowed_company_ids[0]),
+            ('workorder_id.production_id.step_is_nursery_manufacturing','=',True),
+            ('workorder_id.state','!=','cancel')]</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_manager')])]"/>
+    </record>
+    <menuitem id="menu_nursery_labor" name="Mano de obra por OT" parent="menu_nursery_operations"
+              action="action_nursery_labor" groups="group_nursery_manager" sequence="24"/>
+    <menuitem id="menu_eco_labor" name="Mano de obra por OT" parent="menu_eco_grow"
+              action="action_nursery_labor" groups="group_nursery_manager" sequence="7"/>
+</odoo>

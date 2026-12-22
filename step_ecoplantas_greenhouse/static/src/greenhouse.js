@@ -159,7 +159,8 @@ class Greenhouse extends Component {
                 link("account.menu_action_move_out_invoice_type", _t("Facturas de clientes"), "invoices"),
             ] },
             { key: "grow", title: _t("Producción y calidad"), icon: "fa-leaf", links: [
-                task("manufacturing", _t("Fabricación y consumos"), "production"), task("progress"),
+                task("manufacturing", _t("Órdenes de fabricación"), "production"),
+                task("consumption", _t("Consumos de bodega"), "consumption"), task("progress"),
                 link("quality_control.menu_quality_checks", _t("Control de calidad")),
                 task("loss_report"), task("materials_report"),
             ] },
@@ -168,9 +169,13 @@ class Greenhouse extends Component {
                 task("tray_stock"), task("customer_trays"), task("slot"),
             ] },
             { key: "care", title: _t("Manejo del cultivo"), icon: "fa-tint", links: [
-                task("fertigation"), task("foliar"), task("field_book"), task("growing_locations"),
+                task("fertigation", _t("Fertirriego"), "irrigation"),
+                this.canUseStock && task("irrigation_balance", _t("Conciliar sala de riego"), "irrigation_balance"),
+                task("foliar"), task("field_book"), task("growing_locations"),
             ] },
-            { key: "cost", title: _t("Materiales y costos"), icon: "fa-cubes", links: operational },
+            { key: "cost", title: _t("Materiales y costos"), icon: "fa-cubes", links: [
+                task("labor", _t("Mano de obra por OT"), "labor"), ...operational,
+            ] },
             { key: "reports", title: _t("Informes"), icon: "fa-bar-chart", links: [
                 task("operational_panel"), task("sales_program_report"), task("program_budget"), task("occupancy"),
             ] },

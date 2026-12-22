@@ -107,12 +107,27 @@
                             <field name="step_nursery_workorder_id" required="1" domain="[('id','in',step_nursery_available_order_ids)]" options="{'no_create': True}"/>
                             <field name="step_nursery_production_id"/><field name="litros_de_agua" required="1" sum="Litros"/><field name="step_nursery_share"/><field name="cost_center_id" domain="[('company_id','=',parent.company_id)]" options="{'no_create': True}"/>
                         </list></field></page>
-                        <page string="Productos" invisible="slo_riego"><field name="product_ids" readonly="state != 'status1'"><list editable="bottom">
+                        <page string="Productos" invisible="slo_riego">
+                            <p class="text-muted">Si varía la inyección, marca «Por cantidad real» e ingresa solo lo consumido en esta aplicación. El sistema distribuye el total según los litros de cada OT. Si no indicas ubicación se usa la bodega de la orden.</p>
+                            <field name="product_ids" readonly="state != 'status1'"><list editable="bottom">
                             <field name="step_nursery_product_id" required="1" domain="[('is_bpa','=',True),('type','=','consu'),('company_id','in',[False,parent.company_id])]" options="{'no_create': True}"/>
                             <field name="step_nursery_tracking" column_invisible="1"/><field name="step_nursery_lot_id" required="step_nursery_tracking != 'none'" domain="[('product_id','=',step_nursery_product_id),('company_id','=',parent.company_id)]" options="{'no_create': True}"/>
-                            <field name="dosis_x_1000_lt" required="1"/><field name="step_nursery_uom_id"/><field name="step_nursery_total"/>
+                            <field name="step_nursery_source_id" domain="[('usage','=','internal'),('company_id','=',parent.company_id)]" options="{'no_create': True}"/>
+                            <field name="step_nursery_by_quantity"/>
+                            <field name="dosis_x_1000_lt" string="Dosis por 1.000 L" required="not step_nursery_by_quantity" invisible="step_nursery_by_quantity"/>
+                            <field name="step_nursery_measured_qty" required="step_nursery_by_quantity" invisible="not step_nursery_by_quantity"/>
+                            <field name="step_nursery_uom_id"/><field name="step_nursery_total"/>
+                            <field name="step_nursery_effective_dose" optional="hide"/>
                         </list></field></page>
-                        <page string="Consumos y costos"><field name="step_nursery_material_move_ids" readonly="1"><list><field name="workorder_id"/><field name="product_id"/><field name="quantity"/><field name="product_uom"/><field name="step_nursery_component_currency_id" column_invisible="1"/><field name="step_nursery_actual_material_cost" sum="Costo materiales"/></list></field>
+                        <page string="Consumos y costos">
+                            <field name="step_nursery_material_move_ids" readonly="1"><list>
+                                <field name="workorder_id"/><field name="product_id"/><field name="location_id" string="Origen"/>
+                                <field name="quantity"/><field name="product_uom"/>
+                                <field name="state" widget="badge"/>
+                                <field name="step_nursery_material_cost_source" widget="badge"/>
+                                <field name="step_nursery_component_currency_id" column_invisible="1"/>
+                                <field name="step_nursery_actual_material_cost" sum="Costo materiales"/>
+                            </list></field>
                             <separator string="Costos acumulados de las OT"/><field name="step_nursery_workorder_ids" readonly="1"><list><field name="step_nursery_reference"/><field name="step_nursery_stage_currency_id" column_invisible="1"/><field name="step_nursery_component_cost"/><field name="step_nursery_personnel_cost"/><field name="step_nursery_machine_cost"/><field name="step_nursery_other_cost"/><field name="step_nursery_allocated_cost"/><field name="step_nursery_total_cost"/></list></field></page>
                         <page string="BPA y restricciones"><group><field name="step_nursery_reentry_until"/><field name="step_nursery_withholding_until"/></group><field name="notes"/></page>
                     </notebook>
