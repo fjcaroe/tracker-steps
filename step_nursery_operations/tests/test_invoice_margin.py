@@ -1,6 +1,8 @@
 from odoo import Command, fields
 from odoo.tests import TransactionCase, tagged
 
+from ..invoice_margin import _split_cost
+
 
 @tagged("post_install", "-at_install")
 class TestNurseryInvoiceMargin(TransactionCase):
@@ -58,7 +60,7 @@ class TestNurseryInvoiceMargin(TransactionCase):
         cls.delivery.move_ids.picked = True
         cls.delivery.button_validate()
 
-    def _invoice(self, quantity, *, linked=True, refund_of=None):
+    def _invoice(self, quantity, *, linked=True, refund_of=None, extra_items=()):
         move = self.env["account.move"].create({
             "move_type": "out_refund" if refund_of else "out_invoice",
             "reversed_entry_id": refund_of.id if refund_of else False,
@@ -68,7 +70,7 @@ class TestNurseryInvoiceMargin(TransactionCase):
                 "product_id": self.product.id, "quantity": quantity, "product_uom_id": self.product.uom_id.id,
                 "price_unit": self.sale_line.price_unit, "account_id": self.income.id,
                 "sale_line_ids": [Command.link(self.sale_line.id)] if linked else [], "tax_ids": [Command.clear()],
-            })],
+            }), *extra_items],
         })
         move.action_post()
         self.assertEqual(move.state, "posted")
@@ -134,3 +136,19 @@ class TestNurseryInvoiceMargin(TransactionCase):
         refund = self._invoice(10, refund_of=invoice)
         self.assertAlmostEqual(self.sale_line.qty_delivered, 100)
         self._assert_incomplete(refund, -40)
+
+    def test_rounding_and_overbilling_do_not_create_cost(self):
+        self.assertEqual(_split_cost(100, 3, [1, 1, 1], round, 1), [33, 34, 33])
+        self.assertEqual(_split_cost(-100, 3, [1, 1, 1], round, 1), [-33, -34, -33])
+        self.assertFalse(_split_cost(200, 100, [50, 50.1], round, 1))
+        self.assertFalse(_split_cost(200, 100, [100, -1], round, 1))
+
+    def test_missing_cost_in_one_item_withholds_document_margin(self):
+        invoice = self._invoice(100, extra_items=[Command.create({
+            "name": "QA Servicio sin costo asociado", "quantity": 1, "price_unit": 20,
+            "account_id": self.income.id, "tax_ids": [Command.clear()],
+        })])
+        self.assertEqual(invoice.step_nursery_cost_status, "incomplete")
+        self.assertEqual(invoice.step_nursery_net_sales, 420)
+        self.assertFalse(invoice.step_nursery_invoice_profit)
+        self.assertEqual(invoice.step_nursery_invoice_items.filtered("product_id").step_nursery_sales_cost, 200)

@@ -181,6 +181,7 @@ class Greenhouse extends Component {
                 task("labor", _t("Mano de obra por OT"), "labor"), ...operational,
             ] },
             { key: "reports", title: _t("Informes"), icon: "fa-bar-chart", links: [
+                task("invoice_margin", _t("Margen por factura"), "invoice_margin"),
                 task("application_average", _t("Costo de aplicaciones por temporada"), "application_average"),
                 task("program_materials", _t("Presupuesto de materiales")),
                 task("operational_panel"), task("sales_program_report"), task("program_budget"), task("occupancy"),

@@ -41,3 +41,4 @@ from . import substrate
 from . import irrigation_destinations
 from . import price_scenario
 from . import nursery_advisory
+from . import invoice_margin

@@ -13,3 +13,4 @@ from . import test_substrate
 from . import test_irrigation_destinations
 from . import test_price_scenario
 from . import test_nursery_advisory
+from . import test_invoice_margin
