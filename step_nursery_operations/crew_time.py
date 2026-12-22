@@ -87,6 +87,9 @@ class NurseryCrewTime(models.TransientModel):
             lines.check_access("read")
             assigned = lines.employee_id & assigned if assigned else lines.employee_id
         # Use the same public personnel directory as the mobile OT. Never read private employee fields.
+        # Its SQL view reads hr_employee. Make changes in this transaction
+        # visible before checking whether each participant is still active.
+        assigned.flush_recordset(["active", "company_id"])
         visible = self.env["hr.employee.public"].search([
             ("id", "in", assigned.ids), ("company_id", "=", self.env.company.id), ("active", "=", True),
         ])
