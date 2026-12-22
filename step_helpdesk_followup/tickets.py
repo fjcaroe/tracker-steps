@@ -118,7 +118,8 @@ class HelpdeskTicket(models.Model):
                 _("Resolución anterior a la reapertura"), ticket.steps_resolution_user_id.display_name,
                 fields.Datetime.to_string(ticket.steps_resolution_at), ticket.steps_resolution_evidence,
             )
-            ticket._message_log(body=body, subtype_id=self.env.ref("mail.mt_note").id)
+            # Odoo's private log already uses the internal mail.mt_note subtype.
+            ticket._message_log(body=body)
             vals.update(dict.fromkeys(RESOLUTION, False))
         super(HelpdeskTicket, ticket).write(vals)
 
