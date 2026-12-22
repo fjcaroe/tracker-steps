@@ -326,13 +326,17 @@
         <field name="arch" type="xml">
             <xpath expr="//sheet/group/group/field[@name='name']" position="before">
                 <field name="step_is_nursery_manufacturing" invisible="1"/>
-                <field name="step_nursery_reference" invisible="not step_is_nursery_manufacturing"/>
+                <field name="step_nursery_reference" class="o_step_nursery_ot_reference" invisible="not step_is_nursery_manufacturing"/>
             </xpath>
             <xpath expr="//sheet/group/group/div[field[@name='duration_expected']]" position="after">
+                <separator string="Equipo y turnos" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_shift_count" invisible="not step_is_nursery_manufacturing"
                        readonly="state in ('done', 'cancel')"/>
                 <field name="step_nursery_shift_hours" invisible="not step_is_nursery_manufacturing"
                        readonly="state in ('done', 'cancel')"/>
+            </xpath>
+            <xpath expr="//sheet/group/group[last()]" position="inside">
+                <separator string="Duración y planificación" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_expected_hours" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_expected_days" invisible="not step_is_nursery_manufacturing"/>
                 <field name="step_nursery_actual_days" invisible="not step_is_nursery_manufacturing"/>

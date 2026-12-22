@@ -42,15 +42,15 @@
         <field name="name">step.agriculture.irrigation.sector.nursery.list</field>
         <field name="model">step.agriculture.irrigation.sector</field>
         <field name="arch" type="xml">
-            <list><field name="name"/><field name="step_nursery_greenhouse_id"/><field name="company_id" groups="base.group_multi_company"/></list>
+            <list class="o_step_nursery_register"><field name="name"/><field name="step_nursery_greenhouse_id"/><field name="company_id" string="Empresa" groups="base.group_multi_company"/></list>
         </field>
     </record>
     <record id="view_nursery_irrigation_sector_form" model="ir.ui.view">
         <field name="name">step.agriculture.irrigation.sector.nursery.form</field>
         <field name="model">step.agriculture.irrigation.sector</field>
         <field name="arch" type="xml">
-            <form string="Sector de riego">
-                <sheet><group><field name="name"/><field name="company_id"/><field name="step_nursery_greenhouse_id" required="1" domain="[('usage','=','internal'), ('step_nursery_tray_capacity','&gt;',0), ('company_id','=',company_id)]" options="{'no_create': True}"/></group>
+            <form string="Sector de riego" class="o_step_nursery_document">
+                <sheet><group string="Sector de riego"><field name="name"/><field name="company_id" string="Empresa"/><field name="step_nursery_greenhouse_id" required="1" domain="[('usage','=','internal'), ('step_nursery_tray_capacity','&gt;',0), ('company_id','=',company_id)]" options="{'no_create': True}"/></group>
                     <notebook><page string="Ubicaciones"><field name="step_nursery_bench_ids" readonly="1"><list><field name="name"/><field name="barcode"/><field name="step_nursery_area_m2"/></list></field><p>Asigne el sector a cada ubicación en la ficha del invernadero.</p></page>
                         <page string="Válvulas"><field name="valve_ids"><list editable="bottom"><field name="name"/><field name="lts_por_minuto"/></list></field></page></notebook>
                 </sheet><chatter/>
@@ -65,13 +65,13 @@
     <record id="view_nursery_irrigation_recipe_list" model="ir.ui.view">
         <field name="name">step.agriculture.irrigation.recipe.nursery.list</field>
         <field name="model">step.agriculture.irrigation.recipe</field>
-        <field name="arch" type="xml"><list><field name="name"/><field name="step_nursery_species_id"/><field name="step_nursery_company_id" groups="base.group_multi_company"/></list></field>
+        <field name="arch" type="xml"><list class="o_step_nursery_register"><field name="name"/><field name="step_nursery_species_id"/><field name="step_nursery_company_id" groups="base.group_multi_company"/></list></field>
     </record>
     <record id="view_nursery_irrigation_recipe_form" model="ir.ui.view">
         <field name="name">step.agriculture.irrigation.recipe.nursery.form</field>
         <field name="model">step.agriculture.irrigation.recipe</field>
         <field name="arch" type="xml">
-            <form string="Receta de fertilización"><sheet><group><field name="step_nursery_recipe" invisible="1"/><field name="name"/><field name="step_nursery_company_id" required="1"/><field name="step_nursery_species_id" options="{'no_create': True}"/></group>
+            <form string="Receta de fertilización" class="o_step_nursery_document"><sheet><group string="Receta de fertilización"><field name="step_nursery_recipe" invisible="1"/><field name="name"/><field name="step_nursery_company_id" required="1"/><field name="step_nursery_species_id" options="{'no_create': True}"/></group>
                 <separator string="Mezcla por 1.000 litros"/><field name="line_ids"><list editable="bottom">
                     <field name="step_nursery_product_id" required="1" domain="[('is_bpa','=',True),('type','=','consu'),('company_id','in',[False,parent.step_nursery_company_id])]" options="{'no_create': True}"/>
                     <field name="step_nursery_dose_1000" required="1"/><field name="step_nursery_uom_id"/>
@@ -86,17 +86,17 @@
     </record>
     <record id="view_nursery_fertigation_list" model="ir.ui.view">
         <field name="name">step.agriculture.irrigation.nursery.list</field><field name="model">step.agriculture.irrigation</field>
-        <field name="arch" type="xml"><list><field name="name"/><field name="step_nursery_applied_at"/><field name="step_nursery_recipe_id"/><field name="step_nursery_liters" sum="Litros"/><field name="step_nursery_workorder_ids" widget="many2many_tags"/><field name="step_nursery_withholding_until"/><field name="state"/></list></field>
+        <field name="arch" type="xml"><list class="o_step_nursery_register"><field name="name"/><field name="step_nursery_applied_at"/><field name="step_nursery_recipe_id"/><field name="step_nursery_liters" sum="Litros"/><field name="step_nursery_workorder_ids" widget="many2many_tags"/><field name="step_nursery_withholding_until"/><field name="state" widget="badge" decoration-warning="state == 'status1'" decoration-success="state == 'status2'"/></list></field>
     </record>
     <record id="view_nursery_fertigation_form" model="ir.ui.view">
         <field name="name">step.agriculture.irrigation.nursery.form</field><field name="model">step.agriculture.irrigation</field>
         <field name="arch" type="xml">
-            <form string="Fertirriego">
+            <form string="Fertirriego" class="o_step_nursery_document">
                 <header><button name="action_nursery_execute_irrigation" type="object" string="Registrar aplicación" class="btn-primary" invisible="state != 'status1'"/><field name="state" widget="statusbar" statusbar_visible="status1,status2"/></header>
                 <sheet>
                     <field name="step_nursery_fertigation" invisible="1"/>
-                    <group><group><field name="name" readonly="state != 'status1'"/><field name="company_id" string="Empresa" readonly="state != 'status1'"/><field name="step_nursery_applied_at" required="1" readonly="state != 'status1'"/><field name="responsaable_id" readonly="state != 'status1'" domain="[('company_id','=',company_id)]"/></group>
-                        <group><field name="slo_riego" readonly="state != 'status1'"/><field name="step_nursery_recipe_id" readonly="state != 'status1'" invisible="slo_riego" domain="[('step_nursery_recipe','=',True),('step_nursery_company_id','=',company_id)]" options="{'no_create': True}"/>
+                    <group class="o_step_nursery_sections"><group string="Aplicación y responsables"><field name="name" readonly="state != 'status1'"/><field name="company_id" string="Empresa" readonly="state != 'status1'"/><field name="step_nursery_applied_at" required="1" readonly="state != 'status1'"/><field name="responsaable_id" readonly="state != 'status1'" domain="[('company_id','=',company_id)]"/></group>
+                        <group string="Riego y dosificación"><field name="slo_riego" readonly="state != 'status1'"/><field name="step_nursery_recipe_id" readonly="state != 'status1'" invisible="slo_riego" domain="[('step_nursery_recipe','=',True),('step_nursery_company_id','=',company_id)]" options="{'no_create': True}"/>
                             <field name="step_nursery_equipment_id" readonly="state != 'status1'" domain="[('step_nursery_irrigation_equipment','=',True),('company_id','in',[False,company_id])]" options="{'no_create': True}"/>
                             <field name="step_nursery_equipment_hours" readonly="state != 'status1'" required="step_nursery_equipment_id" invisible="not step_nursery_equipment_id"/>
                             <field name="step_nursery_parent_cost_id" readonly="state != 'status1'" domain="[('step_cost_pool','=',True),('company_id','=',company_id)]" options="{'no_create': True}"/><field name="step_nursery_liters"/></group></group>

@@ -4,29 +4,36 @@
         <main class="o_ecoplantas_dashboard">
             <div class="eco-shell">
                 <header class="eco-hero">
+                    <div class="eco-hero-visual" aria-hidden="true">
+                        <img src="/step_ecoplantas_greenhouse/static/src/plantines.jpg" alt="" fetchpriority="high"/>
+                    </div>
                     <div class="eco-hero-copy">
                         <div class="eco-identity"><span class="eco-mark">S</span><strong t-esc="'Steps'"/><span class="eco-identity-divider"/><span>ECOPLANTAS</span></div>
-                        <span class="eco-kicker">DEMO GUIADA · INVERNADERO</span>
-                        <h1>De la semilla<br/>al despacho</h1>
-                        <p>Un recorrido por la producción de plantines, sus controles y las labores que mantienen el invernadero en marcha.</p>
+                        <h1>De la semilla<br/><span>al despacho</span></h1>
+                        <p>Sigue el lote de plantines desde la recepción de insumos hasta el control de calidad y la entrega.</p>
+                        <t t-set="hasIndicators" t-value="!!indicatorsMenu"/>
                         <div class="eco-hero-actions">
-                            <button t-if="data.can_open_nursery" type="button" class="eco-start" t-on-click="openNursery">Planes de siembra <i class="fa fa-arrow-right" aria-hidden="true"/></button>
-                            <button t-if="data.receipt" type="button" class="eco-start" t-att-class="{'eco-start-secondary': data.can_open_nursery}" t-on-click="() => this.openRecord('receipt')">Comenzar recorrido <i class="fa fa-arrow-right" aria-hidden="true"/></button>
+                            <button t-if="hasIndicators" type="button" class="eco-start" t-on-click="openIndicators">
+                                <i class="fa fa-bar-chart" aria-hidden="true"/> Ver indicadores
+                            </button>
+                            <button t-if="data.can_open_nursery" type="button" class="eco-start" t-att-class="{'eco-start-secondary': hasIndicators}" t-on-click="openNursery">
+                                <i class="fa fa-calendar-o" aria-hidden="true"/> Planes de siembra
+                            </button>
+                            <button t-if="data.receipt" type="button" class="eco-start" t-att-class="{'eco-start-secondary': hasIndicators || data.can_open_nursery}" t-on-click="() => this.openRecord('receipt')">
+                                Comenzar recorrido <i class="fa fa-arrow-right" aria-hidden="true"/>
+                            </button>
                         </div>
                     </div>
-                    <div class="eco-hero-visual" aria-hidden="true">
-                        <img src="/step_ecoplantas_greenhouse/static/src/invernadero.svg" alt=""/>
-                        <span class="eco-visual-label"><i class="fa fa-leaf"/> TOMATE · PLANTINES</span>
-                    </div>
+                    <span class="eco-visual-label"><i class="fa fa-leaf" aria-hidden="true"/> Plantines de tomate</span>
                 </header>
-                <section class="eco-metrics" aria-label="Resumen de la demo">
+                <section t-if="data.planned !== null || data.operations !== null || data.tasks !== null" class="eco-metrics" aria-label="Resumen de la demo">
                     <article t-if="data.planned !== null"><i class="fa fa-leaf" aria-hidden="true"/><div><strong t-esc="data.planned"/><span>Plantines planificados</span></div></article>
                     <article t-if="data.operations !== null"><i class="fa fa-random" aria-hidden="true"/><div><strong t-esc="data.operations"/><span>Operaciones de cultivo</span></div></article>
                     <article t-if="data.tasks !== null"><i class="fa fa-list-ul" aria-hidden="true"/><div><strong t-esc="data.tasks"/><span>Labores abiertas</span></div></article>
                 </section>
                 <section class="eco-route" aria-labelledby="eco-route-title">
                     <div class="eco-section-heading">
-                        <div><span class="eco-overline">RECORRIDO DE PRODUCCIÓN</span><h2 id="eco-route-title">El lote, paso a paso</h2></div>
+                        <h2 id="eco-route-title">El lote, paso a paso</h2>
                         <span class="eco-demo-badge"><i class="fa fa-circle" aria-hidden="true"/> Registros de demostración</span>
                     </div>
                     <div class="eco-stages">
@@ -35,9 +42,8 @@
                             <article t-if="record" class="eco-stage" t-att-data-stage="stage.key">
                                 <div class="eco-stage-top">
                                     <span class="eco-stage-icon"><i t-att-class="'fa ' + stage.icon" aria-hidden="true"/></span>
-                                    <span class="eco-stage-number" t-esc="stage.number"/>
+                                    <span class="eco-area"><span class="eco-stage-number" t-esc="stage.number"/> · <t t-esc="stage.area"/></span>
                                 </div>
-                                <span class="eco-area" t-esc="stage.area"/>
                                 <h3 t-esc="stage.title"/>
                                 <p t-esc="stage.detail"/>
                                 <span t-if="record.status" class="eco-state" t-esc="record.status"/>
@@ -48,8 +54,8 @@
                     </div>
                     <p t-if="!data.receipt and !data.batch and !data.inspection and !data.dispatch" class="eco-empty">No hay registros del recorrido disponibles en esta compañía.</p>
                 </section>
-                <section class="eco-management" aria-labelledby="eco-management-title">
-                    <div class="eco-section-heading"><div><span class="eco-overline">OPERACIÓN DIARIA</span><h2 id="eco-management-title">Cuida el invernadero</h2></div></div>
+                <section t-if="data.project || data.maintenance || data.plant" class="eco-management" aria-labelledby="eco-management-title">
+                    <div class="eco-section-heading"><h2 id="eco-management-title">Operación diaria del invernadero</h2></div>
                     <div class="eco-tools">
                         <button t-if="data.project" class="eco-tool" type="button" t-on-click="openTasks">
                             <i class="fa fa-calendar-check-o eco-tool-icon" aria-hidden="true"/><span><strong>Labores de cultivo</strong><small>Riego, sanidad, trasplante y despacho</small></span><i class="fa fa-angle-right" aria-hidden="true"/>
@@ -64,7 +70,7 @@
                 </section>
                 <section t-if="data.operational_links.length" class="eco-management" aria-labelledby="eco-process-links">
                     <div class="eco-section-heading">
-                        <div><h2 id="eco-process-links">Inventario y gestión de costos</h2></div>
+                        <h2 id="eco-process-links">Inventario y gestión de costos</h2>
                     </div>
                     <div class="eco-tools">
                         <button t-foreach="data.operational_links" t-as="link" t-key="link.action"
