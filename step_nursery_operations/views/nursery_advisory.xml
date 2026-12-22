@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_nursery_advisory_list" model="ir.ui.view">
+        <field name="name">step.agriculture.advisory.nursery.list</field>
+        <field name="model">step.agriculture.advisory</field>
+        <field name="priority">98</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+        <field name="arch" type="xml">
+            <list string="Asesorías de vivero" class="o_step_nursery_register"
+                  default_order="fecha_a_ejecutar desc, id desc" duplicate="0">
+                <field name="name" string="Folio"/>
+                <field name="date" string="Fecha de asesoría" optional="hide"/>
+                <field name="fecha_a_ejecutar" string="Ejecución prevista"/>
+                <field name="descripcin" string="Indicación"/>
+                <field name="step_nursery_workorder_id" string="Orden de trabajo" optional="show"/>
+                <field name="nombre_asesor_id" string="Asesor" optional="show"/>
+                <field name="responsable_de_ejecutar_id" string="Responsable"/>
+                <field name="aprobador_id" string="Aprobador" optional="hide"/>
+                <field name="step_nursery_result" string="Resultado" widget="badge" optional="show"
+                       decoration-success="step_nursery_result == 'done'"
+                       decoration-warning="step_nursery_result == 'not_done'"/>
+                <field name="state" widget="badge" decoration-muted="state == 'status1'"
+                       decoration-info="state == 'nursery_issued'"
+                       decoration-warning="state in ('status2', 'nursery_not_done')"
+                       decoration-success="state == 'status3'" decoration-danger="state == 'nursery_validated_no'"/>
+                <field name="step_nursery_company_id" string="Empresa" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_nursery_advisory_search" model="ir.ui.view">
+        <field name="name">step.agriculture.advisory.nursery.search</field>
+        <field name="model">step.agriculture.advisory</field>
+        <field name="priority">98</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+        <field name="arch" type="xml">
+            <search string="Asesorías de vivero">
+                <field name="name" string="Folio o indicación"
+                       filter_domain="['|', ('name', 'ilike', self), ('descripcin', 'ilike', self)]"/>
+                <field name="step_nursery_workorder_id" string="Orden de trabajo"/>
+                <field name="nombre_asesor_id" string="Asesor"/>
+                <field name="responsable_de_ejecutar_id" string="Responsable"/>
+                <field name="aprobador_id"/>
+                <filter name="mine_to_report" string="Por informar a mi cargo"
+                        domain="[('state', '=', 'nursery_issued'), ('responsable_de_ejecutar_id.user_id', '=', uid)]"/>
+                <filter name="mine_to_validate" string="Por validar a mi cargo"
+                        domain="[('state', 'in', ['status2', 'nursery_not_done']), ('aprobador_id.user_id', '=', uid)]"/>
+                <separator/>
+                <filter name="draft" string="Borradores" domain="[('state', '=', 'status1')]"/>
+                <filter name="issued" string="Emitidas" domain="[('state', '=', 'nursery_issued')]"/>
+                <filter name="reported" string="Por validar" domain="[('state', 'in', ['status2', 'nursery_not_done'])]"/>
+                <filter name="validated" string="Validadas" domain="[('state', 'in', ['status3', 'nursery_validated_no'])]"/>
+                <separator/>
+                <filter name="not_done" string="No realizadas" domain="[('step_nursery_result', '=', 'not_done')]"/>
+                <separator/>
+                <filter name="scheduled" string="Ejecución prevista" date="fecha_a_ejecutar"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="by_responsible" string="Responsable" context="{'group_by': 'responsable_de_ejecutar_id'}"/>
+                    <filter name="by_approver" string="Aprobador" context="{'group_by': 'aprobador_id'}"/>
+                    <filter name="by_advisor" string="Asesor" context="{'group_by': 'nombre_asesor_id'}"/>
+                    <filter name="by_workorder" string="Orden de trabajo" context="{'group_by': 'step_nursery_workorder_id'}"/>
+                    <filter name="by_week" string="Semana de ejecución" context="{'group_by': 'fecha_a_ejecutar:week'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_nursery_advisory_form" model="ir.ui.view">
+        <field name="name">step.agriculture.advisory.nursery.form</field>
+        <field name="model">step.agriculture.advisory</field>
+        <field name="priority">98</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+        <field name="arch" type="xml">
+            <form string="Asesoría de vivero" class="o_step_nursery_document" duplicate="0">
+                <header>
+                    <button name="action_nursery_issue" type="object" string="Emitir asesoría" class="oe_highlight"
+                            invisible="state != 'status1'"/>
+                    <button name="action_nursery_report" type="object" string="Informar resultado" class="oe_highlight"
+                            invisible="state != 'nursery_issued' or not step_nursery_can_report"/>
+                    <button name="action_nursery_validate" type="object" string="Validar informe" class="oe_highlight"
+                            invisible="state not in ('status2', 'nursery_not_done') or not step_nursery_can_validate"/>
+                    <button name="action_nursery_print" type="object" string="Imprimir" icon="fa-print"
+                            invisible="state not in ('nursery_issued', 'status2', 'nursery_not_done', 'status3', 'nursery_validated_no')"/>
+                    <field name="state" widget="statusbar" readonly="1"
+                           statusbar_visible="status1,nursery_issued,status2,status3"
+                           invisible="state in ('nursery_not_done', 'nursery_validated_no')"/>
+                    <field name="state" widget="statusbar" readonly="1"
+                           statusbar_visible="status1,nursery_issued,nursery_not_done,nursery_validated_no"
+                           invisible="state not in ('nursery_not_done', 'nursery_validated_no')"/>
+                </header>
+                <sheet>
+                    <field name="step_nursery_can_report" invisible="1"/>
+                    <field name="step_nursery_can_validate" invisible="1"/>
+                    <field name="step_nursery_document_name" invisible="1"/>
+                    <field name="step_nursery_evidence_name" invisible="1"/>
+                    <div class="oe_title">
+                        <field name="name" readonly="1" class="o_step_nursery_ot_reference"/>
+                        <h1><field name="descripcin" placeholder="Indicación para el vivero" readonly="state != 'status1'"/></h1>
+                    </div>
+                    <group class="o_step_nursery_sections">
+                        <group string="Asesoría">
+                            <field name="step_nursery_company_id" string="Empresa" required="1" readonly="1" force_save="1"
+                                   options="{'no_open': True}"/>
+                            <field name="date" string="Fecha de asesoría" readonly="state != 'status1'"/>
+                            <field name="nombre_asesor_id" string="Asesor" readonly="state != 'status1'"
+                                   domain="[('company_id', 'in', [False, step_nursery_company_id])]"
+                                   options="{'no_quick_create': True}"/>
+                            <field name="step_nursery_document" string="Documento del asesor" filename="step_nursery_document_name"
+                                   readonly="state != 'status1'"/>
+                        </group>
+                        <group string="Ejecución y revisión">
+                            <field name="fecha_a_ejecutar" string="Ejecución prevista" readonly="state != 'status1'"/>
+                            <field name="step_nursery_workorder_id" string="Orden de trabajo" readonly="state != 'status1'"
+                                   domain="[('company_id', '=', step_nursery_company_id), ('production_id.step_is_nursery_manufacturing', '=', True)]"
+                                   options="{'no_create': True}"/>
+                            <field name="responsable_de_ejecutar_id" string="Responsable" readonly="state != 'status1'"
+                                   domain="[('company_id', '=', step_nursery_company_id), ('user_id', '!=', False)]"
+                                   options="{'no_create': True}"/>
+                            <field name="aprobador_id" string="Aprobador" readonly="state != 'status1'"
+                                   domain="[('company_id', '=', step_nursery_company_id), ('user_id', '!=', False)]"
+                                   options="{'no_create': True}"/>
+                        </group>
+                    </group>
+
+                    <group string="Informe de ejecución" invisible="state == 'status1' or (state == 'nursery_issued' and not step_nursery_can_report)">
+                        <field name="step_nursery_result" string="Resultado" widget="radio" options="{'horizontal': True}"
+                               required="state == 'nursery_issued' and step_nursery_can_report"
+                               readonly="state != 'nursery_issued' or not step_nursery_can_report"/>
+                        <field name="step_nursery_feedback" string="Comentario" placeholder="Describe lo realizado o explica por qué no se ejecutó."
+                               required="state == 'nursery_issued' and step_nursery_can_report"
+                               readonly="state != 'nursery_issued' or not step_nursery_can_report"/>
+                        <field name="step_nursery_evidence" string="Evidencia" filename="step_nursery_evidence_name"
+                               readonly="state != 'nursery_issued' or not step_nursery_can_report"/>
+                    </group>
+                    <group string="Revisión" invisible="state in ('status1', 'nursery_issued')">
+                        <field name="step_nursery_validation_note" string="Comentario de revisión" placeholder="Registra la revisión del resultado y la evidencia."
+                               required="state in ('status2', 'nursery_not_done') and step_nursery_can_validate"
+                               readonly="state not in ('status2', 'nursery_not_done') or not step_nursery_can_validate"/>
+                    </group>
+                    <notebook>
+                        <page name="instructions" string="Instrucciones">
+                            <field name="instructions_html" nolabel="1" readonly="state != 'status1'"
+                                   placeholder="Detalla las tareas, las condiciones y el resultado esperado."/>
+                        </page>
+                        <page name="recommendations" string="Recomendaciones">
+                            <field name="line_ids" nolabel="1" readonly="state != 'status1'" context="{'default_name': False}">
+                                <list editable="bottom" default_order="sequence, id">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="labor_tarea_id" string="Labor o tarea" options="{'no_create': True}"/>
+                                    <field name="producto_agrcola_id" string="Producto agrícola" options="{'no_create': True}"/>
+                                    <field name="active_ingredient_id" string="Sustancia activa" options="{'no_create': True}" optional="show"/>
+                                    <field name="dosis_por_ha" string="Dosis por ha"/>
+                                    <field name="name" string="Resultado esperado"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page name="history" string="Historial" invisible="state == 'status1'">
+                            <group class="o_step_nursery_sections">
+                                <group string="Emisión">
+                                    <field name="step_nursery_issued_by" string="Emitió" readonly="1"/>
+                                    <field name="step_nursery_issued_at" string="Fecha y hora" readonly="1"/>
+                                </group>
+                                <group string="Informe" invisible="not step_nursery_reported_at">
+                                    <field name="step_nursery_reported_by" string="Informó" readonly="1"/>
+                                    <field name="step_nursery_reported_at" string="Fecha y hora" readonly="1"/>
+                                </group>
+                                <group string="Validación" invisible="not step_nursery_validated_at">
+                                    <field name="step_nursery_validated_by" string="Validó" readonly="1"/>
+                                    <field name="step_nursery_validated_at" string="Fecha y hora" readonly="1"/>
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_nursery_advisory" model="ir.actions.act_window">
+        <field name="name">Asesorías de vivero</field>
+        <field name="res_model">step.agriculture.advisory</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="view_nursery_advisory_search"/>
+        <field name="domain">[('step_nursery_company_id', '=', allowed_company_ids[0])]</field>
+        <field name="context">{'default_step_nursery_company_id': allowed_company_ids[0]}</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_nursery_advisory_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_nursery_advisory_form')})]"/>
+    </record>
+    <menuitem id="menu_nursery_advisory" name="Asesorías de vivero" parent="menu_nursery_operations"
+              action="action_nursery_advisory" groups="group_nursery_operator" sequence="25"/>
+    <menuitem id="menu_eco_advisory" name="Asesorías de vivero" parent="menu_eco_grow"
+              action="action_nursery_advisory" groups="group_nursery_operator" sequence="8"/>
+</odoo>
