@@ -5,8 +5,8 @@
             <div class="eco-shell">
                 <header class="eco-hero">
                     <div class="eco-hero-copy">
-                        <p class="eco-identity">
-                            <img src="/step_ecoplantas_greenhouse/static/description/icon.png" alt="" width="42" height="42"/>
+                        <p class="eco-identity" t-translation="off">
+                            <img src="/web/image/step_ecoplantas_greenhouse.image_greenhouse_mark" alt="" width="42" height="42"/>
                             <strong>Steps</strong> EcoPlantas
                         </p>
                         <h1>Operación de vivero</h1>

@@ -49,6 +49,11 @@ async function main() {
             }
         };
         await active("Por proceso");
+        await guide.locator(".eco-identity img").evaluate(async img => {
+            await img.decode();
+            if (img.naturalWidth < 32) throw new Error("Missing greenhouse mark");
+        });
+        assert((await guide.locator(".eco-identity").innerText()).includes("Steps"));
         await guide.locator(".eco-processes button").first().waitFor();
         await checkSupport();
         await press(mode, "Por módulos");
@@ -56,6 +61,11 @@ async function main() {
         const apps = guide.locator(".eco-apps button > span:last-child");
         await apps.first().waitFor();
         const names = await apps.allTextContents();
+        await guide.locator('.eco-apps img[src$=".image_purchase_mark"]').evaluate(async img => {
+            img.loading = "eager";
+            await img.decode();
+            if (!img.naturalWidth) throw new Error("Missing purchase mark");
+        });
         await checkSupport();
         await checkWidth(guide);
         await shot("invernadero-modulos");

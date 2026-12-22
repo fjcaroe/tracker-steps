@@ -31,7 +31,7 @@ function firstAction(menu) {
 
 function appIcon({ xmlid, webIconData, webIconDataMimetype }) {
     if (xmlid === "purchase.menu_purchase_root") {
-        return "/step_ecoplantas_greenhouse/static/src/purchase_brand.svg";
+        return "/web/image/step_ecoplantas_greenhouse.image_purchase_mark";
     }
     const icon = webIconData && webIconData.trim();
     if (!icon || icon.startsWith("data:image/") || icon.startsWith("/web/")) {

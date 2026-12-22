@@ -45,7 +45,7 @@
     </t>
     <t t-name="step_ecoplantas_greenhouse.PurchaseNavigation">
         <section class="eco-buy-banner" aria-label="Compras de vivero">
-            <img class="eco-buy-mark" src="/step_ecoplantas_greenhouse/static/src/purchase_brand.svg" alt=""/>
+            <img class="eco-buy-mark" src="/web/image/step_ecoplantas_greenhouse.image_purchase_mark" alt=""/>
             <div class="eco-buy-intro"><span>EcoPlantas</span><h2>Compras de vivero</h2></div>
             <button t-if="books.visible" type="button" class="eco-buy-books" aria-haspopup="dialog"
                     aria-label="Libros e informes" t-on-click="() => this.books.open()">

@@ -8,4 +8,18 @@
         <field name="mimetype">image/jpeg</field>
         <field name="public" eval="True"/>
     </record>
+    <record id="image_greenhouse_mark" model="ir.attachment">
+        <field name="name">Invernadero.png</field>
+        <field name="type">binary</field>
+        <field name="datas" type="base64" file="step_ecoplantas_greenhouse/static/description/icon.png"/>
+        <field name="mimetype">image/png</field>
+        <field name="public" eval="True"/>
+    </record>
+    <record id="image_purchase_mark" model="ir.attachment">
+        <field name="name">Compras.svg</field>
+        <field name="type">binary</field>
+        <field name="datas" type="base64" file="step_ecoplantas_greenhouse/static/src/purchase_brand.svg"/>
+        <field name="mimetype">image/svg+xml</field>
+        <field name="public" eval="True"/>
+    </record>
 </odoo>
