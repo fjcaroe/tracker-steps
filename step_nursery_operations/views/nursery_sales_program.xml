@@ -2,21 +2,21 @@
     <record id="view_nursery_sales_program_list" model="ir.ui.view">
         <field name="name">step.nursery.sales.program.list</field><field name="model">step.nursery.sales.program</field>
         <field name="arch" type="xml">
-            <list decoration-muted="state == 'replaced'">
+            <list class="o_step_nursery_register" decoration-muted="state == 'replaced'">
                 <field name="series_code"/><field name="name"/><field name="version"/><field name="date_start"/><field name="date_end"/>
                 <field name="season_id"/><field name="species_id"/><field name="program_type"/><field name="generic"/><field name="partner_id"/>
                 <field name="market_id"/><field name="tray_qty"/><field name="plant_qty"/><field name="currency_id"/><field name="amount_currency"/>
                 <field name="invoiced_plant_qty" optional="show"/><field name="remaining_plant_qty" optional="show"/>
-                <field name="fulfillment_pct" optional="show"/><field name="fulfilled" optional="hide"/>
-                <field name="state" widget="badge" decoration-success="state == 'current'"/>
-                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="fulfillment_pct" widget="progressbar" optional="show"/><field name="fulfilled" optional="hide"/>
+                <field name="state" widget="badge" decoration-success="state == 'current'" decoration-info="state == 'validated'" decoration-warning="state == 'created'"/>
+                <field name="company_id" string="Empresa" groups="base.group_multi_company"/>
             </list>
         </field>
     </record>
     <record id="view_nursery_sales_program_form" model="ir.ui.view">
         <field name="name">step.nursery.sales.program.form</field><field name="model">step.nursery.sales.program</field>
         <field name="arch" type="xml">
-            <form string="Programa de ventas de vivero">
+            <form string="Programa de ventas de vivero" class="o_step_nursery_document">
                 <header>
                     <button name="action_validate" type="object" string="Validar" class="btn-primary" invisible="state != 'created'" groups="step_nursery_operations.group_nursery_manager"/>
                     <button name="action_current" type="object" string="Declarar vigente" class="btn-primary" invisible="state != 'validated'" groups="step_nursery_operations.group_nursery_manager"/>
@@ -31,15 +31,20 @@
                             <field name="sale_order_count" widget="statinfo" string="Notas de venta"/>
                         </button>
                     </div>
-                    <div class="oe_title"><h1><field name="name" readonly="state != 'created'" placeholder="Nombre programa"/></h1></div>
-                    <group>
-                        <group><field name="series_code"/><field name="version"/><field name="create_date" string="Fecha creación"/>
+                    <div class="oe_title"><h1><field name="name" readonly="state != 'created'" placeholder="Nombre del programa"/></h1></div>
+                    <div class="o_step_nursery_totals">
+                        <div><label for="tray_qty"/><field name="tray_qty"/></div>
+                        <div><label for="plant_qty"/><field name="plant_qty"/></div>
+                        <div><label for="amount_currency"/><field name="amount_currency"/></div>
+                    </div>
+                    <group class="o_step_nursery_sections">
+                        <group string="Programa y cliente"><field name="series_code"/><field name="version"/><field name="create_date" string="Fecha de creación"/>
                             <field name="season_id" readonly="state != 'created'" options="{'no_create': True}"/>
                             <field name="species_id" readonly="state != 'created'" options="{'no_create': True}"/>
                             <field name="currency_id" readonly="state != 'created'"/><field name="program_type" readonly="state != 'created'"/><field name="generic" readonly="state != 'created'"/>
                             <field name="partner_id" invisible="generic" readonly="state != 'created'"/>
                         </group>
-                        <group><field name="company_id" readonly="state != 'created'" groups="base.group_multi_company"/>
+                        <group string="Entrega y mercado"><field name="company_id" string="Empresa" readonly="state != 'created'" groups="base.group_multi_company"/>
                             <field name="warehouse_id" readonly="state != 'created'"/>
                             <field name="date_start" readonly="state != 'created'"/><field name="date_end" readonly="state != 'created'"/>
                             <field name="market_id" readonly="state != 'created'" options="{'no_create': True}"/>
@@ -47,7 +52,7 @@
                         </group>
                     </group>
                     <field name="allowed_product_ids" invisible="1"/>
-                    <button name="action_add_product" type="object" string="Agregar producto y semanas" class="btn-primary" invisible="state != 'created'" groups="step_nursery_operations.group_nursery_manager"/>
+                    <button name="action_add_product" type="object" string="Agregar producto y semanas" icon="fa-plus" class="btn-primary mb-2" invisible="state != 'created'" groups="step_nursery_operations.group_nursery_manager"/>
                     <field name="line_ids" readonly="state != 'created'">
                         <list editable="bottom" create="0" default_order="product_id, week_start">
                             <field name="product_id" readonly="1"/><field name="cycle_id" readonly="1" optional="hide"/>
@@ -57,10 +62,9 @@
                             <button name="action_open_plan" type="object" string="Plan de siembra" invisible="not parent.generic or parent.program_type != 'general' or parent.state != 'current' or not tray_qty"/>
                         </list>
                     </field>
-                    <group class="oe_subtotal_footer oe_right"><field name="tray_qty"/><field name="plant_qty"/><field name="amount_currency"/></group>
-                    <group string="Cumplimiento comercial">
+                    <group string="Cumplimiento comercial" class="o_step_nursery_sections">
                         <group><field name="invoiced_plant_qty"/><field name="remaining_plant_qty"/></group>
-                        <group><field name="fulfillment_pct"/><field name="fulfilled"/></group>
+                        <group><field name="fulfillment_pct" widget="progressbar"/><field name="fulfilled"/></group>
                     </group>
                     <div class="text-muted mb-2">Facturas contabilizadas y notas de crédito de las notas de venta del programa y sus versiones. Las bandejas facturadas se convierten a plantas según el ciclo planificado.</div>
                     <field name="fulfillment_detail" nolabel="1" readonly="1"/>
@@ -97,7 +101,7 @@
     </record>
     <record id="view_nursery_sales_program_generate" model="ir.ui.view">
         <field name="name">step.nursery.sales.program.generate.form</field><field name="model">step.nursery.sales.program.generate</field>
-        <field name="arch" type="xml"><form string="Agregar producto y semanas">
+        <field name="arch" type="xml"><form string="Agregar producto y semanas" class="o_step_nursery_document">
             <group><field name="program_id"/><field name="allowed_product_ids" invisible="1"/><field name="allowed_cycle_ids" invisible="1"/>
                 <field name="product_id" domain="[('id', 'in', allowed_product_ids)]" options="{'no_create': True}"/>
                 <field name="cycle_id" domain="[('id', 'in', allowed_cycle_ids)]" options="{'no_create': True}"/>
@@ -129,7 +133,7 @@
     </record>
     <record id="view_nursery_sales_program_line_list" model="ir.ui.view">
         <field name="name">step.nursery.sales.program.line.list</field><field name="model">step.nursery.sales.program.line</field>
-        <field name="arch" type="xml"><list create="0" edit="0" delete="0"><field name="program_id"/><field name="week_start"/><field name="season_id"/><field name="species_id"/><field name="program_type"/>
+        <field name="arch" type="xml"><list class="o_step_nursery_register" create="0" edit="0" delete="0"><field name="program_id"/><field name="week_start"/><field name="season_id"/><field name="species_id"/><field name="program_type"/>
             <field name="partner_id"/><field name="product_id"/><field name="tray_qty" sum="Bandejas"/><field name="plant_qty" sum="Plantas"/>
             <field name="currency_id"/><field name="amount_currency"/><field name="company_currency_id" column_invisible="1"/><field name="amount_company" sum="Venta moneda compañía"/>
             <field name="company_id" groups="base.group_multi_company"/></list></field>

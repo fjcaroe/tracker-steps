@@ -23,13 +23,13 @@
         <field name="name">step.agriculture.application.nursery.list</field>
         <field name="model">step.agriculture.application</field>
         <field name="arch" type="xml">
-            <list string="Aplicaciones fitosanitarias">
+            <list string="Aplicaciones fitosanitarias" class="o_step_nursery_register">
                 <field name="name"/><field name="step_nursery_started_at"/><field name="step_nursery_workorder_id"/>
                 <field name="step_nursery_production_id"/><field name="step_nursery_bench_id"/>
                 <field name="especie_1_id"/><field name="objetivo_aplicacin_id"/>
                 <field name="trabajador_id"/><field name="step_nursery_water_liters"/>
-                <field name="step_nursery_withholding_until"/><field name="state" widget="badge"/>
-                <field name="company_id" groups="base.group_multi_company" optional="hide"/>
+                <field name="step_nursery_withholding_until"/><field name="state" widget="badge" decoration-warning="state == 'status1'" decoration-success="state == 'status2'"/>
+                <field name="company_id" string="Empresa" groups="base.group_multi_company" optional="hide"/>
             </list>
         </field>
     </record>
@@ -37,17 +37,17 @@
         <field name="name">step.agriculture.application.nursery.form</field>
         <field name="model">step.agriculture.application</field>
         <field name="arch" type="xml">
-            <form string="Aplicación fitosanitaria" duplicate="0">
+            <form string="Aplicación fitosanitaria" class="o_step_nursery_document" duplicate="0">
                 <header>
                     <button name="action_nursery_execute_foliar" type="object" string="Registrar aplicación" class="oe_highlight" invisible="state != 'status1'" groups="step_nursery_operations.group_nursery_operator"/>
                     <field name="state" widget="statusbar" statusbar_visible="status1,status2"/>
                 </header>
                 <sheet>
                     <field name="step_nursery_foliar" invisible="1"/>
-                    <group>
-                        <group>
+                    <group class="o_step_nursery_sections">
+                        <group string="Orden, ubicación y cultivo">
                             <field name="name" readonly="state != 'status1'"/>
-                            <field name="company_id" required="1" readonly="state != 'status1'" domain="[('step_nursery_company','=',True)]"/>
+                            <field name="company_id" string="Empresa" required="1" readonly="state != 'status1'" domain="[('step_nursery_company','=',True)]"/>
                             <field name="step_nursery_workorder_id" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id),('step_nursery_foliar_stage','=',True),('state','not in',['done','cancel']),('production_id.state','in',['confirmed','progress','to_close'])]" options="{'no_create':True}"/>
                             <field name="step_nursery_production_id"/>
                             <field name="step_nursery_available_location_ids" invisible="1"/>
@@ -57,7 +57,7 @@
                             <field name="step_nursery_variety_id" readonly="state != 'status1'" domain="[('especie_id','=',especie_1_id)]" options="{'no_create':True}"/>
                             <field name="step_nursery_season_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
                         </group>
-                        <group>
+                        <group string="Aplicación fitosanitaria">
                             <field name="step_nursery_started_at" required="1" readonly="state != 'status1'"/>
                             <field name="step_nursery_finished_at" required="1" readonly="state != 'status1'"/>
                             <field name="forma_de_aplicar_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
@@ -84,13 +84,13 @@
                             </field>
                         </page>
                         <page string="Responsables y equipo">
-                            <group>
-                                <group><field name="step_nursery_recommended_by_id" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
+                            <group class="o_step_nursery_sections">
+                                <group string="Responsables"><field name="step_nursery_recommended_by_id" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
                                     <field name="step_nursery_recommended_on" required="1" readonly="state != 'status1'"/>
                                     <field name="trabajador_id" string="Aplicador" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
                                     <field name="step_nursery_doser_id" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
                                 </group>
-                                <group><field name="step_nursery_equipment_id" readonly="state != 'status1'" domain="[('company_id','in',[False,company_id])]" options="{'no_create':True}"/>
+                                <group string="Equipo y condiciones ambientales"><field name="step_nursery_equipment_id" readonly="state != 'status1'" domain="[('company_id','in',[False,company_id])]" options="{'no_create':True}"/>
                                     <field name="step_nursery_weather" readonly="state != 'status1'"/>
                                     <field name="viento_kmhr" readonly="state != 'status1'"/><field name="t_ambiente" readonly="state != 'status1'"/>
                                     <field name="humedad" readonly="state != 'status1'"/>
@@ -145,8 +145,8 @@
     <record id="view_nursery_field_book_form" model="ir.ui.view">
         <field name="name">step.nursery.field.book.form</field><field name="model">step.nursery.field.book</field>
         <field name="arch" type="xml">
-            <form string="Cuaderno de campo BPA">
-                <group><field name="company_id" domain="[('step_nursery_company','=',True)]"/>
+            <form string="Cuaderno de campo BPA" class="o_step_nursery_document">
+                <group string="Datos del informe"><field name="company_id" string="Empresa" domain="[('step_nursery_company','=',True)]"/>
                     <field name="book"/><field name="date_from"/><field name="date_to"/>
                 </group>
                 <p>Exporta los registros ejecutados del período. Los datos históricos que no fueron registrados se muestran vacíos.</p>

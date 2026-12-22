@@ -163,6 +163,12 @@
             <xpath expr="//page[@name='step_nursery_output']" position="after">
                 <page name="step_nursery_cost_summary" string="Resumen costos" invisible="not step_is_nursery_manufacturing"
                       groups="step_nursery_operations.group_nursery_operator">
+                    <field name="step_nursery_standard_currency_id" invisible="1"/>
+                    <div class="o_step_nursery_totals">
+                        <div><label for="step_nursery_unassigned_material_cost"/><field name="step_nursery_unassigned_material_cost"/></div>
+                        <div><label for="step_nursery_unassigned_overhead"/><field name="step_nursery_unassigned_overhead"/></div>
+                        <div><label for="step_nursery_actual_total"/><field name="step_nursery_actual_total"/></div>
+                    </div>
                     <field name="workorder_ids" readonly="1">
                         <list create="0" edit="0" delete="0">
                             <field name="name" string="Etapa del ciclo"/>
@@ -176,12 +182,6 @@
                             <field name="step_nursery_total_cost" sum="Total etapas"/>
                         </list>
                     </field>
-                    <group>
-                        <field name="step_nursery_standard_currency_id" invisible="1"/>
-                        <field name="step_nursery_unassigned_material_cost"/>
-                        <field name="step_nursery_unassigned_overhead"/>
-                        <field name="step_nursery_actual_total"/>
-                    </group>
                 </page>
             </xpath>
         </field>

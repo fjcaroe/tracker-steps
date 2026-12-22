@@ -6,3 +6,179 @@
 .o_form_sheet:has(.o_field_widget[name="step_nursery_planned_start"]:not(.o_invisible_modifier)) {
     max-width: 1600px;
 }
+
+// The manufacturing views are shared with other companies. Scope their theme
+// to visible nursery content, without changing the base mrp form or renderer.
+$step-nursery-ink: #133f34;
+$step-nursery-jade: #118264;
+$step-nursery-mint: #eaf7f1;
+$step-nursery-line: #d6e7df;
+
+.o_step_nursery_document .o_form_sheet,
+.o_form_sheet:has(.o_step_nursery_ot_reference:not(.o_invisible_modifier)),
+.o_form_sheet:has(.o_step_nursery_tracking:not(.o_invisible_modifier)),
+.o_form_sheet:has(.o_step_nursery_totals) {
+    border-radius: 14px;
+    border-color: $step-nursery-line;
+    box-shadow: 0 4px 16px rgba(19, 63, 52, .05);
+
+    .oe_title h1 {
+        color: $step-nursery-ink;
+        font-size: 1.75rem;
+        font-weight: 700;
+        letter-spacing: -.025em;
+    }
+
+    .o_notebook .nav-tabs {
+        border-color: $step-nursery-line;
+
+        .nav-link {
+            border-color: transparent;
+            border-radius: 8px 8px 0 0;
+            color: #456158;
+            font-weight: 500;
+
+            &:hover { color: $step-nursery-ink; background: #f4faf6; }
+            &.active {
+                background: $step-nursery-mint;
+                color: $step-nursery-ink;
+                font-weight: 650;
+                box-shadow: inset 0 -3px $step-nursery-jade;
+            }
+        }
+    }
+}
+
+.o_step_nursery_document,
+.o_form_sheet:has(.o_step_nursery_ot_reference:not(.o_invisible_modifier)),
+.o_step_nursery_tracking {
+    .o_horizontal_separator {
+        display: flex;
+        align-items: center;
+        gap: .55rem;
+        font-size: 1rem;
+        font-weight: 700;
+        color: $step-nursery-ink;
+        text-transform: none;
+        letter-spacing: normal;
+
+        &::before {
+            content: "";
+            width: 4px;
+            height: 1em;
+            border-radius: 3px;
+            background-color: $step-nursery-jade;
+        }
+    }
+
+    .btn-primary, .oe_highlight {
+        border-radius: 8px;
+        background-color: $step-nursery-jade;
+        border-color: $step-nursery-jade;
+        color: white;
+        font-weight: 600;
+        &:hover, &:active { background-color: #0c684f; border-color: #0c684f; }
+        &:focus-visible { outline: 2px solid $step-nursery-ink; outline-offset: 2px; }
+    }
+}
+
+.o_step_nursery_sections > .o_inner_group {
+    min-width: 0;
+    padding: .75rem 1rem;
+    border-radius: 14px;
+    background: #f6faf8;
+    background-clip: padding-box;
+    border-inline: .3rem solid transparent;
+    align-content: start;
+}
+
+.o_field_widget.o_step_nursery_ot_reference {
+    color: $step-nursery-ink;
+    background: $step-nursery-mint;
+    border-radius: 6px;
+    padding: .2rem .6rem;
+    font-weight: 700;
+    width: fit-content;
+    overflow-wrap: anywhere;
+}
+
+.o_step_nursery_totals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .7rem;
+    margin-bottom: 1rem;
+    font-variant-numeric: tabular-nums;
+
+    > div {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: .2rem;
+        padding: .75rem 1rem;
+        border-radius: 14px;
+        background: $step-nursery-mint;
+        color: $step-nursery-ink;
+        &:last-child { background: $step-nursery-ink; color: white; }
+    }
+
+    label.o_form_label, .o_field_widget {
+        margin: 0;
+        color: inherit;
+        opacity: 1;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+    label.o_form_label { font-size: .87rem; font-weight: 500; }
+    .o_field_widget { font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+}
+
+.o_step_nursery_register,
+.o_step_nursery_document,
+.o_form_sheet:has(.o_step_nursery_ot_reference:not(.o_invisible_modifier)),
+.o_form_sheet:has(.o_step_nursery_tracking:not(.o_invisible_modifier)),
+.o_form_sheet:has(.o_step_nursery_totals) {
+    .o_list_table, &.o_list_table {
+        font-variant-numeric: tabular-nums;
+
+        thead > tr > th {
+            background-color: #edf5f1;
+            color: $step-nursery-ink;
+            font-weight: 650;
+            border-color: $step-nursery-line;
+        }
+        tfoot > tr > td {
+            background: $step-nursery-mint;
+            color: $step-nursery-ink;
+            font-weight: 700;
+        }
+        .o_data_row > td[name="step_nursery_total_cost"],
+        .o_data_row > td[name="amount_currency"] {
+            font-weight: 650;
+        }
+    }
+
+    .o_progressbar .o_progress {
+        background: #dfece6;
+        border-radius: 8px;
+        .o_progressbar_complete { background-color: $step-nursery-jade; border-radius: inherit; }
+    }
+    .o_field_badge .badge.text-bg-warning {
+        color: #784b08 !important;
+        background: #fff0cd !important;
+    }
+}
+
+@media (max-width: 767px) {
+    .o_step_nursery_sections > .o_inner_group {
+        padding: .65rem .75rem;
+        border: 0;
+        margin-bottom: .6rem;
+    }
+    .o_step_nursery_totals {
+        gap: .4rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        > div { padding: .6rem .8rem; }
+        > div:last-child { grid-column: 1 / -1; }
+        .o_field_widget { font-size: 1.15rem; }
+    }
+}

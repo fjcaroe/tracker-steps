@@ -3,7 +3,7 @@
         <field name="name">mrp.production.nursery.progress.list</field>
         <field name="model">mrp.production</field>
         <field name="arch" type="xml">
-            <list create="0" edit="0" delete="0" decoration-danger="step_nursery_stage_delay &gt; 0">
+            <list class="o_step_nursery_register" create="0" edit="0" delete="0" decoration-danger="step_nursery_stage_delay &gt; 0">
                 <field name="name" string="Orden de fabricación"/>
                 <field name="product_id"/>
                 <field name="lot_producing_id" string="Lote"/>
@@ -16,7 +16,7 @@
                 <field name="step_nursery_days_remaining"/>
                 <field name="step_nursery_stage_delay"/>
                 <field name="step_nursery_delivery_date"/>
-                <field name="state" widget="badge"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'" decoration-info="state == 'progress'" decoration-warning="state == 'to_close'"/>
             </list>
         </field>
     </record>
@@ -55,19 +55,19 @@
         <field name="inherit_id" ref="view_nursery_mrp_production"/>
         <field name="arch" type="xml">
             <xpath expr="//page[@name='step_nursery']/group[1]" position="after">
-                <group string="Seguimiento de la partida" invisible="not step_is_nursery_manufacturing">
-                    <group>
+                <group string="Seguimiento de la partida" class="o_step_nursery_sections o_step_nursery_tracking" invisible="not step_is_nursery_manufacturing">
+                    <group string="Avance y ubicación">
                         <field name="step_nursery_current_workorder_id"/>
                         <field name="step_nursery_workorders_done"/>
                         <field name="step_nursery_workorders_total"/>
                         <field name="step_nursery_progress_pct" widget="progressbar"/>
                         <field name="step_nursery_progress_location_ids" widget="many2many_tags"/>
                     </group>
-                    <group>
+                    <group string="Plazos y entrega">
                         <field name="step_nursery_stage_days_elapsed" invisible="not step_nursery_current_workorder_id"/>
                         <field name="step_nursery_stage_end"/>
                         <field name="step_nursery_days_remaining" invisible="not step_nursery_stage_end"/>
-                        <field name="step_nursery_stage_delay" invisible="not step_nursery_stage_end"/>
+                        <field name="step_nursery_stage_delay" invisible="not step_nursery_stage_end" decoration-danger="step_nursery_stage_delay &gt; 0"/>
                         <field name="step_nursery_delivery_date"/>
                         <field name="step_nursery_progress_partner_ids" widget="many2many_tags"/>
                     </group>
