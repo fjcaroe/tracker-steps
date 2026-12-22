@@ -68,15 +68,20 @@
                         </button>
                     </div>
                 </section>
-                <section t-if="data.operational_links.length" class="eco-management" aria-labelledby="eco-process-links">
+                <section t-if="data.operational_links.length || books.visible" class="eco-management" aria-labelledby="eco-process-links">
                     <div class="eco-section-heading">
-                        <h2 id="eco-process-links">Inventario y gestión de costos</h2>
+                        <h2 id="eco-process-links">Inventario, costos e informes</h2>
                     </div>
                     <div class="eco-tools">
                         <button t-foreach="data.operational_links" t-as="link" t-key="link.action"
                                 class="eco-tool" type="button" t-on-click="() => this.openOperationalLink(link.action)">
                             <i t-att-class="'fa eco-tool-icon ' + link.icon" aria-hidden="true"/>
                             <span><strong t-esc="link.title"/><small t-esc="link.detail"/></span>
+                            <i class="fa fa-angle-right" aria-hidden="true"/>
+                        </button>
+                        <button t-if="books.visible" class="eco-tool" type="button" t-on-click="() => this.books.open()">
+                            <i class="fa fa-book eco-tool-icon" aria-hidden="true"/>
+                            <span><strong>Libros e informes</strong><small>Consulta los documentos de tu empresa</small></span>
                             <i class="fa fa-angle-right" aria-hidden="true"/>
                         </button>
                     </div>

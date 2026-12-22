@@ -62,6 +62,55 @@ body.o_ecoplantas_company {
             &:focus-visible { outline: 2px solid #def981; outline-offset: 1px; }
             &[aria-current="page"] { background: #baf3cf; color: #0b4434; }
         }
+        .eco-buy-books {
+            border: 1px solid rgba(255, 255, 255, .48);
+            background: rgba(7, 43, 34, .8);
+            &:hover { background: #125740; }
+        }
+    }
+
+    .eco-books {
+        color: #405e55;
+        .eco-books-company {
+            display: flex;
+            align-items: center;
+            gap: .6rem;
+            padding: .85rem 1rem;
+            color: var(--eco-po-ink);
+            background: #e6f6ed;
+            border-radius: 10px;
+            margin-bottom: .65rem;
+        }
+        section { margin-top: 1.3rem; }
+        h3 {
+            color: var(--eco-po-ink);
+            font-size: 1.07rem;
+            font-weight: 700;
+            margin-bottom: .55rem;
+            .fa { color: var(--eco-po-jade); margin-inline-end: .35rem; }
+        }
+        .eco-books-links {
+            display: grid;
+            gap: .5rem;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        }
+        button {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: .8rem;
+            padding: .7rem .9rem;
+            min-height: 44px;
+            text-align: start;
+            font-weight: 600;
+            background: white;
+            color: #11543e;
+            border: 1px solid #cedfd7;
+            border-radius: 9px;
+            &:hover { background: #f2faf4; border-color: #60ac89; }
+            &:focus-visible { outline: 2px solid #137657; outline-offset: 1px; }
+        }
+        .eco-books-note { margin: .65rem 0 0; font-size: .92rem; }
     }
 
     .o_action:has(> .eco-buy-banner), .o_action.o_eco_purchase_form {
@@ -199,6 +248,7 @@ body.o_ecoplantas_company {
             border-radius: 12px;
             padding: 12px;
             nav { flex: 1 0 100%; min-width: 0; gap: 0; padding: 3px; }
+            .eco-buy-books { flex: 0 0 auto; flex-direction: row; padding: .45rem .55rem; font-size: .9rem; }
             button { flex: 1; min-width: 0; min-height: 44px; flex-direction: column; gap: 2px; padding: .28rem .15rem; font-size: clamp(10px, 2.75vw, 13px); }
         }
         .o_eco_purchase_form {

@@ -3,6 +3,7 @@
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
+import { useBookAccess } from "./book_access";
 import { stages } from "./workspace";
 
 class Greenhouse extends Component {
@@ -13,6 +14,7 @@ class Greenhouse extends Component {
         this.workspace = useService("steps_greenhouse_workspace");
         this.action = useService("action");
         this.menu = useService("menu");
+        this.books = useBookAccess();
         this.state = useState(this.workspace.state);
         onWillStart(() => this.workspace.refresh());
     }

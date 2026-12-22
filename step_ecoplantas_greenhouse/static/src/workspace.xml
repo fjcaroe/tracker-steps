@@ -47,6 +47,10 @@
         <section class="eco-buy-banner" aria-label="Compras de vivero">
             <img class="eco-buy-mark" src="/step_ecoplantas_greenhouse/static/src/purchase_brand.svg" alt=""/>
             <div class="eco-buy-intro"><span>EcoPlantas</span><h2>Compras de vivero</h2></div>
+            <button t-if="books.visible" type="button" class="eco-buy-books" aria-haspopup="dialog"
+                    aria-label="Libros e informes" t-on-click="() => this.books.open()">
+                <i class="fa fa-book" aria-hidden="true"/> Libros
+            </button>
             <nav aria-label="Accesos de compras">
                 <button t-foreach="links" t-as="link" t-key="link.path" type="button"
                         t-att-aria-current="link.active ? 'page' : undefined" t-on-click="() => this.open(link)">
@@ -55,6 +59,27 @@
                 </button>
             </nav>
         </section>
+    </t>
+    <t t-name="step_ecoplantas_greenhouse.BooksDialog">
+        <Dialog title="title" size="'md'">
+            <div class="eco-books">
+                <p class="eco-books-company"><i class="fa fa-building-o" aria-hidden="true"/> <strong t-esc="props.company"/></p>
+                <p>Revisa la empresa y el período en cada informe antes de imprimir o exportar.</p>
+                <section t-foreach="props.sections" t-as="section" t-key="section.key">
+                    <h3><i t-att-class="'fa ' + section.icon" aria-hidden="true"/> <t t-esc="section.name"/></h3>
+                    <div class="eco-books-links">
+                        <button type="button" t-foreach="section.items" t-as="item" t-key="item.id"
+                                t-on-click="() => this.open(item)">
+                            <span t-esc="item.name"/><i class="fa fa-angle-right" aria-hidden="true"/>
+                        </button>
+                    </div>
+                    <p t-if="section.key === 'caf'" class="eco-books-note">Los archivos CAF corresponden a documentos electrónicos. La impresión de libros en hojas foliadas se gestiona por separado.</p>
+                </section>
+            </div>
+            <t t-set-slot="footer">
+                <button type="button" class="btn btn-secondary" t-on-click="props.close">Cerrar</button>
+            </t>
+        </Dialog>
     </t>
     <t t-name="step_ecoplantas_greenhouse.Layout" t-inherit="web.Layout" t-inherit-mode="extension">
         <xpath expr="//div[@t-ref='content']" position="before">

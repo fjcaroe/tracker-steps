@@ -8,6 +8,7 @@ import { patch } from "@web/core/utils/patch";
 import { useService } from "@web/core/utils/hooks";
 import { Layout } from "@web/search/layout";
 import { session } from "@web/session";
+import { useBookAccess } from "./book_access";
 
 export const stages = [
     { key: "receipt", number: "01", short: _t("Insumos"), icon: "fa-inbox", area: _t("Inventario"),
@@ -178,6 +179,7 @@ class PurchaseNavigation extends Component {
     setup() {
         this.menu = useService("menu");
         this.action = useService("action");
+        this.books = useBookAccess();
     }
 
     get links() {
