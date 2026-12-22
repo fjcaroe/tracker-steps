@@ -1,6 +1,7 @@
 /** @odoo-module **/
 
 import { Component, reactive, useState } from "@odoo/owl";
+import { router } from "@web/core/browser/router";
 import { _t } from "@web/core/l10n/translation";
 import { registry } from "@web/core/registry";
 import { patch } from "@web/core/utils/patch";
@@ -42,10 +43,25 @@ const support = [
 
 const sections = Object.fromEntries([...stages, ...support].map(entry => [entry.key, entry]));
 
+function isGreenhouseRoute({ resModel, resId }) {
+    const route = router.current;
+    return route.actionStack?.[0]?.action === "invernadero" &&
+        !route.action && route.model === resModel && route.resId === resId;
+}
+
+function matchingStage(data, { resModel, resId }) {
+    const matches = record => record && record.model === resModel && record.id === resId;
+    // An inspection opens a quality check once one exists. Its point remains a valid bookmark.
+    if (matches(data.inspection_point)) {
+        return "inspection";
+    }
+    return stages.find(stage => matches(data[stage.key]))?.key;
+}
+
 registry.category("services").add("steps_greenhouse_workspace", {
     dependencies: ["action", "company", "orm"],
     start(env, { action, company, orm }) {
-        const state = reactive({ key: null, data: {}, refreshing: false });
+        const state = reactive({ key: null, recordModel: null, data: {}, refreshing: false });
         const enabled = company.currentCompany.id === session.steps_greenhouse_company;
         let pending;
         async function refresh() {
@@ -61,12 +77,38 @@ registry.category("services").add("steps_greenhouse_workspace", {
             }
             return pending;
         }
-        env.bus.addEventListener("ACTION_MANAGER:UPDATE", ({ detail }) => {
-            const key = detail.componentProps?.context?.steps_greenhouse_stage;
-            state.key = enabled && sections[key] ? key : null;
+        function select(key, model) {
+            state.key = key || null;
+            state.recordModel = model;
             document.body.classList.toggle("o_ecoplantas_workspace", Boolean(state.key));
-            if (state.key && !Object.keys(state.data).length) {
-                refresh().catch(() => {});
+        }
+        let navigation = 0;
+        env.bus.addEventListener("ACTION_MANAGER:UPDATE", async ({ detail }) => {
+            const current = ++navigation;
+            const props = detail.componentProps || {};
+            const key = props.context?.steps_greenhouse_stage;
+            select(null);
+            if (!enabled) {
+                return;
+            }
+            if (support.some(entry => entry.key === key)) {
+                select(key, props.resModel);
+                if (!Object.keys(state.data).length) {
+                    refresh().catch(() => {});
+                }
+                return;
+            }
+            // Direct form URLs do not carry the context of the original window action.
+            if (props.type !== "form" || !props.resId || (!key && !isGreenhouseRoute(props))) {
+                return;
+            }
+            const data = key && Object.keys(state.data).length ? state.data : await refresh().catch(() => null);
+            if (current !== navigation || !data) {
+                return;
+            }
+            const stage = matchingStage(data, props);
+            if (stage && (!key || key === stage)) {
+                select(stage, props.resModel);
             }
         });
         function available(key) {
@@ -131,6 +173,9 @@ class GreenhouseSubnav extends Component {
     }
 
     get status() {
+        if (this.state.key === "inspection" && this.state.recordModel === "quality.point") {
+            return _t("Punto de control");
+        }
         return this.state.data[this.state.key]?.status;
     }
 

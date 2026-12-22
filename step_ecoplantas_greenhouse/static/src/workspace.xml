@@ -1,16 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="step_ecoplantas_greenhouse.Subnav">
-        <section t-if="section" class="eco-workspace" t-att-data-section="section.key" aria-label="Guía de Invernadero">
+        <section t-if="section" class="eco-workspace" t-att-class="{ 'eco-guided': section.number }"
+                t-att-data-section="section.key" aria-label="Guía de Invernadero">
             <div class="eco-subhero">
+                <img t-if="section.number" class="eco-sub-image" src="/web/image/step_ecoplantas_greenhouse.image_plantines" alt=""/>
                 <div class="eco-sub-copy">
-                    <div class="eco-sub-label"><i t-att-class="'fa ' + section.icon" aria-hidden="true"/> <span t-esc="section.area"/></div>
+                    <div class="eco-sub-label">
+                        <i t-att-class="'fa ' + section.icon" aria-hidden="true"/>
+                        <span t-esc="section.area"/>
+                        <span t-if="status" class="eco-sub-state" aria-live="polite" t-esc="status"/>
+                    </div>
                     <h2 t-esc="section.title"/>
                     <p t-esc="section.detail"/>
                 </div>
                 <div class="eco-sub-actions">
                     <button type="button" class="eco-sub-button" t-on-click="() => this.workspace.home()">
-                        <i class="fa fa-arrow-left" aria-hidden="true"/> Panel
+                        <i class="fa fa-arrow-left" aria-hidden="true"/><span>Panel</span>
                     </button>
                     <button t-if="next" type="button" class="eco-sub-button eco-sub-next" t-on-click="() => this.workspace.open(next.key)">
                         <span t-esc="next.short"/> <i class="fa fa-arrow-right" aria-hidden="true"/>
@@ -26,13 +32,12 @@
                     </button>
                 </nav>
                 <div t-if="status or metrics.length" class="eco-sub-data" aria-live="polite">
-                    <span t-if="status" class="eco-sub-state" t-esc="status"/>
                     <span t-foreach="metrics" t-as="metric" t-key="metric.label" class="eco-sub-metric">
                         <strong t-esc="metric.value"/> <span t-esc="metric.label"/>
                     </span>
                     <button type="button" class="eco-sub-refresh" title="Actualizar indicadores" aria-label="Actualizar indicadores"
                             t-att-disabled="state.refreshing" t-on-click="() => this.workspace.refresh()">
-                        <i class="fa fa-refresh" aria-hidden="true"/>
+                        <i class="fa fa-refresh" t-att-class="{ 'fa-spin': state.refreshing }" aria-hidden="true"/>
                     </button>
                 </div>
             </div>
