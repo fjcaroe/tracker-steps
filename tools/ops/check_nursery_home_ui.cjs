@@ -33,11 +33,51 @@ async function main() {
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: path.join(output, name + ".png") });
     };
+    const checkGreenhouseForms = async dashboard => {
+        const stages = [
+            ["receipt", "stock.picking", "o_eco_picking"],
+            ["batch", "mrp.production", "o_eco_production"],
+            ["inspection", "quality.point", "o_eco_quality"],
+            ["dispatch", "stock.picking", "o_eco_picking"],
+        ];
+        const workspace = stage => page.locator(`.eco-workspace[data-section="${stage}"]`);
+        for (const [stage, model, formClass] of stages) {
+            const record = stage === "inspection" ? dashboard.inspection_point || dashboard.inspection : dashboard[stage];
+            assert.equal(record?.model, model, stage);
+            assert(Number.isInteger(record.id) && record.id > 0, stage);
+            const target = new URL(`/odoo/invernadero/${model}/${record.id}`, origin);
+            target.searchParams.set("cids", request.company);
+            await page.goto(target.href, { waitUntil: "domcontentloaded" });
+            const nav = workspace(stage);
+            const form = page.locator(`.o_eco_document.${formClass}`);
+            await Promise.all([
+                nav.locator('.eco-sub-tabs [aria-current="step"]').waitFor(),
+                nav.locator(".eco-sub-state").waitFor(),
+                form.locator(".o_form_sheet").first().waitFor(),
+            ]);
+            await checkWidth(nav);
+            assert(await form.evaluate(el => Boolean(getComputedStyle(el).getPropertyValue("--eco-form-jade").trim())), stage);
+            await nav.locator(".eco-sub-image").evaluate(async img => {
+                await img.decode();
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            });
+            await shot(`direct-${stage}`);
+            if (stage === "receipt") {
+                await nav.locator(".eco-sub-next").click();
+                await workspace("batch").waitFor();
+                await page.locator(".o_eco_document.o_eco_production .o_form_sheet").first().waitFor();
+            }
+        }
+        await press(workspace("dispatch"), "Panel");
+    };
     try {
         await open();
         const route = home.locator(".nh-heading button");
         if (await route.count()) {
-            await route.click();
+            const [dashboard] = await Promise.all([
+                page.waitForResponse(r => r.url().includes("/get_steps_greenhouse_dashboard") && r.ok()),
+                route.click(),
+            ]);
             const guide = page.locator(".o_ecoplantas_dashboard");
             await guide.waitFor();
             assert.equal(await guide.locator(".eco-stage").count(), 4);
@@ -51,6 +91,9 @@ async function main() {
             await checkWidth(guide);
             await shot("invernadero-movil");
             await page.setViewportSize({ width: 1440, height: 940 });
+            await checkGreenhouseForms((await dashboard.json()).result);
+            await guide.waitFor();
+            passed.push("greenhouse_forms");
             await press(guide, "Ver indicadores");
             await home.waitFor();
             passed.push("greenhouse_route");
