@@ -1,7 +1,7 @@
 {
     "name": "Steps - Invernadero",
     "summary": "Operación de EcoPlantas por proceso y por módulos con acceso a indicadores e informes",
-    "version": "18.0.1.8.3",
+    "version": "18.0.1.8.4",
     "category": "Operations/Agriculture",
     "author": "Steps Consulting",
     "website": "https://stepsapp.cl",

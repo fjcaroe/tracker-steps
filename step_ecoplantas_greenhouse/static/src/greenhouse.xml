@@ -19,6 +19,16 @@
                                 <i class="fa fa-book" aria-hidden="true"/> Libros e informes
                             </button>
                         </div>
+                        <nav class="eco-support" aria-label="Soporte de Steps">
+                            <a href="https://soporte.stepsapp.cl/soporte/nueva-solicitud" target="_blank" rel="noopener noreferrer">
+                                <i class="fa fa-life-ring" aria-hidden="true"/> Solicitar soporte
+                                <span class="visually-hidden"> en una pestaña nueva</span>
+                            </a>
+                            <a href="https://soporte.stepsapp.cl/my/tickets" target="_blank" rel="noopener noreferrer">
+                                Mis tickets <i class="fa fa-external-link" aria-hidden="true"/>
+                                <span class="visually-hidden"> en una pestaña nueva</span>
+                            </a>
+                        </nav>
                     </div>
                     <div class="eco-hero-visual" aria-hidden="true">
                         <img src="/web/image/step_ecoplantas_greenhouse.image_plantines" alt="" fetchpriority="high"/>

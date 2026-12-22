@@ -69,6 +69,23 @@
         }
     }
 
+    .eco-support {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 1.25rem;
+        margin-top: .5rem;
+        a {
+            display: inline-flex;
+            align-items: center;
+            min-height: 44px;
+            gap: .45rem;
+            color: #e6f0e7;
+            font-weight: 600;
+            text-underline-offset: .22em;
+            &:hover { color: #ddf592; text-decoration: underline; }
+            &:focus-visible { outline: 2px solid #ddf592; outline-offset: 2px; }
+        }
+    }
     .eco-toolbar { justify-content: space-between; margin: 16px 0; }
     .eco-switch, .eco-search {
         display: flex;
