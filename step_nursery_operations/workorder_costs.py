@@ -122,6 +122,10 @@ class NurseryComponentCost(models.Model):
         string="Costo materiales", currency_field="step_nursery_component_currency_id",
         compute="_compute_nursery_actual_material_cost",
     )
+    step_nursery_material_cost_source = fields.Selection([
+        ("unused", "Sin consumo"), ("catalog", "Catálogo"), ("valued", "Inventario valorizado"),
+        ("cancel", "Cancelado"),
+    ], string="Origen del costo", compute="_compute_nursery_actual_material_cost")
 
     @api.depends("quantity", "picked", "state", "step_nursery_catalog_cost", "stock_valuation_layer_ids.value")
     def _compute_nursery_actual_material_cost(self):
@@ -129,8 +133,11 @@ class NurseryComponentCost(models.Model):
             consumed = move.quantity if move.picked or move.state == "done" else 0
             valuation = move.sudo().stock_valuation_layer_ids
             total = consumed * move.step_nursery_catalog_cost if move.state != "cancel" else 0
+            source = "catalog" if consumed else "unused"
             if move.state == "done" and valuation:
                 total = -sum(valuation.mapped("value"))
+                source = "valued"
+            move.step_nursery_material_cost_source = "cancel" if move.state == "cancel" else source
             move.step_nursery_actual_material_cost = total
             move.step_nursery_material_unit_cost = total / consumed if consumed else move.step_nursery_catalog_cost
 
@@ -258,6 +265,20 @@ class NurseryWorkorderCosts(models.Model):
             ))
 
 
+class NurseryLotCost(models.Model):
+    _inherit = "stock.lot"
+
+    # Scrap can be recorded against the lot after the manufacturing order closes.
+    step_nursery_cost_scrap_ids = fields.One2many("stock.scrap", "lot_id", string="Mermas del lote", readonly=True)
+
+
+def _plant_cost_field(label):
+    return fields.Float(
+        string=label, digits=(16, 6), compute="_compute_nursery_plant_costs", compute_sudo=True,
+        groups="step_nursery_operations.group_nursery_operator",
+    )
+
+
 class NurseryMOActualCost(models.Model):
     _inherit = "mrp.production"
 
@@ -273,6 +294,76 @@ class NurseryMOActualCost(models.Model):
     step_nursery_actual_total = fields.Monetary(
         string="Costo real total", currency_field="step_nursery_standard_currency_id", compute="_compute_nursery_actual_total", compute_sudo=True,
     )
+    step_nursery_useful_plants = fields.Float(
+        string="Plantas buenas", digits="Product Unit of Measure", compute="_compute_nursery_plant_costs",
+        compute_sudo=True, groups="step_nursery_operations.group_nursery_operator",
+    )
+    step_nursery_material_per_plant = _plant_cost_field("Materiales por planta")
+    step_nursery_personnel_per_plant = _plant_cost_field("Mano de obra por planta")
+    step_nursery_overhead_per_plant = _plant_cost_field("Costos asignados por planta")
+    step_nursery_machine_per_plant = _plant_cost_field("Maquinaria por planta")
+    step_nursery_other_per_plant = _plant_cost_field("Otros gastos por planta")
+    step_nursery_abnormal_per_plant = _plant_cost_field("Descuento por merma anormal por planta")
+    step_nursery_total_per_plant = _plant_cost_field("Costo por planta buena")
+
+    def _nursery_plant_cost_basis(self):
+        self.ensure_one()
+        product = self.product_id
+        if (self.state != "done" or not self.lot_producing_id
+                or product.step_nursery_raw_output or product.step_nursery_wip_output
+                or product.categ_id.step_nursery_consigned_seed
+                or set(self.step_nursery_plan_ids.cycle_id.mapped("quantity_basis")) != {"plants"}
+                or self.product_uom_id.category_id != self.env.ref("uom.product_uom_unit").category_id
+                or self.product_uom_id.step_quality_basis in ("tray", "weight")
+                or self.move_byproduct_ids.filtered(lambda m: m.state == "done" and m.quantity)):
+            return {}
+        output = self.step_nursery_output_move_ids.move_line_ids.filtered(lambda line: line.quantity > 0)
+        if not output or any(line.lot_id != self.lot_producing_id for line in output):
+            return {}
+        if self.search_count([
+            ("company_id", "=", self.company_id.id), ("id", "!=", self.id), ("state", "=", "done"),
+            ("product_id", "=", product.id), ("lot_producing_id", "=", self.lot_producing_id.id),
+        ], limit=1):
+            return {}
+        try:
+            values = self._step_nursery_cost_values()
+        except UserError:
+            # Unclassified scrap or non-positive output must not prevent opening the order.
+            return {}
+        # The order can still include estimated catalog prices. Don't mix them with inventory values.
+        total = values["material_cost"] + values["work_cost"] + values["overhead_cost"]
+        if self.company_id.currency_id.compare_amounts(total, self.step_nursery_actual_total):
+            return {}
+        return values
+
+    @api.depends(
+        "state", "product_id.step_nursery_raw_output", "product_id.step_nursery_wip_output",
+        "product_id.categ_id.step_nursery_consigned_seed", "product_uom_id.category_id",
+        "product_uom_id.step_quality_basis", "step_nursery_plan_ids.cycle_id.quantity_basis", "step_nursery_actual_total",
+        "move_finished_ids.quantity", "move_finished_ids.state", "move_finished_ids.move_line_ids.lot_id",
+        "lot_producing_id.step_nursery_cost_scrap_ids.state", "lot_producing_id.step_nursery_cost_scrap_ids.scrap_qty",
+        "lot_producing_id.step_nursery_cost_scrap_ids.step_nursery_waste_kind",
+        "lot_producing_id.step_nursery_cost_scrap_ids.product_uom_id",
+    )
+    def _compute_nursery_plant_costs(self):
+        for production in self:
+            values = production._nursery_plant_cost_basis()
+            useful = values.get("useful", 0)
+            orders = production.workorder_ids.filtered(lambda order: order.state != "cancel") if useful else None
+            production.step_nursery_useful_plants = useful
+            production.step_nursery_material_per_plant = values["material_cost"] / useful if useful else 0
+            production.step_nursery_overhead_per_plant = values["overhead_cost"] / useful if useful else 0
+            production.step_nursery_personnel_per_plant = (
+                sum(orders.mapped("step_nursery_personnel_cost")) / useful if useful else 0
+            )
+            production.step_nursery_machine_per_plant = (
+                sum(orders.mapped("step_nursery_machine_cost")) / useful if useful else 0
+            )
+            production.step_nursery_other_per_plant = (
+                sum(orders.mapped("step_nursery_other_cost")) / useful if useful else 0
+            )
+            production.step_nursery_abnormal_per_plant = -values["abnormal_cost"] / useful if useful else 0
+            production.step_nursery_total_per_plant = values.get("unit_cost", 0)
 
     @api.depends("workorder_ids.step_nursery_total_cost", "workorder_ids.step_nursery_allocated_cost",
                  "workorder_ids.state", "move_raw_ids.step_nursery_actual_material_cost",

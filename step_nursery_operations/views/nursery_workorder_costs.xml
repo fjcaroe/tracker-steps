@@ -90,6 +90,12 @@
             </xpath>
             <xpath expr="//page[@name='components']/field[@name='move_raw_ids']/list" position="inside">
                 <field name="step_nursery_component_currency_id" column_invisible="1"/>
+                <field name="location_id" string="Ubicación de origen" readonly="1" optional="show"
+                       column_invisible="not parent.step_is_nursery_manufacturing"/>
+                <field name="step_nursery_material_cost_source" widget="badge" optional="show"
+                       decoration-success="step_nursery_material_cost_source == 'valued'"
+                       decoration-warning="step_nursery_material_cost_source == 'catalog'"
+                       column_invisible="not parent.step_is_nursery_manufacturing"/>
                 <field name="step_nursery_material_unit_cost" column_invisible="not parent.step_is_nursery_manufacturing"/>
                 <field name="step_nursery_actual_material_cost" column_invisible="not parent.step_is_nursery_manufacturing" sum="Costo materiales"/>
             </xpath>
@@ -165,10 +171,40 @@
                       groups="step_nursery_operations.group_nursery_operator">
                     <field name="step_nursery_standard_currency_id" invisible="1"/>
                     <div class="o_step_nursery_totals">
-                        <div><label for="step_nursery_unassigned_material_cost"/><field name="step_nursery_unassigned_material_cost"/></div>
-                        <div><label for="step_nursery_unassigned_overhead"/><field name="step_nursery_unassigned_overhead"/></div>
+                        <div><label for="step_nursery_standard_total"/><field name="step_nursery_standard_total"/></div>
+                        <div>
+                            <label for="step_nursery_useful_plants"/>
+                            <field name="step_nursery_useful_plants" invisible="not step_nursery_useful_plants"/>
+                            <span invisible="step_nursery_useful_plants">Sin base confirmada</span>
+                        </div>
                         <div><label for="step_nursery_actual_total"/><field name="step_nursery_actual_total"/></div>
                     </div>
+                    <div invisible="not step_nursery_useful_plants">
+                        <separator string="Costo por planta buena"/>
+                        <div class="o_step_nursery_totals">
+                            <div><label for="step_nursery_material_per_plant" string="Materiales"/><field name="step_nursery_material_per_plant"/></div>
+                            <div><label for="step_nursery_personnel_per_plant" string="Mano de obra"/><field name="step_nursery_personnel_per_plant"/></div>
+                            <div><label for="step_nursery_overhead_per_plant" string="Costos asignados"/><field name="step_nursery_overhead_per_plant"/></div>
+                            <div><label for="step_nursery_machine_per_plant" string="Maquinaria"/><field name="step_nursery_machine_per_plant"/></div>
+                            <div><label for="step_nursery_other_per_plant" string="Otros gastos"/><field name="step_nursery_other_per_plant"/></div>
+                            <div><label for="step_nursery_total_per_plant"/><field name="step_nursery_total_per_plant"/></div>
+                        </div>
+                        <p class="text-muted">La merma normal se absorbe en las plantas buenas del lote.
+                            <span invisible="not step_nursery_abnormal_per_plant">
+                                El total incluye un ajuste por merma anormal de
+                                <field name="step_nursery_abnormal_per_plant" class="oe_inline"/> por planta.
+                            </span>
+                        </p>
+                    </div>
+                    <p class="text-muted" invisible="step_nursery_useful_plants">
+                        El costo por planta requiere una orden cerrada en plantines, un lote único
+                        con producción útil, mermas clasificadas y costos conciliados con el lote.
+                    </p>
+                    <group col="4">
+                        <field name="step_nursery_unassigned_material_cost"/>
+                        <field name="step_nursery_unassigned_overhead"/>
+                    </group>
+                    <separator string="Costos por etapa"/>
                     <field name="workorder_ids" readonly="1">
                         <list create="0" edit="0" delete="0">
                             <field name="name" string="Etapa del ciclo"/>
