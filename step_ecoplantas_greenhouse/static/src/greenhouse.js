@@ -12,6 +12,7 @@ class Greenhouse extends Component {
     setup() {
         this.workspace = useService("steps_greenhouse_workspace");
         this.action = useService("action");
+        this.menu = useService("menu");
         this.state = useState(this.workspace.state);
         onWillStart(() => this.workspace.refresh());
     }
@@ -22,6 +23,19 @@ class Greenhouse extends Component {
 
     get stages() {
         return stages;
+    }
+
+    get indicatorsMenu() {
+        return this.menu.getAll().find(menu =>
+            menu.xmlid === "step_nursery_operations.menu_nursery_home" && menu.actionID
+        );
+    }
+
+    openIndicators() {
+        const menu = this.indicatorsMenu;
+        if (menu) {
+            return this.menu.selectMenu(menu.id);
+        }
     }
 
     openRecord(key) {
