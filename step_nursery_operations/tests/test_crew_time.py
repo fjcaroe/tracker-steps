@@ -51,9 +51,14 @@ class TestNurseryCrewTime(TransactionCase):
     @classmethod
     def _crew(cls, kind, employees):
         relation = "salary_line" if kind == "propio" else "contract_line"
+        contractor = cls.env["res.partner"]
+        if kind == "contratista":
+            contractor = contractor.create({"name": "QA Contratista de vivero", "step_contra": True})
+            employees.write({"is_contratista": True, "contratista_id": contractor.id})
         with patch.object(type(cls.env["ir.sequence"]), "next_by_code", return_value="QA"):
             return cls.env["hr.salary.custom"].create({
                 "name": "QA Cuadrilla", "group_type": kind, "company_id": cls.env.company.id,
+                "partner_id": contractor.id,
                 "state": "progress", "date_init": cls.start, "date_to": cls.end + timedelta(hours=4),
                 relation: [Command.create({"employee_id": employee.id}) for employee in employees],
             })
@@ -140,12 +145,21 @@ class TestNurseryCrewTime(TransactionCase):
             self._wizard(employee_ids=[Command.set(self.people[:1].ids)]).action_register()
         self.assertFalse(self.order.time_ids)
 
+    def test_archived_participant_is_rejected_at_submission(self):
+        wizard = self._wizard()
+        self.assertEqual(wizard.available_employee_ids, self.people[:2])
+        self.people[1].active = False
+        self.assertEqual(wizard._eligible_employees(), self.people[:1])
+        with self.assertRaises(ValidationError):
+            wizard.action_register()
+        self.assertFalse(self.order.time_ids)
+
     def test_crew_cannot_import_people_outside_the_active_company(self):
         other_company = self.env["res.company"].create({"name": "QA Empresa de cuadrillas"})
         outsider = self.env["hr.employee"].create({"name": "QA Personal externo", "company_id": other_company.id})
         self.crew.write({"salary_line": [Command.create({"employee_id": outsider.id})]})
         self.assertEqual(self._wizard().available_employee_ids, self.people[:2])
-        with self.assertRaises((AccessError, UserError)), self.cr.savepoint():
+        with self.assertRaises(UserError), self.cr.savepoint():
             self._wizard(employee_ids=[Command.set(outsider.ids)]).action_register()
         self.assertFalse(self.order.time_ids)
 

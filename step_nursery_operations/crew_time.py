@@ -52,10 +52,14 @@ class NurseryCrewTime(models.TransientModel):
     company_id = fields.Many2one("res.company", required=True, readonly=True, default=lambda self: self.env.company)
     workorder_id = fields.Many2one("mrp.workorder", string="Orden de trabajo", required=True, check_company=True)
     crew_id = fields.Many2one("hr.salary.custom", string="Cuadrilla", check_company=True)
-    available_employee_ids = fields.Many2many("hr.employee", compute="_compute_available_employees")
+    # Filtering the relation on hr.employee.active prefetches private HR columns.
+    # Check activity explicitly in the public directory, including on submission.
+    available_employee_ids = fields.Many2many(
+        "hr.employee", compute="_compute_available_employees", context={"active_test": False},
+    )
     employee_ids = fields.Many2many(
         "hr.employee", "step_nursery_crew_selection_rel", "wizard_id", "employee_id",
-        string="Participantes", required=True, check_company=True,
+        string="Participantes", required=True, check_company=True, context={"active_test": False},
     )
     date_start = fields.Datetime(string="Inicio", required=True)
     date_end = fields.Datetime(string="Término", required=True, default=fields.Datetime.now)
@@ -72,7 +76,7 @@ class NurseryCrewTime(models.TransientModel):
         order.check_access("read")
         if self.company_id != self.env.company or order.company_id != self.env.company:
             raise AccessError(_("La orden debe pertenecer a la empresa activa."))
-        assigned = order.employee_assigned_ids
+        assigned = order.with_context(active_test=False, prefetch_fields=False).employee_assigned_ids
         crew = self.crew_id
         if crew:
             crew.check_access("read")
