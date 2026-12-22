@@ -69,30 +69,37 @@
                     <field name="period" invisible="1"/>
                     <field name="available_greenhouse_ids" invisible="1"/>
                     <div class="o_step_nursery_panel_banner">
-                        <h1>Panel operacional de vivero</h1>
-                        <div class="o_step_nursery_panel_filters">
-                            <div class="o_step_nursery_panel_filter">
-                                <label for="greenhouse_id"/>
-                                <field name="greenhouse_id" domain="[('id', 'in', available_greenhouse_ids)]"
-                                       placeholder="Todos los invernaderos" options="{'no_create': True, 'no_open': True}"/>
+                        <div class="o_step_nursery_panel_heading">
+                            <div>
+                                <span><i class="fa fa-leaf me-2" aria-hidden="true"/>Operación de vivero</span>
+                                <h1>Panel operacional</h1>
                             </div>
-                            <div class="d-flex flex-wrap gap-1">
-                                <button name="action_select_week" type="object" string="Semana" class="btn btn-outline-light"/>
-                                <button name="action_select_month" type="object" string="Mes" class="btn btn-outline-light"/>
-                                <button name="action_select_season" type="object" string="Temporada" class="btn btn-outline-light"/>
+                            <div class="o_step_nursery_panel_presets" role="group" aria-label="Período">
+                                <button name="action_select_week" type="object" string="Semana" class="btn"/>
+                                <button name="action_select_month" type="object" string="Mes" class="btn"/>
+                                <button name="action_select_season" type="object" string="Temporada" class="btn"/>
+                            </div>
+                        </div>
+                        <div class="o_step_nursery_panel_filters">
+                            <div class="o_step_nursery_panel_dates">
+                                <div class="o_step_nursery_panel_filter">
+                                    <label for="filter_date_from"/>
+                                    <field name="filter_date_from"/>
+                                </div>
+                                <div class="o_step_nursery_panel_filter">
+                                    <label for="filter_date_to"/>
+                                    <field name="filter_date_to"/>
+                                </div>
                             </div>
                             <div class="o_step_nursery_panel_filter" invisible="period != 'season'">
                                 <label for="season_id"/>
                                 <field name="season_id" domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]"
-                                       options="{'no_create': True, 'no_open': True}"/>
+                                       placeholder="Selecciona una temporada" options="{'no_create': True, 'no_open': True}"/>
                             </div>
                             <div class="o_step_nursery_panel_filter">
-                                <label for="filter_date_from"/>
-                                <field name="filter_date_from"/>
-                            </div>
-                            <div class="o_step_nursery_panel_filter">
-                                <label for="filter_date_to"/>
-                                <field name="filter_date_to"/>
+                                <label for="greenhouse_id"/>
+                                <field name="greenhouse_id" domain="[('id', 'in', available_greenhouse_ids)]"
+                                       placeholder="Todos los invernaderos" options="{'no_create': True, 'no_open': True}"/>
                             </div>
                             <div class="o_step_nursery_panel_filter">
                                 <label for="species_id"/>
@@ -104,12 +111,17 @@
                             </div>
                             <div class="o_step_nursery_panel_filter">
                                 <label for="production_id"/>
-                                <field name="production_id" options="{'no_create': True, 'no_open': True}"
+                                <field name="production_id" placeholder="Todas las órdenes" options="{'no_create': True, 'no_open': True}"
                                        domain="[('company_id', '=', company_id), ('state', '!=', 'cancel'),
                                                 '|', ('step_nursery_order', '=', True), ('step_nursery_plan_ids', '!=', False)]"/>
                             </div>
-                            <button name="action_refresh" type="object" string="Aplicar" class="btn btn-light"/>
+                            <button name="action_refresh" type="object" string="Aplicar" class="btn btn-primary" icon="fa-filter"/>
                         </div>
+                    </div>
+                    <div class="o_step_nursery_panel_empty" invisible="panel">
+                        <i class="fa fa-bar-chart" aria-hidden="true"/>
+                        <h2>Consulta los indicadores del vivero</h2>
+                        <p>Elige el período y pulsa <strong>Aplicar</strong> para ver producción, planificación, consumo, costos y calidad.</p>
                     </div>
                     <field name="panel" nolabel="1" readonly="1"/>
                 </sheet>
@@ -126,23 +138,48 @@
               parent="step_nursery_operations.menu_nursery_operations" action="action_nursery_operational_panel"
               groups="step_nursery_operations.group_nursery_operator" sequence="6"/>
     <template id="nursery_operational_panel_tables">
-        <div class="row g-3">
-            <section t-foreach="sections" t-as="section" class="col-12 col-lg-6">
-                <div class="border rounded-3 p-3 h-100">
+        <div class="o_step_nursery_report">
+            <div class="o_step_nursery_report_scope">
+                <div>
+                    <strong><i class="fa fa-calendar-o me-2" aria-hidden="true"/>Del <t t-out="dates[0]"/> al <t t-out="dates[1]"/></strong>
+                    <span t-foreach="filters" t-as="item" t-out="item"/>
+                </div>
+                <small>Barras a escala por fila · Porcentajes de 0 a 100 % · Guion (—) sin dato</small>
+            </div>
+            <section t-foreach="sections" t-as="section" t-attf-class="o_step_nursery_card o_step_nursery_card_{{ section[3] }}">
+                <div class="o_step_nursery_card_heading">
+                    <i t-attf-class="fa fa-{{ section[3] }}" aria-hidden="true"/>
                     <h3 t-out="section[0]"/>
-                    <table class="table table-sm align-middle mb-0">
+                </div>
+                <div class="o_step_nursery_data">
+                    <table>
                         <thead>
-                            <tr><th scope="col">Indicador</th><th scope="col" class="text-end">Real</th>
-                                <th t-if="section[2]" scope="col" class="text-end">Estándar</th></tr>
+                            <tr>
+                                <th scope="col">Indicador</th>
+                                <th scope="col" class="o_step_nursery_actual">Real</th>
+                                <th t-if="section[2]" scope="col" class="o_step_nursery_standard">Estándar</th>
+                            </tr>
                         </thead>
                         <tbody>
                             <tr t-foreach="section[1]" t-as="row">
-                                <th scope="row" class="fw-normal">
+                                <th scope="row">
+                                    <strong t-if="row.get('week')" class="o_step_nursery_week" t-out="row['week']"/>
                                     <span t-out="row['label']"/>
-                                    <small t-if="row['detail']" class="text-muted d-block" t-out="row['detail']"/>
+                                    <small t-if="row['detail']" t-out="row['detail']"/>
                                 </th>
-                                <td class="text-end" t-out="row['value']"/>
-                                <td t-if="section[2]" class="text-end" t-out="row['standard']"/>
+                                <td class="o_step_nursery_actual">
+                                    <span t-if="row['value'] == '—'" class="o_step_nursery_missing">—</span>
+                                    <span t-else="" t-att-class="'o_step_nursery_negative' if row['negative'] else ''" t-out="row['value']"/>
+                                    <span t-if="row['actual_width'] is not None" class="o_step_nursery_track" aria-hidden="true">
+                                        <span t-att-style="'width: %.2f%%' % row['actual_width']"/>
+                                    </span>
+                                </td>
+                                <td t-if="section[2]" class="o_step_nursery_standard">
+                                    <span t-out="row['standard']"/>
+                                    <span t-if="row['standard_width'] is not None" class="o_step_nursery_track" aria-hidden="true">
+                                        <span t-att-style="'width: %.2f%%' % row['standard_width']"/>
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
