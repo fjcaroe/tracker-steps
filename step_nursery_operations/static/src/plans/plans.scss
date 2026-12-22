@@ -1,25 +1,46 @@
 .o_step_nursery_plans {
     .o_list_button_add {
-        background: #245945;
-        border-color: #245945;
+        background: #118264;
+        border-color: #118264;
         color: #fff;
-        &:hover { background: #173f33; }
+
+        &:hover { background: #133f34; }
+    }
+
+    .o_content {
+        background: #f4f7f5;
     }
 
     .o_step_nursery_overview {
-        margin: 0 clamp(12px, 2vw, 28px) 16px;
+        padding: 14px clamp(12px, 2vw, 28px);
+        color: #133f34;
+        background: #f4f7f5;
+
+        button {
+            border-radius: 9px;
+            text-align: start;
+            font-weight: 600;
+            line-height: 1.25;
+
+            &:focus-visible { outline: 2px solid #118264; outline-offset: 3px; }
+        }
+    }
+
+    .o_step_nursery_summary {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(320px, 28%);
+        gap: 12px;
     }
 
     .o_step_nursery_heading {
         display: flex;
-        flex-wrap: wrap;
         align-items: center;
-        justify-content: space-between;
-        gap: 22px;
-        padding: clamp(16px, 2.4vw, 30px);
-        border-radius: 16px;
-        background: radial-gradient(ellipse at 95% 0%, #39755e, transparent 55%), #173f33;
+        flex-wrap: wrap;
+        gap: 16px 26px;
+        padding: 20px clamp(18px, 2vw, 30px);
+        border-radius: 14px;
         color: #fff;
+        background: radial-gradient(ellipse at top right, #236554, transparent 72%), #173f33;
     }
 
     .o_step_nursery_heading_copy {
@@ -27,76 +48,165 @@
         align-items: center;
         gap: 12px;
         min-width: 0;
+        overflow-wrap: anywhere;
 
-        img { flex: 0 0 auto; }
-        p { margin: 0 0 2px; color: #d8ff62; font-weight: 600; }
-        h1 { margin: 0; color: #fff; font-size: clamp(1.45rem, 3vw, 2.15rem); font-weight: 750; letter-spacing: -.035em; }
+        img { flex: none; }
+        p { margin: 0 0 3px; color: #a6edd2; font-weight: 600; }
+        h1 { margin: 0; color: #fff; font-size: clamp(1.45rem, 2vw, 2rem); font-weight: 700; letter-spacing: -.03em; }
     }
 
     .o_step_nursery_numbers {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 10px;
+        flex: 1 1 420px;
+        grid-template-columns: 1fr 1.3fr 1fr;
+        min-width: 0;
         margin: 0;
 
-        div {
+        > div {
             display: flex;
             flex-direction: column-reverse;
-            gap: 4px;
-            padding: 9px 13px;
-            border: 1px solid #ffffff45;
-            border-radius: 10px;
-            background: #0b352b66;
+            justify-content: end;
+            min-width: 0;
+            gap: 6px;
+            padding-inline: clamp(8px, 1.25vw, 22px);
+            border-inline-start: 1px solid rgba(255, 255, 255, .22);
         }
 
-        dt { font-size: .77rem; font-weight: 500; color: #e0f2e8; line-height: 1.2; }
-        dd { margin: 0; font-size: clamp(1.1rem, 2vw, 1.7rem); font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+        dt { font-size: .88rem; font-weight: 500; line-height: 1.25; color: #d6efe6; }
+        dd {
+            margin: 0;
+            font-size: clamp(1.4rem, 1.9vw, 2rem);
+            font-weight: 700;
+            line-height: 1.05;
+            font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere;
+        }
+        .o_has_pending dd { color: #ffd58b; }
+    }
+
+    .o_step_nursery_coverage {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 16px 20px;
+        border: 1px solid #d6e6de;
+        border-radius: 14px;
+        background: #fff;
+
+        h2 { margin: 0; color: #133f34; font-size: 1.08rem; font-weight: 700; }
+        p { margin: 4px 0 0; color: #49665c; }
+        button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 34px;
+            margin-top: 9px;
+            padding: 6px 11px;
+            border: 1px solid #cceadd;
+            color: #0a624b;
+            background: #e7f7ef;
+
+            &:hover { background: #d7f1e4; }
+        }
+    }
+
+    .o_step_nursery_ring {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 86px;
+
+        svg, strong { grid-area: 1 / 1; }
+        svg { width: 100%; height: auto; }
+        strong { color: #133f34; font-size: 1.24rem; font-weight: 700; }
     }
 
     .o_step_nursery_links {
         display: flex;
         flex-wrap: wrap;
-        gap: 7px;
-        margin-top: 10px;
+        gap: 8px;
+        margin-top: 12px;
 
         button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
             min-height: 40px;
-            padding: 7px 12px;
-            border: 1px solid #cfe0d4;
-            border-radius: 8px;
-            background: #eff7ef;
-            color: #173f33;
-            text-align: start;
-            font-weight: 600;
+            padding: 8px 14px;
+            border: 1px solid #d6e6de;
+            color: #133f34;
+            background: #fff;
 
-            i { margin-inline-end: 5px; }
-            &:hover { background: #deeedf; }
-            &:focus-visible { outline: 2px solid #2f8068; outline-offset: 2px; }
+            i { color: #118264; }
+            &:hover { background: #e7f7ef; border-color: #9bccbb; }
         }
     }
 
+    .o_list_table {
+        thead th { color: #325a4d; background: #f4f7f5; }
+        .o_data_row > td[name="order_id"] { color: #0a624b; font-weight: 600; }
+        .o_data_row > td[name="tray_count"] { font-weight: 600; font-variant-numeric: tabular-nums; }
+    }
+
+    @media (max-width: 1199px) {
+        .o_step_nursery_numbers > div:first-child { padding-inline-start: 0; border: 0; }
+    }
+
     @media (max-width: 767px) {
-        .o_step_nursery_heading { gap: 14px; }
-        .o_step_nursery_numbers { width: 100%; gap: 6px; }
-        .o_step_nursery_numbers div { padding: 8px; }
-        .o_step_nursery_links button { flex: 1 1 40%; }
+        .o_step_nursery_summary { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+        .o_step_nursery_heading { padding: 16px; }
+        .o_step_nursery_numbers > div:last-child { padding-inline-end: 0; }
+        .o_step_nursery_coverage { gap: 14px; padding: 12px 16px; }
+        .o_step_nursery_coverage button { min-height: 40px; }
+        .o_step_nursery_ring { width: 78px; }
+        .o_step_nursery_links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 8px; }
+        .o_step_nursery_links button { justify-content: start; min-height: 44px; padding: 8px 10px; }
+    }
+
+    @media (max-width: 479px) {
+        .o_step_nursery_numbers dd { font-size: 1.18rem; }
+        .o_step_nursery_numbers dt { font-size: .82rem; }
     }
 }
 
 .o_step_nursery_plan_form {
-    .o_step_nursery_form_title { max-width: 100%; }
+    .o_step_nursery_draft_hint {
+        border: 1px solid #f0daa9;
+        border-radius: 10px;
+        color: #784f16;
+        background: #fff8e9;
+    }
+
+    .o_step_nursery_form_title {
+        max-width: 100%;
+        h1, h1 .o_field_widget { color: #133f34; font-weight: 700; }
+    }
+
     .o_step_nursery_form_metrics {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px;
-        margin: 0 0 16px;
+        gap: 10px;
+        margin: 0 0 18px;
 
-        > div { padding: 10px 12px; border: 1px solid #cfdfd4; border-radius: 9px; background: #eff7ef; color: #173f33; }
-        label { display: block; font-size: .8rem; }
-        .o_field_widget { margin: 0; color: #173f33; font-size: 1.12rem; font-weight: 750; }
+        > div {
+            padding: 12px 16px;
+            border: 1px solid #d6e6de;
+            border-radius: 12px;
+            background: #f4f7f5;
+        }
+
+        > div:first-child { background: #e7f7ef; }
+        label { display: block; margin-bottom: 4px; color: #49665c; font-size: .91rem; }
+        .o_field_widget { margin: 0; color: #133f34; font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
     }
 
     @media (max-width: 575px) {
-        .o_step_nursery_form_metrics { grid-template-columns: 1fr; }
+        .o_step_nursery_form_metrics {
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            > div { padding: 10px; }
+            > div:first-child { grid-column: 1 / -1; }
+        }
     }
 }

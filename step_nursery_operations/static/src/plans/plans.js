@@ -39,6 +39,36 @@ class NurseryPlansController extends ListController {
         return formatInteger(value);
     }
 
+    get orderCoverage() {
+        const { plans, without_production } = this.overview.data;
+        const assigned = plans - without_production;
+        const percent = plans ? (assigned / plans) * 100 : 0;
+        let label = plans ? `${Math.round(percent)}%` : "—";
+        if (percent > 0 && percent < 1) {
+            label = "<1%";
+        } else if (percent > 99 && percent < 100) {
+            label = ">99%";
+        }
+        return { assigned, percent, label };
+    }
+
+    get needsOrderFilter() {
+        return this.env.searchModel?.getSearchItems(item => item.name === "needs_order")[0];
+    }
+
+    toggleNeedsOrder() {
+        const filter = this.needsOrderFilter;
+        const search = this.env.searchModel;
+        // These two filters share an OR group in the native search view.
+        if (!filter.isActive) {
+            const [opposite] = search.getSearchItems(item => item.name === "has_order" && item.isActive);
+            if (opposite) {
+                search.toggleSearchItem(opposite.id);
+            }
+        }
+        search.toggleSearchItem(filter.id);
+    }
+
     openOccupancy() {
         return this.action.doAction("step_nursery_operations.action_nursery_slot");
     }
