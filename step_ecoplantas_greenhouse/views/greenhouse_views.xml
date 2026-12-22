@@ -14,7 +14,16 @@
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="arch" type="xml">
             <xpath expr="/form" position="attributes">
-                <attribute name="class" add="o_ecoplantas_native_form" separator=" "/>
+                <attribute name="class" add="o_ecoplantas_native_form o_eco_document o_eco_picking" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]" position="attributes">
+                <attribute name="class" add="o_eco_form_sections" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[1]/*[1]" position="before">
+                <separator string="Datos del movimiento" invisible="context.get('steps_greenhouse_stage') not in ('receipt', 'dispatch')"/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[2]/*[1]" position="before">
+                <separator string="Fechas y documentos" invisible="context.get('steps_greenhouse_stage') not in ('receipt', 'dispatch')"/>
             </xpath>
         </field>
     </record>
@@ -24,7 +33,16 @@
         <field name="inherit_id" ref="mrp.mrp_production_form_view"/>
         <field name="arch" type="xml">
             <xpath expr="/form" position="attributes">
-                <attribute name="class" add="o_ecoplantas_native_form" separator=" "/>
+                <attribute name="class" add="o_ecoplantas_native_form o_eco_document o_eco_production" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]" position="attributes">
+                <attribute name="class" add="o_eco_form_sections" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[1]/*[1]" position="before">
+                <separator string="Producto y materiales" invisible="context.get('steps_greenhouse_stage') != 'batch'"/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[2]/*[1]" position="before">
+                <separator string="Programación y responsable" invisible="context.get('steps_greenhouse_stage') != 'batch'"/>
             </xpath>
         </field>
     </record>
@@ -34,7 +52,16 @@
         <field name="inherit_id" ref="quality.quality_point_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="/form" position="attributes">
-                <attribute name="class" add="o_ecoplantas_native_form" separator=" "/>
+                <attribute name="class" add="o_ecoplantas_native_form o_eco_document o_eco_quality" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]" position="attributes">
+                <attribute name="class" add="o_eco_form_sections" separator=" "/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[1]/*[1]" position="before">
+                <separator string="Productos y operaciones" invisible="context.get('steps_greenhouse_stage') != 'inspection'"/>
+            </xpath>
+            <xpath expr="/form/sheet/group[group[2]]/group[2]/*[1]" position="before">
+                <separator string="Criterios de control" invisible="context.get('steps_greenhouse_stage') != 'inspection'"/>
             </xpath>
         </field>
     </record>
@@ -44,7 +71,7 @@
         <field name="inherit_id" ref="quality_control.quality_check_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="/form" position="attributes">
-                <attribute name="class" add="o_ecoplantas_native_form" separator=" "/>
+                <attribute name="class" add="o_ecoplantas_native_form o_eco_document o_eco_quality_check" separator=" "/>
             </xpath>
         </field>
     </record>

@@ -1,0 +1,181 @@
+// Only the documents opened through the active company's greenhouse guide.
+body.o_ecoplantas_company.o_ecoplantas_workspace .o_ecoplantas_native_form.o_eco_document {
+    --eco-form-ink: #133f34;
+    --eco-form-jade: #118264;
+    --eco-form-mint: #e6f6ee;
+    --eco-form-line: #d8e6df;
+
+    .o_form_statusbar {
+        .o_statusbar_buttons > .btn {
+            border-radius: 8px;
+            font-weight: 600;
+            min-height: 35px;
+        }
+        .btn-secondary {
+            --btn-bg: #fff;
+            --btn-border-color: #d4e1db;
+            --btn-color: #284c40;
+            --btn-hover-bg: #eaf5ef;
+            --btn-hover-border-color: #8cb7a6;
+            --btn-hover-color: #133f34;
+        }
+        .btn-primary, .oe_highlight {
+            --btn-bg: var(--eco-form-jade);
+            --btn-border-color: var(--eco-form-jade);
+            --btn-hover-bg: #0c684f;
+            --btn-hover-border-color: #0c684f;
+        }
+        .o_statusbar_status .o_arrow_button_current {
+            color: var(--eco-form-ink);
+            font-weight: 750;
+        }
+    }
+
+    .o_form_sheet {
+        border: 1px solid var(--eco-form-line);
+        border-radius: 14px;
+        background: white;
+        box-shadow: 0 3px 14px rgba(19, 63, 52, .045);
+
+        .oe_title h1, .oe_title h2, > h1, > h2 {
+            margin-bottom: .85rem;
+            color: var(--eco-form-ink);
+            font-size: clamp(1.45rem, 2vw, 1.85rem);
+            font-weight: 700;
+            line-height: 1.2;
+            letter-spacing: -.025em;
+            font-variant-numeric: tabular-nums;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    // Keep Odoo's group grid, field widgets, validation and label associations.
+    .o_eco_form_sections {
+        margin-inline: -.35rem;
+        margin-bottom: .9rem;
+
+        > .o_inner_group {
+            min-width: 0;
+            align-content: start;
+            padding: .85rem 1.1rem .55rem;
+            border-inline: .35rem solid transparent;
+            border-radius: 14px;
+            background: #f3f9f6;
+            background-clip: padding-box;
+            row-gap: .3rem;
+        }
+        .o_horizontal_separator {
+            margin-block: 0 .45rem !important;
+            padding-bottom: .55rem;
+            border-bottom: 1px solid var(--eco-form-line);
+            color: var(--eco-form-ink);
+            font-size: 1.02rem;
+            font-weight: 700;
+            line-height: 1.4;
+            text-transform: none !important;
+            letter-spacing: normal;
+            &::before {
+                content: "\f073";
+                margin-inline-end: .55rem;
+                color: var(--eco-form-jade);
+                font: normal 1rem FontAwesome;
+            }
+        }
+        .o_form_label {
+            color: #36594e;
+            font-weight: 600;
+            line-height: 1.4;
+        }
+        .o_field_widget[name="origin"],
+        .o_field_widget[name="product_qty"],
+        .o_field_widget[name="title"] {
+            font-weight: 650;
+            font-variant-numeric: tabular-nums;
+        }
+        .o_input:focus-within { border-bottom-color: var(--eco-form-jade); }
+    }
+
+    &.o_eco_picking .o_eco_form_sections > .o_inner_group:first-child .o_horizontal_separator::before { content: "\f1b3"; }
+    &.o_eco_production .o_eco_form_sections > .o_inner_group:first-child .o_horizontal_separator::before { content: "\f06c"; }
+    &.o_eco_quality {
+        .o_eco_form_sections > .o_inner_group:first-child .o_horizontal_separator::before { content: "\f046"; }
+        .o_eco_form_sections > .o_inner_group:last-child .o_horizontal_separator::before { content: "\f0ae"; }
+        .o_notebook .o_field_html {
+            padding: .75rem 1rem;
+            border-inline-start: 3px solid #db9a36;
+            border-radius: 8px;
+            background: #fff9ed;
+            line-height: 1.55;
+        }
+    }
+
+    .o_form_sheet .o_notebook {
+        .nav-tabs {
+            border-color: var(--eco-form-line);
+            gap: .25rem;
+
+            .nav-link {
+                padding: .65rem .95rem;
+                border-color: transparent;
+                border-radius: 8px 8px 0 0;
+                background: transparent;
+                color: #426356;
+                font-weight: 550;
+                &:hover { background: #f4faf6; color: var(--eco-form-ink); }
+                &.active {
+                    color: var(--eco-form-ink);
+                    background: var(--eco-form-mint);
+                    box-shadow: inset 0 -3px var(--eco-form-jade);
+                    font-weight: 700;
+                }
+            }
+        }
+
+        .o_list_table {
+            font-variant-numeric: tabular-nums;
+            --table-hover-bg: #f2faf6;
+
+            thead > tr > th {
+                background-color: #edf5f1;
+                border-color: var(--eco-form-line);
+                color: var(--eco-form-ink);
+                font-weight: 650;
+                &.o_column_sortable:hover { background-color: #deeee6; }
+            }
+            tbody > tr.o_data_row > td { border-color: #e2ece7; }
+            tbody > tr.o_data_row > td[name="product_id"],
+            tbody > tr.o_data_row > td[name="product_uom_qty"],
+            tbody > tr.o_data_row > td[name="quantity"] { font-weight: 600; }
+            tbody > tr:not([class]) > td:empty { padding-block: 0; height: 1.15rem; }
+            .o_field_x2many_list_row_add > a { color: #106b53; font-weight: 600; }
+            tfoot > tr > td {
+                background: var(--eco-form-mint);
+                border-color: var(--eco-form-line);
+                color: var(--eco-form-ink);
+                font-weight: 700;
+            }
+        }
+    }
+
+    .o_form_statusbar button:focus-visible,
+    .o_notebook .nav-link:focus-visible {
+        outline: 2px solid var(--eco-form-jade);
+        outline-offset: 1px;
+    }
+
+    @media (max-width: 767px) {
+        .o_form_statusbar .o_statusbar_buttons > .btn { min-height: 40px; }
+        .o_eco_form_sections {
+            margin-inline: 0;
+            margin-bottom: .25rem;
+            > .o_inner_group {
+                width: 100%;
+                margin-bottom: .75rem;
+                border: 0;
+                padding: .75rem;
+            }
+            .o_horizontal_separator { font-size: 1rem; }
+        }
+        .o_form_sheet .o_notebook .nav-tabs .nav-link { padding: .78rem .8rem; }
+    }
+}
