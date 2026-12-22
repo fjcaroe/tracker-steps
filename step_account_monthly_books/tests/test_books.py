@@ -93,6 +93,35 @@ class TestMonthlyBooks(AccountTestInvoicingCommon):
         self.invoice('in_invoice', 'dc_m_d_dtn', [(900, self.env['account.tax'])])
         wizard = self.book('purchases')
         self.assertEqual(wizard._moves(), bill + credit)
+        self._assert_accounting_book(wizard, bill + credit, [(3000, 0, 570, 3570), (-500, 0, -95, -595)])
+
+    def test_sales_accounting_follows_invoice_date_and_keeps_posted_refund_signs(self):
+        vat = self.tax('October sales VAT', 19, 14, 'sale')
+        empty = self.env['account.tax']
+        self.invoice('out_invoice', 'dc_a_f_dte', [(200, vat)],
+                     day=date(2026, 9, 30), accounting_day=date(2026, 10, 1))
+        sale = self.invoice('out_invoice', 'dc_a_f_dte', [(10000, vat), (300, empty)],
+                            day=date(2026, 10, 1), accounting_day=date(2026, 11, 1))
+        refund = self.invoice('out_refund', 'dc_nc_f_dte', [(1000, vat)],
+                              day=date(2026, 10, 13), accounting_day=date(2026, 11, 2))
+        self.invoice('out_invoice', 'dc_a_f_dte', [(800, vat)], post=False)
+        self.invoice('in_invoice', 'dc_a_f_dte', [(100, empty)])
+        self.assertEqual((sale.invoice_date, sale.date), (date(2026, 10, 1), date(2026, 11, 1)))
+        self.assertEqual((refund.invoice_date, refund.date), (date(2026, 10, 13), date(2026, 11, 2)))
+        (sale + refund).invoice_user_id = self.env.user
+        wizard = self.book('sales')
+        self.assertEqual(wizard._moves(), sale + refund)
+        self._assert_accounting_book(wizard, sale + refund, [(10000, 300, 1900, 12200), (-1000, 0, -190, -1190)])
+
+    def _assert_accounting_book(self, wizard, moves, expected_amounts):
+        action = wizard.action_open_accounting()
+        self.assertEqual(action['type'], 'ir.actions.act_window')
+        self.assertEqual(action['res_model'], 'account.move')
+        first_view = action['views'][0][1] if action.get('views') else action['view_mode'].split(',')[0]
+        self.assertEqual(first_view, 'list')
+        self.assertEqual(self.env['account.move'].search(action['domain'], order='invoice_date, name, id'), moves)
+        for key in ('create', 'edit', 'delete', 'import_enabled'):
+            self.assertIs(action['context'][key], False)
         with ZipFile(BytesIO(wizard._xlsx())) as regular:
             self.assertNotIn('xl/worksheets/sheet2.xml', regular.namelist())
             original = regular.read('xl/worksheets/sheet1.xml')
@@ -102,6 +131,10 @@ class TestMonthlyBooks(AccountTestInvoicingCommon):
             strings = [''.join(s.itertext()) for s in ElementTree.fromstring(detailed.read('xl/sharedStrings.xml'))]
             detail = ElementTree.fromstring(detailed.read('xl/worksheets/sheet2.xml'))
             summary = ElementTree.fromstring(detailed.read('xl/worksheets/sheet3.xml'))
+            reconciliation = ElementTree.fromstring(detailed.read('xl/worksheets/sheet4.xml'))
+            workbook = ElementTree.fromstring(detailed.read('xl/workbook.xml'))
+            self.assertEqual([sheet.get('name') for sheet in workbook.findall('m:sheets/m:sheet', ns)][1:],
+                             ['Detalle contable', 'Por cuenta', 'Cuadratura'])
 
         def value(sheet, address):
             cell = sheet.find(".//m:c[@r='%s']" % address, ns)
@@ -110,8 +143,9 @@ class TestMonthlyBooks(AccountTestInvoicingCommon):
 
         accounts = {}
         row = 6
-        for index, move in enumerate((bill, credit), 1):
-            for line in move.line_ids.filtered('account_id'):
+        for index, move in enumerate(moves, 1):
+            lines = move.line_ids.filtered('account_id')
+            for line in lines:
                 code = line.account_id.code
                 self.assertEqual(value(detail, f'A{row}'), index)
                 self.assertEqual(value(detail, f'H{row}'), move.name)
@@ -122,6 +156,25 @@ class TestMonthlyBooks(AccountTestInvoicingCommon):
                     self.assertEqual(value(detail, f'{column}{row}'), amount)
                     totals[i] += amount
                 row += 1
+
+            def document_cell(column, number=index + 5):
+                return value(reconciliation, f'{column}{number}')
+
+            self.assertEqual(document_cell('A'), index)
+            self.assertEqual(document_cell('B'), (move.date - date(1899, 12, 30)).days)
+            self.assertEqual(document_cell('C'), (move.invoice_date - date(1899, 12, 30)).days)
+            self.assertEqual(document_cell('D'), move.l10n_latam_document_number or move.ref or move.name)
+            self.assertEqual(document_cell('E'), move.partner_id.name)
+            self.assertEqual(document_cell('F'), move.name)
+            self.assertEqual(document_cell('G'), move.company_id.name)
+            if wizard.book == 'sales':
+                self.assertEqual(document_cell('H'), move.invoice_user_id.name)
+            self.assertCountEqual([code.strip() for code in document_cell('I').split(',')],
+                                  lines.account_id.mapped('code'))
+            self.assertEqual(tuple(document_cell(col) for col in 'JKLM'), expected_amounts[index - 1])
+            self.assertEqual(document_cell('N'), sum(lines.mapped('debit')))
+            self.assertEqual(document_cell('O'), sum(lines.mapped('credit')))
+            self.assertEqual(document_cell('P'), 0)
         self.assertEqual(value(detail, f'N{row}'), 0)
         for row, code in enumerate(sorted(accounts), 6):
             self.assertEqual(value(summary, f'A{row}'), code)
@@ -132,20 +185,25 @@ class TestMonthlyBooks(AccountTestInvoicingCommon):
         wizard = self.book('purchases')
         with ZipFile(BytesIO(wizard._xlsx(accounting=True))) as empty:
             self.assertIn(b'Sin movimientos', empty.read('xl/sharedStrings.xml'))
-            for number in (2, 3):
+            for number in (2, 3, 4):
                 sheet = empty.read(f'xl/worksheets/sheet{number}.xml')
                 self.assertNotIn(b'SUBTOTAL', sheet)
-        for kind in ('sales', 'fees'):
-            with self.assertRaises(UserError):
-                self.book(kind).action_download_accounting()
+        fees = self.book('fees')
+        with self.assertRaises(UserError):
+            fees.action_download_accounting()
+        with self.assertRaises(UserError):
+            fees.action_open_accounting()
         billing = new_test_user(self.env, login='steps_books_invoicing', groups='account.group_account_invoice',
                                 company_id=self.env.company.id)
-        standard = self.env['step.account.monthly.book'].with_user(billing).create({
-            'book': 'purchases', 'month': '12', 'year': 2026,
-        })
-        self.assertEqual(standard.action_download()['target'], 'download')
-        with self.assertRaises(AccessError):
-            standard.action_download_accounting()
+        for kind in ('sales', 'purchases'):
+            standard = self.env['step.account.monthly.book'].with_user(billing).create({
+                'book': kind, 'month': '12', 'year': 2026,
+            })
+            self.assertEqual(standard.action_download()['target'], 'download')
+            with self.assertRaises(AccessError):
+                standard.action_download_accounting()
+            with self.assertRaises(AccessError):
+                standard.action_open_accounting()
 
     def test_period_uses_posting_date_for_purchases_and_fees(self):
         september = date(2026, 9, 30)
