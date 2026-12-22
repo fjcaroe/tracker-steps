@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_nursery_invoice_margin_list" model="ir.ui.view">
+        <field name="name">account.move.nursery.invoice.margin.list</field>
+        <field name="model">account.move</field>
+        <field name="priority">99</field>
+        <field name="groups_id" eval="[(6, 0, [ref('account.group_account_user')])]"/>
+        <field name="arch" type="xml">
+            <list string="Margen por factura" class="o_step_nursery_register"
+                  create="0" edit="0" delete="0" import="0" default_order="invoice_date desc, id desc">
+                <field name="company_currency_id" column_invisible="1"/>
+                <field name="invoice_date" string="Emisión"/>
+                <field name="name" string="Documento" decoration-bf="True"/>
+                <field name="move_type" string="Tipo" optional="show" decoration-info="move_type == 'out_refund'"/>
+                <field name="partner_id" string="Cliente"/>
+                <field name="invoice_origin" string="Origen" optional="hide"/>
+                <field name="invoice_user_id" string="Vendedor" optional="hide"/>
+                <field name="step_nursery_cost_status" string="Estado del costo" widget="badge"
+                       decoration-success="step_nursery_cost_status == 'posted'"
+                       decoration-info="step_nursery_cost_status in ('valued', 'allocated')"
+                       decoration-warning="step_nursery_cost_status == 'incomplete'"/>
+                <field name="step_nursery_net_sales" string="Venta neta"/>
+                <field name="step_nursery_sales_cost" string="Costo de venta"
+                       invisible="step_nursery_cost_status == 'incomplete'"/>
+                <field name="step_nursery_invoice_profit" string="Margen"
+                       invisible="step_nursery_cost_status == 'incomplete'"
+                       decoration-danger="step_nursery_invoice_profit &lt; 0"/>
+                <field name="step_nursery_invoice_margin" string="Margen (%)" digits="[16, 2]"
+                       invisible="step_nursery_cost_status == 'incomplete' or not step_nursery_net_sales"/>
+                <field name="step_nursery_cost_reason" string="Detalle del costo" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_nursery_invoice_margin_search" model="ir.ui.view">
+        <field name="name">account.move.nursery.invoice.margin.search</field>
+        <field name="model">account.move</field>
+        <field name="priority">99</field>
+        <field name="groups_id" eval="[(6, 0, [ref('account.group_account_user')])]"/>
+        <field name="arch" type="xml">
+            <search string="Margen por factura">
+                <field name="name" string="Documento"/>
+                <field name="partner_id" string="Cliente"/>
+                <field name="invoice_origin" string="Origen"/>
+                <field name="invoice_user_id" string="Vendedor"/>
+                <filter name="invoice_period" string="Fecha de emisión" date="invoice_date"/>
+                <separator/>
+                <filter name="invoices" string="Facturas" domain="[('move_type','=','out_invoice')]"/>
+                <filter name="credit_notes" string="Notas de crédito" domain="[('move_type','=','out_refund')]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_customer" string="Cliente" context="{'group_by':'partner_id'}"/>
+                    <filter name="by_month" string="Mes de emisión" context="{'group_by':'invoice_date:month'}"/>
+                    <filter name="by_salesperson" string="Vendedor" context="{'group_by':'invoice_user_id'}"/>
+                    <filter name="by_type" string="Tipo de documento" context="{'group_by':'move_type'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_nursery_invoice_margin_form" model="ir.ui.view">
+        <field name="name">account.move.nursery.invoice.margin.form</field>
+        <field name="model">account.move</field>
+        <field name="priority">99</field>
+        <field name="groups_id" eval="[(6, 0, [ref('account.group_account_user')])]"/>
+        <field name="arch" type="xml">
+            <form string="Margen por factura" class="o_step_nursery_document"
+                  create="0" edit="0" delete="0" duplicate="0">
+                <header>
+                    <button name="action_nursery_original_invoice" type="object" string="Abrir documento original"
+                            icon="fa-external-link" class="btn-primary" groups="account.group_account_user"/>
+                </header>
+                <sheet>
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                        <div class="oe_title">
+                            <field name="move_type" class="text-muted"/>
+                            <h1><field name="name"/></h1>
+                            <field name="partner_id" class="fs-5" options="{'no_open':True}"/>
+                        </div>
+                        <field name="step_nursery_cost_status" widget="badge"
+                               decoration-success="step_nursery_cost_status == 'posted'"
+                               decoration-info="step_nursery_cost_status in ('valued', 'allocated')"
+                               decoration-warning="step_nursery_cost_status == 'incomplete'"/>
+                    </div>
+                    <group class="o_step_nursery_sections">
+                        <group>
+                            <field name="invoice_date" string="Fecha de emisión"/>
+                            <field name="invoice_origin" string="Origen" invisible="not invoice_origin"/>
+                            <field name="invoice_user_id" string="Vendedor" options="{'no_open':True}"/>
+                        </group>
+                        <group>
+                            <field name="company_id" string="Empresa" options="{'no_open':True}"/>
+                            <field name="company_currency_id" string="Moneda del informe" options="{'no_open':True}"/>
+                            <field name="currency_id" string="Moneda del documento" options="{'no_open':True}"
+                                   invisible="currency_id == company_currency_id"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-warning" role="alert" invisible="step_nursery_cost_status != 'incomplete'">
+                        <strong>Costo incompleto.</strong> Revise las líneas pendientes para calcular el margen del documento.
+                    </div>
+                    <div class="o_step_nursery_totals">
+                        <div>
+                            <label for="step_nursery_net_sales" string="Venta neta"/>
+                            <field name="step_nursery_net_sales"/>
+                        </div>
+                        <div>
+                            <label for="step_nursery_sales_cost" string="Costo de venta"/>
+                            <field name="step_nursery_sales_cost" invisible="step_nursery_cost_status == 'incomplete'"/>
+                        </div>
+                        <div>
+                            <label for="step_nursery_invoice_profit" string="Margen"/>
+                            <div class="d-flex align-items-baseline flex-wrap gap-2">
+                                <field name="step_nursery_invoice_profit" invisible="step_nursery_cost_status == 'incomplete'"/>
+                                <span invisible="step_nursery_cost_status == 'incomplete' or not step_nursery_net_sales">
+                                    <field name="step_nursery_invoice_margin" class="oe_inline" digits="[16, 2]"/> %
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="text-muted" invisible="step_nursery_net_sales or step_nursery_cost_status == 'incomplete'">
+                        La venta neta es cero. El margen porcentual no se puede calcular.
+                    </p>
+                    <div class="mb-3" invisible="not step_nursery_cost_reason">
+                        <field name="step_nursery_cost_reason" class="text-wrap"/>
+                    </div>
+                    <separator string="Detalle por producto"/>
+                    <field name="step_nursery_invoice_items" readonly="1" options="{'no_open':True}">
+                        <list create="0" edit="0" delete="0" import="0" default_order="sequence, id">
+                            <field name="company_currency_id" column_invisible="1"/>
+                            <field name="sequence" string="Orden" optional="hide"/>
+                            <field name="product_id" string="Producto"/>
+                            <field name="name" string="Descripción" optional="hide"/>
+                            <field name="quantity" string="Cantidad"/>
+                            <field name="product_uom_id" string="Unidad" optional="show"/>
+                            <field name="sale_line_ids" string="Líneas de venta" widget="many2many_tags"
+                                   optional="show" options="{'no_open':True}"/>
+                            <field name="step_nursery_delivery_ids" string="Despachos" widget="many2many_tags"
+                                   optional="hide" options="{'no_open':True}"/>
+                            <field name="step_nursery_cost_status" string="Estado del costo" widget="badge"
+                                   decoration-success="step_nursery_cost_status == 'posted'"
+                                   decoration-info="step_nursery_cost_status in ('valued', 'allocated')"
+                                   decoration-warning="step_nursery_cost_status == 'incomplete'"/>
+                            <field name="step_nursery_net_sales" string="Venta neta"/>
+                            <field name="step_nursery_sales_cost" string="Costo de venta"
+                                   invisible="step_nursery_cost_status == 'incomplete'"/>
+                            <field name="step_nursery_invoice_profit" string="Margen"
+                                   invisible="step_nursery_cost_status == 'incomplete'"
+                                   decoration-danger="step_nursery_invoice_profit &lt; 0"/>
+                            <field name="step_nursery_cost_reason" string="Detalle del costo" optional="show"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_nursery_invoice_margin" model="ir.actions.act_window">
+        <field name="name">Margen por factura</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode':'list', 'view_id':ref('view_nursery_invoice_margin_list')}),
+            (0, 0, {'view_mode':'form', 'view_id':ref('view_nursery_invoice_margin_form')})]"/>
+        <field name="search_view_id" ref="view_nursery_invoice_margin_search"/>
+        <field name="groups_id" eval="[(6, 0, [ref('account.group_account_user')])]"/>
+        <field name="domain">[('company_id','=',allowed_company_ids[0]), ('company_id.step_nursery_company','=',True),
+            ('state','=','posted'), ('move_type','in',['out_invoice','out_refund'])]</field>
+        <field name="context">{'create':False, 'edit':False, 'delete':False, 'import_enabled':False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay documentos para esta selección.</p>
+            <p>La consulta incluye facturas de venta y notas de crédito contabilizadas de la empresa de vivero activa.</p>
+        </field>
+    </record>
+    <menuitem id="menu_nursery_invoice_margin" name="Margen por factura" parent="menu_nursery_sales_program_reports"
+              action="action_nursery_invoice_margin" groups="account.group_account_user" sequence="25"/>
+    <menuitem id="menu_eco_invoice_margin" name="Margen por factura" parent="menu_eco_accounting"
+              action="action_nursery_invoice_margin" groups="account.group_account_user" sequence="3"/>
+
+    <record id="view_move_form_nursery_invoice_margin" model="ir.ui.view">
+        <field name="name">account.move.form.nursery.invoice.margin.button</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//div[@name='button_box']" position="before">
+                <field name="step_nursery_can_view_costs" invisible="1" groups="account.group_account_user"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_nursery_view_costs" type="object" class="oe_stat_button" icon="fa-line-chart"
+                        groups="account.group_account_user" invisible="not step_nursery_can_view_costs">
+                    <div class="o_stat_info"><span class="o_stat_text">Costo y margen</span></div>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>
