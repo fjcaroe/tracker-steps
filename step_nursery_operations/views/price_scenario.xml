@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="access_nursery_price_scenario" model="ir.model.access">
+        <field name="name">Simulación de precio del vivero</field>
+        <field name="model_id" ref="model_step_nursery_price_scenario"/>
+        <field name="group_id" ref="sales_team.group_sale_salesman"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="view_nursery_price_scenario" model="ir.ui.view">
+        <field name="name">step.nursery.price.scenario.form</field>
+        <field name="model">step.nursery.price.scenario</field>
+        <field name="arch" type="xml">
+            <form string="Simular precio de venta" class="o_step_nursery_document">
+                <group>
+                    <group string="Base comercial">
+                        <field name="production_id" options="{'no_open': True}"/>
+                        <field name="unit_label" class="fw-bold"/>
+                        <field name="planned_qty"/>
+                        <field name="currency_id" options="{'no_open': True}"/>
+                    </group>
+                    <group string="Propuesta sin impuestos">
+                        <field name="quantity"/>
+                        <field name="net_price"/>
+                        <field name="target_margin"/>
+                        <field name="revenue" class="fw-bold"/>
+                    </group>
+                </group>
+                <p class="text-muted">La cantidad a cotizar cambia el importe de la venta y conserva el costo unitario.
+                    Con un margen deseado de 0 % se calcula el precio para cubrir el costo.</p>
+                <div class="alert alert-info" role="status" invisible="revenue &gt; 0">
+                    Ingresa una cantidad y un precio neto positivos para comparar márgenes.
+                </div>
+                <group invisible="quantity &lt;= 0">
+                    <group string="Con costo estándar">
+                        <field name="standard_cost" invisible="standard_cost &lt;= 0"/>
+                        <field name="standard_profit" invisible="standard_cost &lt;= 0 or not revenue"/>
+                        <field name="standard_margin" invisible="standard_cost &lt;= 0 or not revenue"/>
+                        <field name="standard_target" class="fw-bold text-success" invisible="standard_cost &lt;= 0"/>
+                        <p colspan="2" invisible="standard_cost &gt; 0">Falta un costo estándar positivo en la fabricación.</p>
+                    </group>
+                    <group string="Con costo real del lote">
+                        <field name="actual_cost" invisible="actual_cost &lt;= 0"/>
+                        <field name="actual_profit" invisible="actual_cost &lt;= 0 or not revenue"/>
+                        <field name="actual_margin" invisible="actual_cost &lt;= 0 or not revenue"/>
+                        <field name="actual_target" class="fw-bold text-success" invisible="actual_cost &lt;= 0"/>
+                        <p colspan="2" invisible="actual_cost &gt; 0">Sin costo real verificable. Se requiere un lote cerrado
+                            con unidades útiles valorizadas y, para bandejas, permiso de Contabilidad.</p>
+                    </group>
+                </group>
+                <p class="text-muted">El margen se calcula sobre la venta neta. El precio objetivo se redondea hacia arriba.
+                    La simulación se descarta al cerrar y no modifica pedidos, fabricación ni contabilidad.</p>
+                <footer>
+                    <button string="Cerrar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_nursery_production_price_scenario" model="ir.ui.view">
+        <field name="name">mrp.production.nursery.price.scenario</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="view_nursery_mrp_production"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='step_nursery_output']/group[1]" position="after">
+                <button name="action_nursery_price_scenario" type="object" string="Simular precio"
+                        groups="sales_team.group_sale_salesman" icon="fa-calculator"
+                        class="btn-secondary mb-2" invisible="not id or state == 'cancel'"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
