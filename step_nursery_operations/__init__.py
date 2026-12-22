@@ -31,6 +31,13 @@ from . import home_dashboard
 from . import workorder_costs
 from . import finished_output
 from . import fertigation
+from . import irrigation_tank
 from . import irrigation_balance
 from . import nursery_bpa
 from . import field_book
+from . import crew_time
+from . import application_average
+from . import substrate
+from . import irrigation_destinations
+from . import price_scenario
+from . import nursery_advisory

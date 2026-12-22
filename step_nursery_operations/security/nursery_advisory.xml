@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="rule_nursery_advisory_company" model="ir.rule">
+        <field name="name">Recomendaciones del vivero por empresa y acceso a Operación</field>
+        <field name="model_id" ref="step_agriculture_records.model_step_agriculture_advisory"/>
+        <field name="domain_force">['|', ('step_nursery_company_id','=',False),
+            ('step_nursery_company_id','in',company_ids if user.has_group('step_nursery_operations.group_nursery_operator') else [])]</field>
+    </record>
+    <record id="rule_nursery_advisory_line_company" model="ir.rule">
+        <field name="name">Instrucciones del vivero por empresa y acceso a Operación</field>
+        <field name="model_id" ref="step_agriculture_records.model_step_agriculture_advisory_line"/>
+        <field name="domain_force">['|', '|', ('advisory_id','=',False), ('advisory_id.step_nursery_company_id','=',False),
+            ('advisory_id.step_nursery_company_id','in',company_ids if user.has_group('step_nursery_operations.group_nursery_operator') else [])]</field>
+    </record>
+</odoo>

@@ -96,7 +96,7 @@ class NurseryWorkorder(models.Model):
             order.step_nursery_irrigation_liters = sum(order.step_nursery_irrigation_line_ids.filtered(
                 lambda line: line.irrigation_id.state in ("status2", "status3")).mapped("litros_de_agua"))
 
-    def _nursery_register_bpa_material(self, product, lot, quantity, source_values, *, source=None):
+    def _nursery_register_bpa_material(self, product, lot, quantity, source_values, *, source=None, component=None):
         self.ensure_one()
         order = self
         production = order.production_id
@@ -109,27 +109,36 @@ class NurseryWorkorder(models.Model):
         remaining = quantity
         pending = order._step_offline_components().filtered(lambda move: move.product_id == product
             and not move._step_seed_custody() and not move.step_nursery_irrigation_id and not move.step_nursery_foliar_id)
+        if component:
+            if component not in pending:
+                raise ValidationError(_("Seleccione un componente pendiente de la OT sin otra aplicación."))
+            pending = component | (pending - component)
         for move in pending:
-            requested = product.uom_id._compute_quantity(remaining, move.product_uom)
+            move.check_access("write")
+            self.env.cr.execute("SELECT id FROM stock_move WHERE id=%s FOR UPDATE", (move.id,))
+            move.invalidate_recordset()
+            if (move.picked or move.state in ("done", "cancel") or move.product_id != product
+                    or move.workorder_id != order or move.raw_material_production_id != production):
+                raise ValidationError(_("Revise los componentes pendientes de la orden."))
+            requested = product.uom_id._compute_quantity(remaining, move.product_uom, round=False)
             reduction = min(move.product_uom_qty, requested)
+            if abs(float_round(reduction, precision_rounding=move.product_uom.rounding) - reduction) > 1e-8:
+                raise ValidationError(_("La unidad del componente no permite registrar la cantidad exacta."))
             move._do_unreserve()
             move.product_uom_qty -= reduction
-            remaining -= move.product_uom._compute_quantity(reduction, product.uom_id)
-            if remaining <= 0:
+            remaining -= move.product_uom._compute_quantity(reduction, product.uom_id, round=False)
+            if float_compare(remaining, 0, precision_rounding=product.uom_id.rounding) <= 0:
                 break
         native = self.env["stock.move"].create(values)
         native._action_confirm(merge=False)
-        if source or product.tracking != "none":
+        if source or product.tracking != "none" or product.is_storable:
             native._do_unreserve()
-            location = source or production.location_src_id
-            reserved = native._update_reserved_quantity(quantity, location, lot_id=lot or None, strict=True)
-            if (float_compare(reserved, quantity, precision_rounding=product.uom_id.rounding) != 0
-                    or any(move_line.location_id != location or move_line.lot_id != lot
-                           for move_line in native.move_line_ids.filtered("quantity"))):
-                raise UserError(_("No hay suficiente existencia libre de %s en la ubicación y lote indicados.") % product.display_name)
+            native._nursery_reserve_source(quantity, source or production.location_src_id, lot,
+                                           exact=bool(source or product.tracking != "none"))
         else:
             native.quantity = quantity
         native.picked = True
+        return native
 
     def _nursery_allocation_share(self, line):
         run = line.allocation_id.run_id
@@ -252,6 +261,10 @@ class Irrigation(models.Model):
                 or not self.step_nursery_applied_at or self.step_nursery_applied_at > fields.Datetime.now() or not isfinite(self.step_nursery_liters)
                 or self.step_nursery_liters <= 0):
             raise ValidationError(_("Indique fecha, ubicaciones y litros de riego antes de ejecutar."))
+        tank = self.estanque_riego_id
+        if tank and (tank.company_id != self.company_id or not tank.is_bpa or
+                     any(line.step_nursery_tank_id != tank for line in self.product_ids)):
+            raise ValidationError(_("Revise los orígenes de los insumos. Si usa varios estanques, deje vacío el estanque general."))
         if self.step_nursery_equipment_id and not self.step_nursery_equipment_id.step_nursery_irrigation_equipment:
             raise ValidationError(_("Seleccione un equipo identificado como equipo de riego."))
         if (not isfinite(self.step_nursery_equipment_hours) or self.step_nursery_equipment_hours < 0
@@ -437,6 +450,7 @@ class IrrigationProduct(models.Model):
         "stock.location", string="Ubicación de origen", ondelete="restrict",
         help="Seleccione la sala de riego si tiene stock propio. Si se deja vacío se usa el origen de la orden de fabricación.",
     )
+    step_nursery_tank_id = fields.Many2one(related="step_nursery_source_id.step_nursery_tank_id", string="Estanque")
     step_nursery_by_quantity = fields.Boolean(
         string="Por cantidad real", copy=False, help="Use el total medido en esta aplicación cuando la dosificación varía.",
     )
@@ -466,6 +480,7 @@ class IrrigationProduct(models.Model):
             source = line.step_nursery_source_id
             value = line.step_nursery_measured_qty if line.step_nursery_by_quantity else line.dosis_x_1000_lt
             if (not product or not product.active or not product.is_bpa or product.type != "consu"
+                    or product.categ_id.step_nursery_consigned_seed
                     or (product.company_id and product.company_id != line.irrigation_id.company_id)
                     or not isfinite(value) or value <= 0):
                 raise ValidationError(_("Seleccione un producto BPA e indique una dosis o cantidad real positiva."))

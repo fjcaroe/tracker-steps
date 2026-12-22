@@ -3,7 +3,7 @@ from math import isfinite
 
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
-from odoo.tools import float_compare
+from odoo.tools import float_compare, float_round
 
 
 _EXECUTING = object()
@@ -23,6 +23,20 @@ class NurseryWorkorder(models.Model):
     step_nursery_foliar_ids = fields.One2many(
         "step.agriculture.application", "step_nursery_workorder_id", string="Aplicaciones fitosanitarias",
     )
+
+    def action_nursery_new_foliar(self):
+        self.ensure_one()
+        self.check_access("write")
+        self._check_nursery_component_open()
+        if not self.step_nursery_foliar_stage or self.company_id != self.env.company:
+            raise UserError(_("Seleccione una OT de aplicaciones de la empresa activa."))
+        return {
+            "type": "ir.actions.act_window", "res_model": "step.agriculture.application",
+            "name": _("Nueva aplicación"), "target": "current",
+            "views": [(self.env.ref("step_nursery_operations.view_nursery_foliar_form").id, "form")],
+            "context": {"default_step_nursery_foliar": True, "default_step_nursery_workorder_id": self.id,
+                        "default_company_id": self.company_id.id},
+        }
 
     def _nursery_foliar_locations(self):
         self.ensure_one()
@@ -48,10 +62,25 @@ class NurseryFoliar(models.Model):
     step_nursery_started_at = fields.Datetime(string="Inicio de aplicación", default=fields.Datetime.now)
     step_nursery_finished_at = fields.Datetime(string="Término de aplicación")
     step_nursery_water_liters = fields.Float(string="Mojamiento real (L)", digits=(16, 3))
+    step_nursery_spray_capacity = fields.Float(string="Capacidad del equipo (L)", digits=(16, 3), copy=False)
+    step_nursery_sprayed_trays = fields.Integer(string="Bandejas cubiertas", copy=False)
+    step_nursery_liters_per_thousand = fields.Float(
+        string="L por 1.000 bandejas", compute="_compute_nursery_coverage", digits=(16, 3),
+    )
     step_nursery_weather = fields.Char(string="Condiciones meteorológicas")
     step_nursery_reentry_until = fields.Datetime(string="Reingreso permitido desde", readonly=True, copy=False)
     step_nursery_withholding_until = fields.Datetime(string="Carencia hasta", readonly=True, copy=False)
     step_nursery_material_move_ids = fields.One2many("stock.move", "step_nursery_foliar_id", string="Consumos OT")
+
+    @api.onchange("step_nursery_equipment_id")
+    def _onchange_nursery_spray_equipment(self):
+        self.step_nursery_spray_capacity = self.step_nursery_equipment_id.step_nursery_spray_capacity
+
+    @api.depends("step_nursery_water_liters", "step_nursery_sprayed_trays")
+    def _compute_nursery_coverage(self):
+        for app in self:
+            trays = app.step_nursery_sprayed_trays
+            app.step_nursery_liters_per_thousand = app.step_nursery_water_liters * 1000 / trays if trays > 0 else 0
 
     @api.depends("step_nursery_workorder_id")
     def _compute_nursery_locations(self):
@@ -131,6 +160,9 @@ class NurseryFoliar(models.Model):
             raise ValidationError(_("Seleccione trabajadores de la empresa de la aplicación."))
         if self.step_nursery_equipment_id.company_id and self.step_nursery_equipment_id.company_id != self.company_id:
             raise ValidationError(_("Seleccione un equipo de la empresa."))
+        if (not isfinite(self.step_nursery_spray_capacity) or self.step_nursery_spray_capacity < 0
+                or self.step_nursery_sprayed_trays < 0):
+            raise ValidationError(_("Revise la capacidad del equipo y la cantidad de bandejas cubiertas."))
         start, end = self.step_nursery_started_at, self.step_nursery_finished_at
         if not start or not end or not start <= end <= fields.Datetime.now():
             raise ValidationError(_("Indique las horas reales de inicio y término de la aplicación."))
@@ -159,10 +191,11 @@ class NurseryFoliar(models.Model):
             order.production_id.invalidate_recordset()
         applied_date = self._check_nursery_foliar_ready()
         for line in self.product_ids:
-            product, quantity = line.step_nursery_product_id, line.step_nursery_actual_qty
+            product, quantity = line.step_nursery_product_id, line._nursery_spray_quantity()
             order._nursery_register_bpa_material(product, line.step_nursery_lot_id, quantity,
-                                                {"step_nursery_foliar_id": self.id})
+                                                {"step_nursery_foliar_id": self.id}, source=line.step_nursery_source_id)
             line.with_context(nursery_foliar_execution=_EXECUTING).write({
+                "step_nursery_actual_qty": quantity,
                 "step_nursery_ingredient_id": product.agriculture_active_ingredient_id.id,
                 "step_nursery_aptitude_id": product.registration_aptitude_id.id,
                 "step_nursery_reentry_hours": product.hrs_reingreso,
@@ -172,7 +205,7 @@ class NurseryFoliar(models.Model):
                 "step_nursery_restrictive_days": max(product.dia_carencia, product.agriculture_us_withholding_days,
                                                      product.agriculture_eu_withholding_days, product.agriculture_max_withholding_days),
                 "dosis_por_ha": quantity / self.total_hectreas,
-                "consumo_terico": line.dosis_100_lts * self.step_nursery_water_liters / 100,
+                "consumo_terico": line.step_nursery_dose_qty,
             })
         end = self.step_nursery_finished_at
         self.with_context(nursery_foliar_execution=_EXECUTING).write({
@@ -194,6 +227,11 @@ class NurseryFoliarProduct(models.Model):
     step_nursery_uom_id = fields.Many2one(related="step_nursery_product_id.uom_id", string="UdM")
     step_nursery_tracking = fields.Selection(related="step_nursery_product_id.tracking")
     step_nursery_actual_qty = fields.Float(string="Cantidad aplicada real", digits=(16, 6))
+    step_nursery_source_id = fields.Many2one("stock.location", string="Origen del insumo", ondelete="restrict")
+    step_nursery_use_dose = fields.Boolean(string="Usar dosis", copy=False,
+        help="Confirme solo si aplicó el total calculado. Desmarque para indicar el consumo medido.")
+    step_nursery_dose_qty = fields.Float(string="Total según dosis", digits=(16, 6), compute="_compute_nursery_spray")
+    step_nursery_per_thousand = fields.Float(string="Insumo por 1.000 bandejas", digits=(16, 6), compute="_compute_nursery_spray")
     step_nursery_ingredient_id = fields.Many2one("step.agriculture.active.ingredient", string="Sustancia activa aplicada", readonly=True, ondelete="restrict")
     step_nursery_aptitude_id = fields.Many2one("step.agriculture.pesticide.aptitude", string="Aptitud aplicada", readonly=True, ondelete="restrict")
     step_nursery_reentry_hours = fields.Float(string="Reingreso (h)", readonly=True)
@@ -202,16 +240,45 @@ class NurseryFoliarProduct(models.Model):
     step_nursery_eu_days = fields.Integer(string="Carencia UE (días)", readonly=True)
     step_nursery_restrictive_days = fields.Integer(string="Carencia más restrictiva (días)", readonly=True)
 
+    def _nursery_spray_quantity(self):
+        self.ensure_one()
+        if not self.step_nursery_use_dose or self.application_id.state != "status1":
+            return self.step_nursery_actual_qty
+        total = self.dosis_100_lts * self.application_id.step_nursery_water_liters / 100
+        return total
+
+    @api.depends("dosis_100_lts", "application_id.step_nursery_water_liters", "application_id.state",
+                 "step_nursery_use_dose", "step_nursery_actual_qty", "step_nursery_uom_id.rounding",
+                 "application_id.step_nursery_sprayed_trays")
+    def _compute_nursery_spray(self):
+        for line in self:
+            app = line.application_id
+            trays = app.step_nursery_sprayed_trays
+            line.step_nursery_dose_qty = line.dosis_100_lts * app.step_nursery_water_liters / 100
+            line.step_nursery_per_thousand = line._nursery_spray_quantity() * 1000 / trays if trays > 0 else 0
+
     def _check_nursery_foliar_product(self):
         for line in self.filtered(lambda row: row.application_id.step_nursery_foliar):
             product = line.step_nursery_product_id
             company = line.application_id.company_id
+            source = line.step_nursery_source_id
+            if source:
+                source.check_access("read")
+                if (not source.active or source.usage != "internal" or source.company_id != company
+                        or not product.is_storable or product.categ_id.step_nursery_consigned_seed):
+                    raise ValidationError(_("Seleccione una ubicación interna y un insumo propio con inventario."))
+            quantity = line._nursery_spray_quantity()
             if (not product or not product.active or not product.is_bpa or product.type != "consu"
+                    or product.categ_id.step_nursery_consigned_seed
                     or (product.company_id and product.company_id != company)
-                    or not all(isfinite(value) and value > 0 for value in (line.dosis_100_lts, line.step_nursery_actual_qty))
-                    or float_compare(line.step_nursery_actual_qty, 0, precision_rounding=product.uom_id.rounding) <= 0):
+                    or not all(isfinite(value) and value > 0 for value in (line.dosis_100_lts, quantity))
+                    or float_compare(quantity, 0, precision_rounding=product.uom_id.rounding) <= 0):
                 raise ValidationError(_("Seleccione un producto BPA, dosis por 100 L y cantidad real positiva."))
-            if product.tracking != "none" and (line.step_nursery_lot_id.product_id != product or line.step_nursery_lot_id.company_id != company):
+            if abs(quantity - float_round(quantity, precision_rounding=product.uom_id.rounding)) > 1e-8:
+                raise ValidationError(_("Revise la precisión del insumo o desmarque «Usar dosis» e indique la cantidad medida."))
+            if ((product.tracking != "none") != bool(line.step_nursery_lot_id) or
+                    (line.step_nursery_lot_id and (line.step_nursery_lot_id.product_id != product
+                                                  or line.step_nursery_lot_id.company_id != company))):
                 raise ValidationError(_("Seleccione el lote de insumo correspondiente."))
 
     def _check_nursery_product_edit(self, applications):

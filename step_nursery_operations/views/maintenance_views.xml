@@ -6,6 +6,7 @@
         <field name="arch" type="xml">
             <field name="category_id" position="before">
                 <field name="step_nursery_capacity_per_hour" groups="step_nursery_operations.group_nursery_operator"/>
+                <field name="step_nursery_spray_capacity" groups="step_nursery_operations.group_nursery_operator"/>
                 <field name="step_nursery_capacity_uom_id" groups="step_nursery_operations.group_nursery_operator"
                        options="{'no_create': True}" required="step_nursery_capacity_per_hour != 0"/>
             </field>

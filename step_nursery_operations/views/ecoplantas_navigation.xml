@@ -31,4 +31,6 @@
     <menuitem id="menu_eco_invoices" name="Facturas de cliente" parent="menu_eco_accounting"
               action="account.action_move_out_invoice_type" sequence="2"
               groups="account.group_account_invoice,account.group_account_readonly"/>
+    <menuitem id="menu_eco_foliar" name="Aplicaciones fitosanitarias" parent="menu_eco_grow"
+              action="action_nursery_foliar" groups="group_nursery_operator" sequence="9"/>
 </odoo>

@@ -1,7 +1,7 @@
 {
     "name": "Steps - Operación de vivero",
     "summary": "Planificación de siembra, ocupación y trazabilidad de lotes",
-    "version": "18.0.1.55.0",
+    "version": "18.0.1.56.0",
     "license": "LGPL-3",
     "author": "Steps Consulting",
     "category": "Operations/Agriculture",
@@ -10,6 +10,7 @@
     "data": [
         "data/home_image.xml",
         "security/nursery_rules.xml",
+        "security/nursery_advisory.xml",
         "security/nursery_quality.xml",
         "security/ir.model.access.csv",
         "data/nursery_quality_units.xml",
@@ -44,6 +45,14 @@
         "views/ecoplantas_navigation.xml",
         "views/irrigation_balance.xml",
         "views/material_consumption.xml",
+        "views/irrigation_tank.xml",
+        "views/crew_time.xml",
+        "views/application_average.xml",
+        "views/substrate.xml",
+        "views/irrigation_destinations.xml",
+        "views/price_scenario.xml",
+        "report/nursery_advisory.xml",
+        "views/nursery_advisory.xml",
     ],
     "assets": {
         "web.assets_backend": [
@@ -51,6 +60,9 @@
             "step_nursery_operations/static/src/home/home.xml",
             "step_nursery_operations/static/src/home/home.scss",
             "step_nursery_operations/static/src/workorder_costs.scss",
+            "step_nursery_operations/static/src/margin_dial.js",
+            "step_nursery_operations/static/src/margin_dial.xml",
+            "step_nursery_operations/static/src/margin_dial.scss",
             "step_nursery_operations/static/src/plans/plans.js",
             "step_nursery_operations/static/src/plans/plans.xml",
             "step_nursery_operations/static/src/plans/plans.scss",

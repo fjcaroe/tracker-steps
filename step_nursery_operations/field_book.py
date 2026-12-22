@@ -86,7 +86,9 @@ class FieldBook(models.TransientModel):
             "Dosificador", "Aplicador", "Hora inicio", "Hora término", "Condiciones meteorológicas",
             "Reingreso (h)", "Carencia etiqueta (días)", "Carencia EEUU (días)", "Carencia UE (días)",
             "Carencia más restrictiva (días)", "Liberación del lote", "Aplicaciones por MO y temporada", "Referencia",
-            "Estado fenológico", "Lote insumo",
+            "Estado fenológico", "Lote insumo", "Origen del insumo", "Capacidad del equipo (L)",
+            "Bandejas cubiertas", "L por 1.000 bandejas", "Total según dosis", "Insumo por 1.000 bandejas",
+            "Base de consumo",
         ]
         tz = self.company_id.resource_calendar_id.tz or "America/Santiago"
         def local(value):
@@ -116,6 +118,10 @@ class FieldBook(models.TransientModel):
                     line.step_nursery_us_days, line.step_nursery_eu_days, line.step_nursery_restrictive_days,
                     release.strftime("%d-%m-%Y %H:%M") if release else "", totals[key], app.name,
                     app.step_nursery_phenological_id.display_name, line.step_nursery_lot_id.name,
+                    line.step_nursery_source_id.complete_name, app.step_nursery_spray_capacity or None,
+                    app.step_nursery_sprayed_trays or None, app.step_nursery_liters_per_thousand or None,
+                    line.step_nursery_dose_qty, line.step_nursery_per_thousand or None,
+                    "Dosis confirmada" if line.step_nursery_use_dose else "Cantidad informada",
                 ])
         return headers, rows
 
@@ -130,7 +136,7 @@ class FieldBook(models.TransientModel):
             "Superficie (ha)", "Temporada", "Producto", "Ingrediente activo", "Objetivo general",
             "Objetivo específico", "Clasificación", "Dosis / 100 L", "UdM", "Dosis aplicada / ha",
             "Cantidad real aplicada", "Recomendado por", "Fecha recomendación", "Máquina",
-            "Litros agua", "Aplicador", "Referencia", "Lote insumo",
+            "Litros agua", "Aplicador", "Referencia", "Lote insumo", "Origen del insumo", "Estanque", "Distribución",
         ]
         rows = []
         for app in records:
@@ -155,6 +161,9 @@ class FieldBook(models.TransientModel):
                         app.step_nursery_recommended_by_id.display_name, app.step_nursery_recommended_on,
                         app.step_nursery_equipment_id.display_name, water.litros_de_agua, app.responsaable_id.display_name,
                         app.name, line.step_nursery_lot_id.name if line else "",
+                        line.step_nursery_source_id.complete_name if line else "",
+                        line.step_nursery_tank_id.display_name if line else "",
+                        ("Proporcional a litros" if len(app.water_ids) > 1 else "Destino único") if line else "",
                     ])
         return headers, rows
 

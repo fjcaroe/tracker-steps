@@ -28,6 +28,8 @@
                 <field name="step_nursery_production_id"/><field name="step_nursery_bench_id"/>
                 <field name="especie_1_id"/><field name="objetivo_aplicacin_id"/>
                 <field name="trabajador_id"/><field name="step_nursery_water_liters"/>
+                <field name="step_nursery_sprayed_trays" optional="show"/>
+                <field name="step_nursery_liters_per_thousand" optional="hide"/>
                 <field name="step_nursery_withholding_until"/><field name="state" widget="badge" decoration-warning="state == 'status1'" decoration-success="state == 'status2'"/>
                 <field name="company_id" string="Empresa" groups="base.group_multi_company" optional="hide"/>
             </list>
@@ -65,19 +67,39 @@
                             <field name="objetivo_aplicacin_id" required="1" readonly="state != 'status1'" options="{'no_create':True}"/>
                             <field name="step_nursery_phenological_id" readonly="state != 'status1'" options="{'no_create':True}"/>
                             <field name="total_hectreas" string="Superficie aplicada (ha)" required="1" readonly="state != 'status1'"/>
-                            <field name="step_nursery_water_liters" required="1" readonly="state != 'status1'"/>
                         </group>
                     </group>
+                    <group string="Equipo y cobertura" class="o_step_nursery_sections">
+                        <group>
+                            <field name="step_nursery_equipment_id" readonly="state != 'status1'" domain="[('company_id','in',[False,company_id])]" options="{'no_create':True}"/>
+                            <field name="step_nursery_spray_capacity" readonly="state != 'status1'"/>
+                            <field name="step_nursery_water_liters" string="Agua aplicada (L)" required="1" readonly="state != 'status1'"/>
+                        </group>
+                        <group>
+                            <field name="step_nursery_sprayed_trays" readonly="state != 'status1'"/>
+                            <field name="step_nursery_liters_per_thousand" invisible="not step_nursery_sprayed_trays"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-warning" role="alert" invisible="state != 'status1' or not step_nursery_spray_capacity or step_nursery_water_liters &lt;= step_nursery_spray_capacity">
+                        El agua aplicada supera la capacidad del equipo. Verifique si hubo varias cargas.
+                    </div>
                     <notebook>
                         <page string="Productos">
+                            <p class="text-muted" invisible="state != 'status1'">El total se calcula con el agua aplicada y la dosis por 100 L.
+                                Marque «Usar dosis» si usó ese total o indique la cantidad real. El consumo se registra en la unidad del producto.</p>
                             <field name="product_ids" readonly="state != 'status1'">
                                 <list editable="bottom">
                                     <field name="step_nursery_product_id" required="1" domain="[('is_bpa','=',True),('type','=','consu'),('company_id','in',[False,parent.company_id])]" options="{'no_create':True}"/>
+                                    <field name="step_nursery_source_id" domain="[('usage','=','internal'),('company_id','=',parent.company_id)]" options="{'no_create':True}" optional="show"/>
                                     <field name="step_nursery_tracking" column_invisible="1"/>
                                     <field name="step_nursery_lot_id" required="step_nursery_tracking != 'none'" domain="[('product_id','=',step_nursery_product_id),('company_id','=',parent.company_id)]" options="{'no_create':True}"/>
                                     <field name="objetivo_plaga_id" optional="show" options="{'no_create':True}"/>
-                                    <field name="dosis_100_lts" required="1"/>
-                                    <field name="step_nursery_actual_qty" required="1"/><field name="step_nursery_uom_id"/>
+                                    <field name="dosis_100_lts" string="Dosis por 100 L" required="1"/>
+                                    <field name="step_nursery_dose_qty"/>
+                                    <field name="step_nursery_use_dose"/>
+                                    <field name="step_nursery_actual_qty" string="Cantidad real" required="not step_nursery_use_dose" invisible="step_nursery_use_dose and parent.state == 'status1'"/>
+                                    <field name="step_nursery_uom_id"/>
+                                    <field name="step_nursery_per_thousand" column_invisible="not parent.step_nursery_sprayed_trays" optional="show"/>
                                     <field name="step_nursery_ingredient_id" optional="hide"/><field name="step_nursery_aptitude_id" optional="hide"/>
                                     <field name="step_nursery_reentry_hours" optional="hide"/><field name="step_nursery_restrictive_days" optional="hide"/>
                                 </list>
@@ -90,7 +112,7 @@
                                     <field name="trabajador_id" string="Aplicador" required="1" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
                                     <field name="step_nursery_doser_id" readonly="state != 'status1'" domain="[('company_id','=',company_id)]" options="{'no_create':True}"/>
                                 </group>
-                                <group string="Equipo y condiciones ambientales"><field name="step_nursery_equipment_id" readonly="state != 'status1'" domain="[('company_id','in',[False,company_id])]" options="{'no_create':True}"/>
+                                <group string="Condiciones ambientales">
                                     <field name="step_nursery_weather" readonly="state != 'status1'"/>
                                     <field name="viento_kmhr" readonly="state != 'status1'"/><field name="t_ambiente" readonly="state != 'status1'"/>
                                     <field name="humedad" readonly="state != 'status1'"/>
@@ -125,6 +147,9 @@
             <xpath expr="//page[@name='nursery_fertigation']" position="after">
                 <page string="Aplicaciones fitosanitarias" invisible="not step_is_nursery_manufacturing or not step_nursery_foliar_stage">
                     <field name="step_nursery_foliar_stage" invisible="1"/>
+                    <button name="action_nursery_new_foliar" string="Nueva aplicación" type="object" icon="fa-plus"
+                            class="btn-primary mb-2" groups="step_nursery_operations.group_nursery_operator"
+                            invisible="state in ('done', 'cancel') or production_state in ('draft', 'done', 'cancel')"/>
                     <field name="step_nursery_foliar_ids" readonly="1" context="{'form_view_ref':'step_nursery_operations.view_nursery_foliar_form'}">
                         <list><field name="name"/><field name="step_nursery_started_at"/><field name="step_nursery_bench_id"/><field name="objetivo_aplicacin_id"/><field name="state"/><field name="step_nursery_withholding_until"/></list>
                     </field>

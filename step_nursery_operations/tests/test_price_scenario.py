@@ -44,6 +44,24 @@ class TestNurseryPriceScenario(TransactionCase):
         with self.assertRaises(ValidationError):
             trial._compute_prices()
 
+    def test_material_price_is_a_projection_only(self):
+        trial = self._trial("plants")
+        material = trial.material_ids.ensure_one()
+        original = material.standard_price
+        trial.material_id = material
+        trial._onchange_material()
+        self.assertAlmostEqual(trial.scenario_margin, trial.standard_margin)
+        self.assertEqual(trial.material_qty, 128)
+        trial.proposed_price = 2.5
+        self.assertAlmostEqual(trial.scenario_cost, 3.2)
+        self.assertAlmostEqual(trial.scenario_margin, 20)
+        self.assertAlmostEqual(trial.standard_margin, 36)
+        self.assertAlmostEqual(trial.actual_margin, 50)
+        self.assertAlmostEqual(material.standard_price, original)
+        self.assertEqual(trial.production_id.move_raw_ids.product_uom_qty, 128)
+        trial.material_id = False
+        self.assertAlmostEqual(trial.scenario_margin, trial.standard_margin)
+
     def test_trays_stay_in_trays(self):
         trial = self._trial("trays")
         self.assertEqual(trial.quantity, 100)

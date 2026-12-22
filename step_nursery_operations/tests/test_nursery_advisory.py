@@ -88,6 +88,9 @@ class TestNurseryAdvisory(TransactionCase):
     def test_done_with_evidence_workorder_and_report_without_consumption(self):
         order = self._workorder()
         components = order.production_id.move_raw_ids
+        action = order.with_user(self.issuer).action_nursery_advisories()
+        self.assertEqual(action["context"]["default_step_nursery_workorder_id"], order.id)
+        self.assertEqual(action["context"]["default_step_nursery_company_id"], self.env.company.id)
         document = self._draft(step_nursery_workorder_id=order.id)
         self.assertEqual(document.state, "status1")
         self.assertNotIn(document.name, (False, "Nuevo", "/"))

@@ -9,6 +9,9 @@
                 <field name="step_nursery_component_currency_id" column_invisible="True"/>
                 <field name="date" string="Fecha del movimiento" optional="show"/>
                 <field name="location_id" string="Origen"/>
+                <field name="step_nursery_tank_id" optional="hide"/>
+                <field name="step_nursery_manual_method" optional="show"/>
+                <field name="step_nursery_manual_at" optional="hide"/>
                 <field name="product_id"/>
                 <field name="raw_material_production_id" string="Fabricación"/>
                 <field name="workorder_id" string="Etapa u OT" optional="show"/>
@@ -40,8 +43,8 @@
                 <filter name="posted" string="Salidas realizadas" domain="[('state','=','done')]"/>
                 <filter name="pending" string="Pendientes de cierre" domain="[('state','!=','done')]"/>
                 <separator/>
-                <filter name="irrigation" string="Fertirriego" domain="[('step_nursery_irrigation_id','!=',False)]"/>
-                <filter name="foliar" string="Aplicaciones fitosanitarias" domain="[('step_nursery_foliar_id','!=',False)]"/>
+                <filter name="irrigation" string="Fertirriego" domain="['|',('step_nursery_irrigation_id','!=',False),('step_nursery_manual_method','=','irrigation')]"/>
+                <filter name="foliar" string="Aplicaciones y bomba" domain="['|',('step_nursery_foliar_id','!=',False),('step_nursery_manual_method','=','pump')]"/>
                 <group expand="0" string="Agrupar por">
                     <filter name="by_location" string="Origen" context="{'group_by':'location_id'}"/>
                     <filter name="by_product" string="Insumo" context="{'group_by':'product_id'}"/>

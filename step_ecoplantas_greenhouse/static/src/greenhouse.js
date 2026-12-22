@@ -169,14 +169,20 @@ class Greenhouse extends Component {
                 task("tray_stock"), task("customer_trays"), task("slot"),
             ] },
             { key: "care", title: _t("Manejo del cultivo"), icon: "fa-tint", links: [
+                task("advisory", _t("Recomendaciones del asesor"), "advisory"),
                 task("fertigation", _t("Fertirriego"), "irrigation"),
+                this.canUseStock && task("tanks", _t("Estanques de riego"), "tanks"),
                 this.canUseStock && task("irrigation_balance", _t("Conciliar sala de riego"), "irrigation_balance"),
-                task("foliar"), task("field_book"), task("growing_locations"),
+                task("foliar", _t("Aplicaciones fitosanitarias"), "foliar"), task("field_book"), task("growing_locations"),
             ] },
             { key: "cost", title: _t("Materiales y costos"), icon: "fa-cubes", links: [
+                task("crew_time", _t("Registrar cuadrilla"), "crew_time"),
+                task("cycle", _t("Ciclos y sustrato")), task("bags"), task("returnable_trays"),
                 task("labor", _t("Mano de obra por OT"), "labor"), ...operational,
             ] },
             { key: "reports", title: _t("Informes"), icon: "fa-bar-chart", links: [
+                task("application_average", _t("Costo de aplicaciones por temporada"), "application_average"),
+                task("program_materials", _t("Presupuesto de materiales")),
                 task("operational_panel"), task("sales_program_report"), task("program_budget"), task("occupancy"),
             ] },
             { key: "books", title: _t("Contabilidad"), icon: "fa-book", links: this.books.visible ? [

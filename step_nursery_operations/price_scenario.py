@@ -109,6 +109,17 @@ class NurseryPriceScenario(models.TransientModel):
     revenue = fields.Monetary(string="Venta neta", compute="_compute_prices")
     standard_cost = fields.Float(string="Costo estándar unitario", compute="_compute_basis", digits=(16, 6))
     actual_cost = fields.Float(string="Costo real unitario", compute="_compute_basis", digits=(16, 6))
+    material_ids = fields.Many2many("product.product", compute="_compute_basis")
+    missing_prices = fields.Boolean(compute="_compute_basis")
+    material_id = fields.Many2one("product.product", string="Insumo a probar")
+    material_unit_id = fields.Many2one(related="material_id.uom_id", string="Unidad del insumo", compute_sudo=False)
+    material_qty = fields.Float(string="Cantidad en la OF", compute="_compute_material", digits="Product Unit of Measure")
+    material_price = fields.Float(string="Precio estándar del insumo", compute="_compute_material", digits=(16, 6))
+    proposed_price = fields.Float(string="Nuevo precio del insumo", digits=(16, 6))
+    scenario_cost = fields.Float(string="Costo unitario simulado", compute="_compute_prices", digits=(16, 6))
+    scenario_profit = fields.Monetary(string="Margen simulado", compute="_compute_prices")
+    scenario_margin = fields.Float(string="Margen simulado (%)", compute="_compute_prices", digits=(16, 2))
+    scenario_target = fields.Float(string="Precio objetivo simulado", compute="_compute_prices", digits="Product Price")
     standard_profit = fields.Monetary(string="Margen estándar", compute="_compute_prices")
     actual_profit = fields.Monetary(string="Margen real", compute="_compute_prices")
     standard_margin = fields.Float(string="Margen estándar sobre venta (%)", compute="_compute_prices", digits=(16, 2))
@@ -125,8 +136,32 @@ class NurseryPriceScenario(models.TransientModel):
             trial.unit_label, trial.planned_qty = label, qty
             trial.standard_cost = production.step_nursery_standard_total / qty if qty else 0
             trial.actual_cost = production._nursery_price_actual_cost(basis) if production else 0
+            materials = production.move_raw_ids.filtered(
+                lambda move: move.state != "cancel" and move.product_uom_qty > 0
+            )
+            trial.material_ids = materials.product_id
+            trial.missing_prices = any(m.step_nursery_standard_unit_cost <= 0 for m in materials)
 
-    @api.depends("standard_cost", "actual_cost", "net_price", "target_margin", "quantity", "currency_id")
+    @api.depends("production_id", "material_id", "material_ids")
+    @api.depends_context("uid", "company")
+    def _compute_material(self):
+        for trial in self:
+            product = trial.material_id
+            if product and product not in trial.material_ids:
+                raise ValidationError(_("Seleccione un insumo de la fabricación."))
+            moves = trial.production_id.move_raw_ids.filtered(
+                lambda m: m.state != "cancel" and m.product_uom_qty > 0 and m.product_id == product
+            )
+            qty = sum(m.product_uom._compute_quantity(m.product_uom_qty, product.uom_id, round=False) for m in moves)
+            trial.material_qty = qty
+            trial.material_price = sum(moves.mapped("step_nursery_standard_component_total")) / qty if qty else 0
+
+    @api.onchange("material_id")
+    def _onchange_material(self):
+        self.proposed_price = self.material_price
+
+    @api.depends("standard_cost", "actual_cost", "net_price", "target_margin", "quantity", "currency_id",
+                 "material_id", "proposed_price", "material_price", "material_qty", "planned_qty")
     @api.depends_context("uid", "company")
     def _compute_prices(self):
         digits = self.env["decimal.precision"].precision_get("Product Price")
@@ -137,7 +172,13 @@ class NurseryPriceScenario(models.TransientModel):
             currency = trial.currency_id
             revenue = currency.round(trial.net_price * trial.quantity) if currency else 0
             trial.revenue = revenue
-            for key in ("standard", "actual"):
+            if not isfinite(trial.proposed_price) or trial.proposed_price < 0:
+                raise ValidationError(_("El precio simulado del insumo debe ser positivo o cero."))
+            delta = 0
+            if trial.material_id and trial.planned_qty:
+                delta = (trial.proposed_price - trial.material_price) * trial.material_qty / trial.planned_qty
+            trial.scenario_cost = trial.standard_cost + delta
+            for key in ("standard", "actual", "scenario"):
                 cost = trial[key + "_cost"]
                 total = cost * trial.quantity if currency and cost > 0 else 0
                 profit = revenue - total if revenue and total else 0

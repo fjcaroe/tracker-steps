@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_nursery_bag_list" model="ir.ui.view">
+        <field name="name">product.packaging.nursery.volume</field>
+        <field name="model">product.packaging</field>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <list string="Sacos de sustrato" editable="bottom" delete="0">
+                <field name="name"/>
+                <field name="company_id" optional="hide"/>
+                <field name="product_id" domain="[('is_storable','=',True)]" options="{'no_create':True}"/>
+                <field name="qty" string="Contenido por saco"/>
+                <field name="step_nursery_bag_unit_id"/>
+                <field name="step_nursery_bag_liters"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_nursery_bag_search" model="ir.ui.view">
+        <field name="name">product.packaging.nursery.volume.search</field>
+        <field name="model">product.packaging</field>
+        <field name="priority">95</field>
+        <field name="arch" type="xml">
+            <search><field name="name"/><field name="product_id"/>
+                <filter name="configured" string="Con litros útiles" domain="[('step_nursery_bag_liters','&gt;',0)]"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_nursery_bags" model="ir.actions.act_window">
+        <field name="name">Sacos de sustrato</field>
+        <field name="res_model">product.packaging</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_nursery_bag_list"/>
+        <field name="search_view_id" ref="view_nursery_bag_search"/>
+        <field name="domain">[('company_id','in',[False,allowed_company_ids[0]])]</field>
+        <field name="context">{'search_default_configured':1,'default_company_id':allowed_company_ids[0]}</field>
+        <field name="help" type="html"><p>Quite el filtro para elegir un embalaje existente o añada un saco.
+            Indique su contenido en la unidad del inventario y los litros útiles que aporta a la mezcla.</p></field>
+    </record>
+    <menuitem id="menu_nursery_bags" name="Sacos de sustrato" parent="menu_nursery_configuration"
+              action="action_nursery_bags" groups="group_nursery_manager" sequence="31"/>
+    <record id="view_nursery_tray_liters_list" model="ir.ui.view">
+        <field name="name">product.product.nursery.volume.list</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="view_nursery_returnable_tray_list"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_tray_cells" position="after"><field name="step_nursery_tray_liters"/></field>
+        </field>
+    </record>
+    <record id="view_nursery_tray_liters_form" model="ir.ui.view">
+        <field name="name">product.product.nursery.volume.form</field>
+        <field name="model">product.product</field>
+        <field name="inherit_id" ref="view_product_nursery_tray_form"/>
+        <field name="arch" type="xml">
+            <field name="step_nursery_tray_cells" position="after"><field name="step_nursery_tray_liters"/></field>
+        </field>
+    </record>
+    <record id="view_nursery_substrate_cycle" model="ir.ui.view">
+        <field name="name">step.nursery.cycle.substrate</field>
+        <field name="model">step.nursery.cycle</field>
+        <field name="inherit_id" ref="view_nursery_cycle_form"/>
+        <field name="arch" type="xml">
+            <page name="nursery_cycle_stages" position="after">
+                <page string="Sustrato" name="nursery_substrate" groups="step_nursery_operations.group_nursery_manager">
+                    <p>Configure los litros útiles en Bandejas retornables y en Sacos de sustrato.
+                        Cada insumo se consumirá en la misma fabricación de plantines.</p>
+                    <group>
+                        <group string="Preparación en la orden">
+                            <field name="mix_operation_id" domain="[('id','in',operation_ids)]" options="{'no_create': True}"/>
+                            <field name="mix_bom_id"/>
+                            <field name="mix_tray_liters"/>
+                            <field name="mix_method" widget="radio"/>
+                        </group>
+                        <group string="Proporción por volumen">
+                            <field name="peat_target"/>
+                            <field name="perlite_target"/>
+                            <field name="peat_share" invisible="not peat_share"/>
+                            <field name="perlite_share" invisible="not perlite_share"/>
+                        </group>
+                    </group>
+                    <group>
+                        <group string="Turba">
+                            <field name="peat_bag_id" options="{'no_create':True}" domain="[('step_nursery_bag_liters','&gt;',0)]"/>
+                            <field name="peat_bags"/>
+                            <label for="peat_per_tray"/>
+                            <div class="o_row"><field name="peat_per_tray"/><field name="peat_unit_id"/></div>
+                        </group>
+                        <group string="Perlita">
+                            <field name="perlite_bag_id" options="{'no_create':True}" domain="[('step_nursery_bag_liters','&gt;',0)]"/>
+                            <field name="perlite_bags"/>
+                            <label for="perlite_per_tray"/>
+                            <div class="o_row"><field name="perlite_per_tray"/><field name="perlite_unit_id"/></div>
+                        </group>
+                    </group>
+                    <field name="mix_ready" invisible="1"/>
+                    <field name="mix_cost_known" invisible="1"/>
+                    <div class="alert alert-warning" role="alert" invisible="not peat_share or not peat_target or peat_share == peat_target">
+                        La proporción de los sacos difiere del objetivo. Al aplicar se usará la base de receta seleccionada.
+                    </div>
+                    <group invisible="not mix_cost_known"><field name="mix_unit_cost"/></group>
+                    <p invisible="not mix_ready or mix_cost_known">Falta costo de inventario para estimar la mezcla.</p>
+                    <p class="text-muted">El costo estimado considera solo turba y perlita al costo de inventario de la empresa.
+                        Las cantidades de la receta se redondean según la precisión de las unidades disponibles.
+                        Revise el resultado al aplicar. Las órdenes anteriores conservan sus registros.</p>
+                    <button name="action_apply_substrate" type="object" string="Aplicar mezcla a la receta"
+                            class="btn-primary" invisible="not mix_operation_id or not mix_ready"
+                            confirm="Se actualizarán las líneas de turba y perlita de esta receta para los próximos cálculos y fabricaciones. ¿Continuar?"/>
+                </page>
+            </page>
+        </field>
+    </record>
+</odoo>

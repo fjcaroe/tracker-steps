@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="step_nursery_operations.MarginDial">
+        <t t-set="dial" t-value="info"/>
+        <section t-attf-class="o_nursery_margin_dial is-{{dial.state}}" aria-live="polite">
+            <div class="o_dial_graph">
+                <svg viewBox="0 0 200 119" aria-hidden="true" fill="none">
+                    <path d="M16 100 A84 84 0 0 1 184 100" stroke="#d1e3da" stroke-width="13" stroke-linecap="round"/>
+                    <path d="M16 100 A84 84 0 0 1 184 100" stroke="currentColor" stroke-width="13" pathLength="100"
+                          t-att-stroke-dasharray="dial.arc" stroke-linecap="round"/>
+                    <path d="M100 2 V29" stroke="#173d31" stroke-width="3.5" stroke-linecap="round" t-att-transform="dial.marker"/>
+                    <path d="M96 100 L100 33 L104 100 Z" fill="currentColor" t-att-transform="dial.pointer"/>
+                    <circle cx="100" cy="100" r="7" fill="currentColor"/>
+                    <circle cx="100" cy="100" r="3" fill="white"/>
+                    <g font-size="10" fill="#466558" text-anchor="middle">
+                        <text x="16" y="118">0</text><text x="184" y="118">100</text>
+                    </g>
+                </svg>
+            </div>
+            <div class="o_dial_reading">
+                <span t-if="dial.simulated">Margen simulado</span><span t-else="">Margen estándar</span>
+                <strong t-esc="dial.value"/>
+                <b t-esc="dial.status"/>
+            </div>
+            <dl>
+                <div><dt>Meta</dt><dd t-esc="dial.target"/></div>
+                <div><dt title="Diferencia en puntos porcentuales">Diferencia</dt><dd t-esc="dial.difference"/></div>
+                <div t-if="dial.simulated"><dt>Estándar</dt><dd t-esc="dial.baseline"/></div>
+            </dl>
+        </section>
+    </t>
+</templates>

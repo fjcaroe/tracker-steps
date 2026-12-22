@@ -84,7 +84,7 @@
                 </field>
             </xpath>
             <xpath expr="//page[@name='components']/field[@name='move_raw_ids']" position="before">
-                <button name="action_nursery_register_component" type="object" string="Registrar componente"
+                <button name="action_nursery_register_component" type="object" string="Registrar consumo real"
                         class="btn-primary" groups="step_nursery_operations.group_nursery_operator"
                         invisible="not step_is_nursery_manufacturing or state in ('done', 'cancel') or production_state in ('draft', 'done', 'cancel')"/>
             </xpath>

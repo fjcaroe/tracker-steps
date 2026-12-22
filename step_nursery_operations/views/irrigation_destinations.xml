@@ -16,9 +16,9 @@
                        domain="[('company_id','=',company_id),('usage','=','internal')]"
                        options="{'no_create': True}"/>
                 <field name="estanque_riego_id" string="Estanque de riego" readonly="state != 'status1'"
-                       domain="[('company_id','=',company_id)]" options="{'no_create': True}"/>
-                <field name="litros_mezcla" string="Litros de mezcla" readonly="state != 'status1'"
-                       help="Si aún no se conoce el volumen, déjelo en cero. Al registrar la aplicación se usará la suma de litros de las OT."/>
+                       domain="[('company_id','=',company_id),('is_bpa','=',True)]" options="{'no_create': True}"/>
+                <field name="litros_mezcla" string="Agua total por distribuir (L)" readonly="state != 'status1'"
+                       help="Use el volumen de agua de riego de los destinos. Si aún lo desconoce, déjelo en cero para usar la suma de las OT."/>
             </field>
             <field name="step_nursery_liters" position="attributes">
                 <attribute name="string">Litros en OT</attribute>

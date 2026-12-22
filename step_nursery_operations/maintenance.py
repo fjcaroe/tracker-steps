@@ -8,6 +8,14 @@ class NurseryEquipment(models.Model):
     _inherit = "maintenance.equipment"
 
     step_nursery_capacity_per_hour = fields.Float(string="Capacidad hora", digits="Product Unit of Measure")
+    step_nursery_spray_capacity = fields.Float(string="Capacidad del estanque de aplicación (L)", digits=(16, 3))
+
+    @api.constrains("step_nursery_spray_capacity")
+    def _check_nursery_spray_capacity(self):
+        for equipment in self:
+            if not math.isfinite(equipment.step_nursery_spray_capacity) or equipment.step_nursery_spray_capacity < 0:
+                raise ValidationError(_("Revise la capacidad del estanque en litros."))
+
     step_nursery_capacity_uom_id = fields.Many2one(
         "uom.uom", string="Unidad de medida", ondelete="restrict",
         domain=[("step_quality_basis", "in", ("weight", "unit", "tray"))],

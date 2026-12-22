@@ -96,20 +96,45 @@
             </form>
         </field>
     </record>
+    <record id="view_nursery_production_register_material" model="ir.ui.view">
+        <field name="name">mrp.production.nursery.register.material</field>
+        <field name="model">mrp.production</field>
+        <field name="inherit_id" ref="view_nursery_mrp_production"/>
+        <field name="arch" type="xml">
+            <xpath expr="(//field[@name='move_raw_ids'][list/field[@name='product_uom_qty']])[last()]" position="before">
+                <button name="action_nursery_register_component" type="object" string="Registrar consumo real"
+                        icon="fa-plus" class="btn-secondary mb-2" groups="step_nursery_operations.group_nursery_operator"
+                        invisible="not step_is_nursery_manufacturing or state not in ('confirmed', 'progress', 'to_close')"/>
+            </xpath>
+        </field>
+    </record>
     <record id="view_nursery_component_register_form" model="ir.ui.view">
         <field name="name">step.nursery.component.register.form</field>
         <field name="model">step.nursery.component.register</field>
         <field name="arch" type="xml">
-            <form string="Registrar componente de la OT">
+            <form string="Registrar consumo real">
                 <group>
-                    <field name="workorder_id"/>
+                    <field name="parent_production_id" force_save="1"/>
+                    <field name="workorder_id" readonly="context.get('default_workorder_id', False) != False" force_save="1"
+                           domain="[('production_id','=',parent_production_id),('state','not in',['done','cancel'])]" options="{'no_create': True}"/>
                     <field name="company_id" invisible="1"/>
+                    <field name="method" widget="radio" options="{'horizontal': True}"/>
                     <field name="component_id" domain="[('workorder_id', '=', workorder_id), ('state', 'not in', ['done', 'cancel']), ('picked', '=', False)]" options="{'no_create': True}"/>
-                    <field name="product_id" readonly="component_id" force_save="1" options="{'no_create': True}" domain="[('type', '=', 'consu'), ('company_id', 'in', [False, company_id])]"/>
+                    <field name="product_id" readonly="component_id" force_save="1" options="{'no_create': True}"
+                           domain="[('type','=','consu'),('company_id','in',[False,company_id])] if method == 'component' else [('is_storable','=',True),('is_bpa','=',True),('company_id','in',[False,company_id])]"/>
+                    <field name="tracking" invisible="1"/>
+                    <field name="source_id" invisible="method == 'component'" required="method != 'component'"
+                           domain="[('usage','=','internal'),('company_id','=',company_id)]" options="{'no_create': True}"/>
+                    <field name="tank_id" invisible="not tank_id or method == 'component'"/>
+                    <field name="lot_id" invisible="method == 'component' or tracking == 'none'"
+                           required="method != 'component' and tracking != 'none' and product_id"
+                           domain="[('product_id','=',product_id),('company_id','=',company_id)]" options="{'no_create': True}"/>
                     <field name="quantity"/>
                     <field name="uom_id"/>
                 </group>
-                <p>Seleccione un componente pendiente o un producto adicional. Para materiales con lote, confirme previamente la reserva en la MO.</p>
+                <p invisible="method != 'component'">Seleccione un componente pendiente o un producto adicional. Para materiales con lote, confirme previamente la reserva en fabricación.</p>
+                <p invisible="method == 'component'">Registre solo lo que utilizó en esta OT. La salida se confirma al cerrar la fabricación.
+                    Si ya registró el insumo en Fertirriego o Aplicaciones, consulte el consumo existente. Para registrar dosis y restricciones use la orden de aplicación.</p>
                 <footer>
                     <button name="action_register" type="object" string="Registrar consumo" class="btn-primary"/>
                     <button string="Cancelar" special="cancel"/>

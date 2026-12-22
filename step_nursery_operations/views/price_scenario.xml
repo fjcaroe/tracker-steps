@@ -15,6 +15,12 @@
         <field name="model">step.nursery.price.scenario</field>
         <field name="arch" type="xml">
             <form string="Simular precio de venta" class="o_step_nursery_document">
+                <field name="missing_prices" invisible="1"/>
+                <div class="alert alert-warning" role="alert" invisible="not missing_prices">
+                    Hay insumos sin costo estándar positivo. El margen estimado puede ser mayor que el real.
+                </div>
+                <field name="scenario_margin" widget="nursery_margin_dial" nolabel="1" class="w-100"
+                       invisible="not revenue or scenario_cost &lt;= 0"/>
                 <group>
                     <group string="Base comercial">
                         <field name="production_id" options="{'no_open': True}"/>
@@ -31,6 +37,24 @@
                 </group>
                 <p class="text-muted">La cantidad a cotizar cambia el importe de la venta y conserva el costo unitario.
                     Con un margen deseado de 0 % se calcula el precio para cubrir el costo.</p>
+                <field name="material_ids" invisible="1"/>
+                <group string="Cambio de precio de una materia prima">
+                    <group>
+                        <field name="material_id" domain="[('id','in',material_ids)]" options="{'no_create':True,'no_open':True}"
+                               placeholder="Elegir un insumo de la orden"/>
+                        <field name="material_unit_id" invisible="not material_id"/>
+                        <field name="material_qty" invisible="not material_id"/>
+                        <field name="material_price" invisible="not material_id"/>
+                        <field name="proposed_price" invisible="not material_id"/>
+                    </group>
+                    <group invisible="not material_id">
+                        <field name="scenario_cost"/>
+                        <field name="scenario_profit" invisible="not revenue"/>
+                        <field name="scenario_target" class="fw-bold"/>
+                    </group>
+                </group>
+                <p class="text-muted" invisible="not material_id">El nuevo precio se aplica a todas las líneas del insumo
+                    en la cantidad prevista. El costo real del lote se conserva.</p>
                 <div class="alert alert-info" role="status" invisible="revenue &gt; 0">
                     Ingresa una cantidad y un precio neto positivos para comparar márgenes.
                 </div>

@@ -4,4 +4,12 @@ from . import test_nursery_quality
 from . import test_operational_panel
 from . import test_purchase_buttons
 from . import test_irrigation_balance
+from . import test_irrigation_tank
 from . import test_cost_per_plant
+from . import test_crew_time
+from . import test_application_average
+from . import test_program_budget_materials
+from . import test_substrate
+from . import test_irrigation_destinations
+from . import test_price_scenario
+from . import test_nursery_advisory

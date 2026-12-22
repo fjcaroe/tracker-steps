@@ -17,6 +17,7 @@
                 <field name="responsable_de_ejecutar_id" string="Responsable"/>
                 <field name="aprobador_id" string="Aprobador" optional="hide"/>
                 <field name="step_nursery_result" string="Resultado" widget="badge" optional="show"
+                       invisible="state in ('status1','nursery_issued')"
                        decoration-success="step_nursery_result == 'done'"
                        decoration-warning="step_nursery_result == 'not_done'"/>
                 <field name="state" widget="badge" decoration-muted="state == 'status1'"
@@ -51,7 +52,7 @@
                 <filter name="reported" string="Por validar" domain="[('state', 'in', ['status2', 'nursery_not_done'])]"/>
                 <filter name="validated" string="Validadas" domain="[('state', 'in', ['status3', 'nursery_validated_no'])]"/>
                 <separator/>
-                <filter name="not_done" string="No realizadas" domain="[('step_nursery_result', '=', 'not_done')]"/>
+                <filter name="not_done" string="No realizadas" domain="[('state','in',['nursery_not_done','nursery_validated_no'])]"/>
                 <separator/>
                 <filter name="scheduled" string="Ejecución prevista" date="fecha_a_ejecutar"/>
                 <group expand="0" string="Agrupar por">
@@ -125,17 +126,14 @@
 
                     <group string="Informe de ejecución" invisible="state == 'status1' or (state == 'nursery_issued' and not step_nursery_can_report)">
                         <field name="step_nursery_result" string="Resultado" widget="radio" options="{'horizontal': True}"
-                               required="state == 'nursery_issued' and step_nursery_can_report"
                                readonly="state != 'nursery_issued' or not step_nursery_can_report"/>
                         <field name="step_nursery_feedback" string="Comentario" placeholder="Describe lo realizado o explica por qué no se ejecutó."
-                               required="state == 'nursery_issued' and step_nursery_can_report"
                                readonly="state != 'nursery_issued' or not step_nursery_can_report"/>
                         <field name="step_nursery_evidence" string="Evidencia" filename="step_nursery_evidence_name"
                                readonly="state != 'nursery_issued' or not step_nursery_can_report"/>
                     </group>
                     <group string="Revisión" invisible="state in ('status1', 'nursery_issued')">
                         <field name="step_nursery_validation_note" string="Comentario de revisión" placeholder="Registra la revisión del resultado y la evidencia."
-                               required="state in ('status2', 'nursery_not_done') and step_nursery_can_validate"
                                readonly="state not in ('status2', 'nursery_not_done') or not step_nursery_can_validate"/>
                     </group>
                     <notebook>
@@ -192,5 +190,16 @@
     <menuitem id="menu_nursery_advisory" name="Asesorías de vivero" parent="menu_nursery_operations"
               action="action_nursery_advisory" groups="group_nursery_operator" sequence="25"/>
     <menuitem id="menu_eco_advisory" name="Asesorías de vivero" parent="menu_eco_grow"
-              action="action_nursery_advisory" groups="group_nursery_operator" sequence="8"/>
+              action="action_nursery_advisory" groups="group_nursery_operator" sequence="11"/>
+    <record id="view_nursery_workorder_advisories" model="ir.ui.view">
+        <field name="name">mrp.workorder.nursery.advisories</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_workorder_stage_output"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='nursery_stage_output']/group[1]" position="before">
+                <button type="object" name="action_nursery_advisories" icon="fa-file-text-o" class="btn-secondary mb-2"
+                        string="Recomendaciones del asesor" groups="step_nursery_operations.group_nursery_operator"/>
+            </xpath>
+        </field>
+    </record>
 </odoo>

@@ -937,6 +937,51 @@ class TestNursery(TransactionCase):
         self.assertEqual(created.quantity, 3)
         self.assertTrue(created.picked and created.manual_consumption)
         self.assertEqual(len(order.move_raw_ids.filtered(lambda m: m.product_id == output)), 1)
+        action = mo.action_nursery_register_component()
+        self.assertEqual(action["context"]["default_workorder_id"], order.id)
+        self.assertEqual(action["context"]["default_parent_production_id"], mo.id)
+        self.assertEqual(order.action_nursery_register_component()["context"], action["context"])
+        kg = self.env.ref("uom.product_uom_kgm")
+        chemical = self.env["product.product"].create({
+            "name": "QA Insumo directo", "is_storable": True, "is_bpa": True,
+            "uom_id": kg.id, "uom_po_id": kg.id, "standard_price": 1500,
+        })
+        room = self.env["stock.location"].create({
+            "name": "QA Sala de aplicaciones", "company_id": self.company.id, "usage": "internal",
+            "location_id": mo.location_src_id.location_id.id,
+        })
+        self.env["stock.quant"]._update_available_quantity(chemical, room, 4)
+        values = {"product_id": chemical.id, "quantity": 1, "source_id": room.id}
+        direct = wizard.with_context(**action["context"])
+        for method in ("irrigation", "pump"):
+            entry = direct.create(dict(values, method=method))
+            entry.action_register()
+            entry.action_register()
+            used = entry.registered_move_id
+            self.assertEqual(used.raw_material_production_id, mo)
+            self.assertEqual(used.workorder_id, order)
+            self.assertEqual(used.step_nursery_manual_method, method)
+            self.assertTrue(used.step_nursery_manual_at)
+            self.assertTrue(used.picked)
+            self.assertEqual(used.move_line_ids.location_id, room)
+            self.assertAlmostEqual(used.quantity, 1)
+            self.assertAlmostEqual(used.step_nursery_actual_material_cost, 1500)
+        self.assertEqual(len(order.move_raw_ids.filtered(lambda m: m.product_id == chemical)), 2)
+        with self.assertRaises(UserError), self.cr.savepoint():
+            direct.create(dict(values, method="pump", quantity=3)).action_register()
+        self.assertAlmostEqual(self.env["stock.quant"]._get_available_quantity(chemical, room), 2)
+        with self.assertRaises(ValidationError):
+            direct.create(dict(values, method="irrigation", source_id=False)).action_register()
+        # Using one of two planned kg leaves the other available for a second pass.
+        pending_values = mo._get_move_raw_values(chemical, 2, kg, operation_id=operation.id)
+        pending_values.update({"workorder_id": order.id, "manual_consumption": True})
+        pending = self.env["stock.move"].create(pending_values)
+        pending._action_confirm(merge=False)
+        partial = direct.create(dict(values, method="irrigation", component_id=pending.id))
+        partial.action_register()
+        self.assertAlmostEqual(pending.product_uom_qty, 1)
+        self.assertIn(pending, order._step_offline_components())
+        self.assertAlmostEqual(sum((pending | partial.registered_move_id).mapped("product_uom_qty")), 2)
 
     def test_foliar_bpa_application_consumes_native_order_and_exports_book(self):
         import base64
@@ -962,6 +1007,9 @@ class TestNursery(TransactionCase):
         plan.production_id.action_confirm()
         order = plan.production_id.workorder_ids.filtered("step_nursery_foliar_stage")
         self.assertEqual(len(order), 1)
+        action = order.action_nursery_new_foliar()
+        self.assertEqual(action["context"]["default_step_nursery_workorder_id"], order.id)
+        self.assertTrue(action["context"]["default_step_nursery_foliar"])
         employee = self.env["hr.employee"].create({"name": "QA Aplicador", "company_id": self.company.id})
         method = self.env["step.agriculture.application.method"].create({"name": "QA Foliar"})
         app_type = self.env["step.agriculture.application.type"].create({"name": "QA Plagas"})
@@ -987,6 +1035,7 @@ class TestNursery(TransactionCase):
             "total_hectreas": .01, "step_nursery_water_liters": 100,
             "product_ids": [Command.create({"step_nursery_product_id": product.id, "dosis_100_lts": .25, "step_nursery_actual_qty": .3})],
         }
+        self.env["stock.quant"]._update_available_quantity(product, order.production_id.location_src_id, 1)
         app = self.env["step.agriculture.application"].create(values)
         app.action_nursery_execute_foliar()
         app.action_nursery_execute_foliar()
@@ -1013,6 +1062,41 @@ class TestNursery(TransactionCase):
         book.action_export()
         with ZipFile(BytesIO(base64.b64decode(book.file_data))) as archive:
             self.assertIn(b"QA Aplicador", archive.read("xl/sharedStrings.xml"))
+        # The pump capacity is a reference. Coverage follows measured water,
+        # and the selected dose can be replaced by the operator's actual total.
+        room = self.env["stock.location"].create({
+            "name": "QA Insumos bomba", "company_id": self.company.id, "usage": "internal",
+            "location_id": order.production_id.location_src_id.location_id.id,
+        })
+        self.env["stock.quant"]._update_available_quantity(product, room, 2)
+        spray = self.env["step.agriculture.application"].create({
+            **values, "name": "QA Bomba 500", "step_nursery_spray_capacity": 500,
+            "step_nursery_water_liters": 200, "step_nursery_sprayed_trays": 2500,
+            "product_ids": [Command.create({"step_nursery_product_id": product.id, "dosis_100_lts": .25,
+                                            "step_nursery_use_dose": True, "step_nursery_source_id": room.id})],
+        })
+        self.assertAlmostEqual(spray.step_nursery_liters_per_thousand, 80)
+        self.assertAlmostEqual(spray.product_ids.step_nursery_dose_qty, .5)
+        self.assertAlmostEqual(spray.product_ids.step_nursery_per_thousand, .2)
+        spray.write({"step_nursery_water_liters": 100, "step_nursery_sprayed_trays": 1760})
+        self.assertAlmostEqual(spray.product_ids.step_nursery_dose_qty, .25)
+        self.assertAlmostEqual(spray.step_nursery_liters_per_thousand, 100000 / 1760, places=3)
+        spray.step_nursery_sprayed_trays = -1
+        with self.assertRaises(ValidationError):
+            spray.action_nursery_execute_foliar()
+        spray.write({"step_nursery_water_liters": 200, "step_nursery_sprayed_trays": 2500})
+        spray.action_nursery_execute_foliar()
+        spray.action_nursery_execute_foliar()
+        self.assertEqual(len(spray.step_nursery_material_move_ids), 1)
+        self.assertEqual(spray.step_nursery_material_move_ids.move_line_ids.location_id, room)
+        self.assertAlmostEqual(spray.step_nursery_material_move_ids.quantity, .5)
+        self.assertAlmostEqual(spray.product_ids.step_nursery_actual_qty, .5)
+        headers, rows = book._foliar_data()
+        record = next(dict(zip(headers, row)) for row in rows if row[headers.index("Referencia")] == spray.name)
+        self.assertEqual(record["Bandejas cubiertas"], 2500)
+        self.assertEqual(record["Capacidad del equipo (L)"], 500)
+        self.assertEqual(record["Cantidad producto total"], .5)
+        self.assertEqual(record["Base de consumo"], "Dosis confirmada")
 
     def test_fertigation_uses_native_ots_locations_and_proportional_consumption(self):
         center = self.env["mrp.workcenter"].create({"name": "QA Fertirriego", "company_id": self.company.id})
@@ -1064,6 +1148,7 @@ class TestNursery(TransactionCase):
         })
         self.assertTrue(all(order.step_nursery_fertigation_stage for order in orders))
         self.assertEqual(irrigation.step_nursery_liters, 1000)
+        self.env["stock.quant"]._update_available_quantity(fertilizer, orders[0].production_id.location_src_id, 2.5)
         irrigation.action_nursery_execute_irrigation()
         irrigation.action_nursery_execute_irrigation()
         self.assertEqual(irrigation.state, "status2")

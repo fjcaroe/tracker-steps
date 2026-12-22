@@ -101,4 +101,6 @@
     <menuitem id="menu_nursery_application_average" name="Costo de aplicaciones por temporada"
               parent="menu_nursery_costs" action="action_nursery_application_average"
               groups="group_nursery_operator" sequence="16"/>
+    <menuitem id="menu_eco_application_average" name="Costo de aplicaciones por temporada" parent="menu_eco_grow"
+              action="action_nursery_application_average" groups="group_nursery_operator" sequence="12"/>
 </odoo>

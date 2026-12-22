@@ -89,6 +89,23 @@ class TestIrrigationBalance(TransactionCase):
         self.assertEqual(self._balance(date_from=applied).applied_qty, 0)
         self.assertEqual(self._balance(date_to=applied).applied_qty, 1)
 
+    def test_registered_usage_stays_in_original_period_after_closing(self):
+        applied = fields.Datetime.now() - timedelta(hours=1)
+        for method in ("pump", "irrigation"):
+            self._move(self.room, self.production, 1, step_nursery_manual_method=method,
+                       step_nursery_manual_at=applied)
+        balance = self._balance(date_to=applied)
+        self.assertEqual(balance.applied_qty, 2)
+        self.assertEqual(balance.pending_qty, 2)
+        self.assertEqual(balance.difference, 0)
+        balance.line_ids.move_id._action_done()
+        posted = self._balance()
+        self.assertEqual(posted.applied_qty, 2)
+        self.assertEqual(posted.outgoing_qty, 0)
+        self.assertEqual(posted.pending_qty, 0)
+        self.assertEqual(posted.difference, 0)
+        self.assertFalse(self._balance(date_from=applied).line_ids)
+
     def test_inventory_adjustments_are_separate_from_other_exits(self):
         self._move(self.adjustment, self.room, 3, is_inventory=True)._action_done()
         self._move(self.room, self.adjustment, 1, is_inventory=True)._action_done()

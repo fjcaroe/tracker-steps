@@ -38,7 +38,8 @@
                     </group>
                 </group>
                 <p class="text-muted">Se incluyen los movimientos posteriores al conteo inicial y hasta la hora del
-                    conteo final, inclusive. En fertirriego se usa la hora de aplicación, aunque la fabricación se cierre después.</p>
+                    conteo final, inclusive. Se usa la hora del riego, del término de la aplicación o del registro manual en la OT,
+                    aunque la fabricación se cierre después.</p>
                 <div class="d-flex gap-2 align-items-center">
                     <field name="confirmed" class="mb-0"/>
                     <label for="confirmed" class="mb-0"/>
@@ -57,7 +58,7 @@
                             <field name="adjustment_out"/>
                         </group>
                     </group>
-                    <p class="text-muted">Diferencia = inicial + entradas − otras salidas − final − fertirriego registrado.</p>
+                    <p class="text-muted">Diferencia = inicial + entradas − otras salidas − final − aplicaciones registradas.</p>
                     <div class="alert alert-warning" role="alert" invisible="not adjustment_in and not adjustment_out">
                         Hay ajustes de inventario en el período. Se muestran aparte y requieren revisión.
                     </div>

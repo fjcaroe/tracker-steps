@@ -2,7 +2,10 @@ from math import isfinite
 
 from odoo import _, api, Command, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import float_compare
+from odoo.tools import float_compare, float_round
+
+
+APPLICATION_METHODS = [("irrigation", "Riego"), ("pump", "Aplicación con bomba")]
 
 
 class ProductTemplate(models.Model):
@@ -90,9 +93,9 @@ class NurseryWorkorder(models.Model):
         self.check_access("write")
         self._check_nursery_component_open()
         return {
-            "type": "ir.actions.act_window", "name": _("Registrar componente"),
+            "type": "ir.actions.act_window", "name": _("Registrar consumo real"),
             "res_model": "step.nursery.component.register", "view_mode": "form", "target": "new",
-            "context": {"default_workorder_id": self.id},
+            "context": {"default_workorder_id": self.id, "default_parent_production_id": self.production_id.id},
         }
 
     def _check_nursery_component_open(self):
@@ -331,13 +334,38 @@ class NurseryComponentRegister(models.TransientModel):
     _name = "step.nursery.component.register"
     _description = "Registro de componente de la OT"
 
-    workorder_id = fields.Many2one("mrp.workorder", required=True, readonly=True)
+    parent_production_id = fields.Many2one("mrp.production", string="Fabricación", readonly=True)
+    workorder_id = fields.Many2one("mrp.workorder", string="Orden de trabajo", required=True)
     company_id = fields.Many2one(related="workorder_id.company_id")
     component_id = fields.Many2one("stock.move", string="Componente pendiente")
     product_id = fields.Many2one("product.product", string="Producto", required=True)
     uom_id = fields.Many2one(related="product_id.uom_id", string="UdM")
     quantity = fields.Float(string="Cantidad real", required=True, digits="Product Unit of Measure")
     registered_move_id = fields.Many2one("stock.move", readonly=True, copy=False)
+    method = fields.Selection([("component", "Componente habitual")] + APPLICATION_METHODS,
+                              string="Uso del insumo", default="component", required=True)
+    source_id = fields.Many2one("stock.location", string="Origen del insumo")
+    tank_id = fields.Many2one(related="source_id.step_nursery_tank_id", string="Estanque")
+    tracking = fields.Selection(related="product_id.tracking")
+    lot_id = fields.Many2one("stock.lot", string="Lote del insumo")
+
+    @api.onchange("workorder_id")
+    def _onchange_workorder(self):
+        self.component_id = False
+        self.product_id = False
+        self.quantity = 0
+        self.source_id = False
+        self.lot_id = False
+
+    @api.onchange("method")
+    def _onchange_method(self):
+        if self.method == "component":
+            self.source_id = False
+            self.lot_id = False
+
+    @api.onchange("product_id")
+    def _onchange_insumo(self):
+        self.lot_id = False
 
     @api.onchange("component_id")
     def _onchange_component(self):
@@ -345,6 +373,21 @@ class NurseryComponentRegister(models.TransientModel):
             self.product_id = self.component_id.product_id
             self.quantity = self.component_id.product_uom._compute_quantity(
                 self.component_id.quantity or self.component_id.product_uom_qty, self.product_id.uom_id)
+
+    def _check_application(self):
+        product, source, lot = self.product_id, self.source_id, self.lot_id
+        if not product.is_bpa or not product.is_storable or product.categ_id.step_nursery_consigned_seed:
+            raise ValidationError(_("Seleccione un insumo BPA con control de existencias y sin custodia."))
+        if not source or source.usage != "internal" or not source.active or source.company_id != self.company_id:
+            raise ValidationError(_("Indique el origen interno del insumo en la empresa de la OT."))
+        source.check_access("read")
+        if lot:
+            lot.check_access("read")
+        if (bool(lot) != (product.tracking != "none") or
+                (lot and (lot.product_id != product or lot.company_id != self.company_id))):
+            raise ValidationError(_("El lote debe corresponder al insumo y a la empresa de la OT."))
+        if abs(self.quantity - float_round(self.quantity, precision_rounding=product.uom_id.rounding)) > 1e-8:
+            raise ValidationError(_("Revise la precisión de la cantidad en la unidad del producto."))
 
     def action_register(self):
         self.ensure_one()
@@ -362,6 +405,9 @@ class NurseryComponentRegister(models.TransientModel):
         production.invalidate_recordset()
         order.invalidate_recordset()
         order._check_nursery_component_open()
+        if ((self.parent_production_id and production != self.parent_production_id)
+                or order.company_id != self.env.company):
+            raise ValidationError(_("La OT debe pertenecer a la fabricación seleccionada y a la empresa activa."))
         product = self.product_id
         if (not product.active or product.type != "consu" or product == production.product_id
                 or (product.company_id and product.company_id != order.company_id)
@@ -369,6 +415,14 @@ class NurseryComponentRegister(models.TransientModel):
                 or float_compare(self.quantity, 0, precision_rounding=product.uom_id.rounding) <= 0):
             raise ValidationError(_("Seleccione un componente válido de la empresa y una cantidad positiva."))
         move = self.component_id
+        if self.method in ("irrigation", "pump"):
+            self._check_application()
+            self.registered_move_id = order._nursery_register_bpa_material(
+                product, self.lot_id, self.quantity,
+                {"step_nursery_manual_method": self.method, "step_nursery_manual_at": fields.Datetime.now()},
+                source=self.source_id, component=move,
+            )
+            return {"type": "ir.actions.act_window_close"}
         if move:
             if move not in order._step_offline_components() or move.product_id != product:
                 raise ValidationError(_("Seleccione un componente pendiente de esta OT."))
@@ -394,6 +448,22 @@ class NurseryComponentRegister(models.TransientModel):
 class NurseryOutputStockMove(models.Model):
     _inherit = "stock.move"
 
+    step_nursery_manual_method = fields.Selection(
+        APPLICATION_METHODS, string="Vía de consumo manual", readonly=True, copy=False,
+    )
+    step_nursery_manual_at = fields.Datetime(string="Registro en OT", readonly=True, copy=False)
+    step_nursery_tank_id = fields.Many2one(related="location_id.step_nursery_tank_id", string="Estanque de origen")
+
+    def _nursery_reserve_source(self, quantity, source, lot, *, exact=True):
+        """Reserve company stock in the product's unit and in this exact location."""
+        self.ensure_one()
+        reserved = self._update_reserved_quantity(quantity, source, lot_id=lot or None, strict=exact)
+        if (float_compare(reserved, quantity, precision_rounding=self.product_id.uom_id.rounding)
+                or any((exact and line.location_id != source) or line.lot_id != lot or line.owner_id
+                       for line in self.move_line_ids.filtered("quantity"))):
+            raise UserError(_("No hay suficiente existencia libre de %s en la ubicación y lote indicados.")
+                            % self.product_id.display_name)
+
     step_nursery_output_event_id = fields.Many2one(
         "step.nursery.event", string="Producción intermedia de origen", copy=False, check_company=True,
         ondelete="restrict", index=True,
@@ -402,6 +472,24 @@ class NurseryOutputStockMove(models.Model):
 
 class NurseryOutputProduction(models.Model):
     _inherit = "mrp.production"
+
+    def action_nursery_register_component(self):
+        self.ensure_one()
+        self.check_access("write")
+        if self.company_id != self.env.company or not self.step_is_nursery_manufacturing or self.state not in (
+                "confirmed", "progress", "to_close"):
+            raise UserError(_("Seleccione una fabricación abierta de vivero de la empresa activa."))
+        orders = self.workorder_ids.filtered(lambda order: order.state not in ("done", "cancel"))
+        if not orders:
+            raise UserError(_("No hay órdenes de trabajo abiertas para registrar consumos."))
+        context = {"default_parent_production_id": self.id}
+        if len(orders) == 1:
+            context["default_workorder_id"] = orders.id
+        return {
+            "type": "ir.actions.act_window", "name": _("Registrar consumo real"),
+            "res_model": "step.nursery.component.register", "view_mode": "form", "target": "new",
+            "context": context,
+        }
 
     def _step_nursery_unallocated_consumption(self):
         return self.move_raw_ids.filtered(lambda move: move.state == "done" and move.step_nursery_output_event_id

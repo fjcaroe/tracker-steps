@@ -70,7 +70,7 @@
     <menuitem id="menu_nursery_crew_time" name="Horas por cuadrilla" parent="menu_nursery_operations"
               action="action_nursery_crew_time" groups="group_nursery_operator" sequence="23"/>
     <menuitem id="menu_eco_crew_time" name="Horas por cuadrilla" parent="menu_eco_grow"
-              action="action_nursery_crew_time" groups="group_nursery_operator" sequence="6"/>
+              action="action_nursery_crew_time" groups="group_nursery_operator" sequence="10"/>
 
     <record id="view_nursery_workorder_crew_time" model="ir.ui.view">
         <field name="name">mrp.workorder.form.nursery.crew.time</field>

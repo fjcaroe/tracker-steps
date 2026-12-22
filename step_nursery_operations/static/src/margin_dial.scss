@@ -1,0 +1,45 @@
+.o_field_widget.o_field_nursery_margin_dial {
+    display: block;
+    width: 100%;
+}
+.o_nursery_margin_dial {
+    --dial-ink: #087252;
+    &.is-below { --dial-ink: #a3570c; }
+    &.is-loss { --dial-ink: #af343a; }
+    color: #193c30;
+    display: grid;
+    grid-template-columns: minmax(115px, 190px) 1fr minmax(170px, 1fr);
+    align-items: center;
+    gap: 20px;
+    padding: 18px 24px;
+    margin: 0 0 20px;
+    border: 1px solid #d6e6dc;
+    border-radius: 16px;
+    background: linear-gradient(115deg, #e9f5ec, #f7fbf5);
+    font-variant-numeric: tabular-nums;
+    .o_dial_graph {
+        color: var(--dial-ink);
+        svg { display: block; width: 100%; }
+    }
+    .o_dial_reading {
+        display: grid;
+        gap: 3px;
+        span { font-size: 13px; font-weight: 600; }
+        strong { font-size: clamp(24px, 3vw, 36px); line-height: 1.14; overflow-wrap: anywhere; }
+        b { color: var(--dial-ink); font-size: 13px; }
+    }
+    dl {
+        border-left: 1px solid #cdded3;
+        padding-left: 18px;
+        margin: 0;
+        div { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; line-height: 1.9; }
+        dt { font-size: 13px; color: #456353; font-weight: 500; }
+        dd { margin: 0; font-weight: 650; }
+    }
+    @media (max-width: 720px) {
+        grid-template-columns: minmax(74px, 38%) minmax(0, 1fr);
+        gap: 12px;
+        padding: 14px;
+        dl { grid-column: 1 / -1; border-left: 0; padding: 8px 0 0; border-top: 1px solid #cdded3; }
+    }
+}

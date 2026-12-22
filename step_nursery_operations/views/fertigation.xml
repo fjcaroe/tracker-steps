@@ -113,6 +113,7 @@
                             <field name="step_nursery_product_id" required="1" domain="[('is_bpa','=',True),('type','=','consu'),('company_id','in',[False,parent.company_id])]" options="{'no_create': True}"/>
                             <field name="step_nursery_tracking" column_invisible="1"/><field name="step_nursery_lot_id" required="step_nursery_tracking != 'none'" domain="[('product_id','=',step_nursery_product_id),('company_id','=',parent.company_id)]" options="{'no_create': True}"/>
                             <field name="step_nursery_source_id" domain="[('usage','=','internal'),('company_id','=',parent.company_id)]" options="{'no_create': True}"/>
+                            <field name="step_nursery_tank_id" optional="show"/>
                             <field name="step_nursery_by_quantity"/>
                             <field name="dosis_x_1000_lt" string="Dosis por 1.000 L" required="not step_nursery_by_quantity" invisible="step_nursery_by_quantity"/>
                             <field name="step_nursery_measured_qty" required="step_nursery_by_quantity" invisible="not step_nursery_by_quantity"/>

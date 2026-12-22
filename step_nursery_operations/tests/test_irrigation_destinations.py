@@ -81,7 +81,7 @@ class TestIrrigationDestinations(TransactionCase):
         self.assertEqual(self.app.state, "status1")
         self.assertFalse(self.app.schedule_ids)
         farm = self.env["step.fundo"].create({"name": "QA Fundo de riego"})
-        tank = self.env["step.machinery.implement"].create({"name": "QA Estanque", "fundo_id": farm.id})
+        tank = self.env["step.machinery.implement"].create({"name": "QA Estanque", "fundo_id": farm.id, "is_bpa": True})
         self.app.write({"step_nursery_prep_room_id": False, "estanque_riego_id": tank.id, "litros_mezcla": 100})
         self.assertFalse(self.app.water_ids)
         with self.assertRaises(ValidationError):

@@ -26,7 +26,7 @@ class NurseryIrrigationBalance(models.TransientModel):
 
     incoming_qty = fields.Float(string="Entradas", compute="_compute_balance", digits="Product Unit of Measure")
     outgoing_qty = fields.Float(string="Otras salidas", compute="_compute_balance", digits="Product Unit of Measure")
-    applied_qty = fields.Float(string="Fertirriego registrado", compute="_compute_balance", digits="Product Unit of Measure")
+    applied_qty = fields.Float(string="Aplicaciones registradas", compute="_compute_balance", digits="Product Unit of Measure")
     pending_qty = fields.Float(string="De lo registrado, sin cierre de inventario", compute="_compute_balance",
                                digits="Product Unit of Measure")
     adjustment_in = fields.Float(string="Ajustes de entrada", compute="_compute_balance", digits="Product Unit of Measure")
@@ -75,9 +75,14 @@ class NurseryIrrigationBalance(models.TransientModel):
         # Use the application time for both picked and posted materials. Closing
         # the MO later must not move the consumption to a second count period.
         irrigation = "move_id.step_nursery_irrigation_id"
+        foliar = "move_id.step_nursery_foliar_id"
+        method = "move_id.step_nursery_manual_method"
         ordinary = [
-            (irrigation, "=", False), ("state", "=", "done"),
+            (irrigation, "=", False), (foliar, "=", False), (method, "=", False), ("state", "=", "done"),
             ("date", ">", self.date_from), ("date", "<=", self.date_to),
+        ]
+        consumed = [
+            "|", ("state", "=", "done"), "&", ("state", "not in", ["draft", "cancel", "done"]), ("picked", "=", True),
         ]
         applied = [
             (irrigation + ".company_id", "=", self.company_id.id),
@@ -85,9 +90,21 @@ class NurseryIrrigationBalance(models.TransientModel):
             (irrigation + ".state", "in", ["status2", "status3"]),
             (irrigation + ".step_nursery_applied_at", ">", self.date_from),
             (irrigation + ".step_nursery_applied_at", "<=", self.date_to),
-            "|", ("state", "=", "done"), "&", ("state", "not in", ["draft", "cancel", "done"]), ("picked", "=", True),
         ]
-        lines = self.env["stock.move.line"].search(expression.AND([scope, expression.OR([ordinary, applied])]))
+        sprayed = [
+            (foliar + ".company_id", "=", self.company_id.id),
+            (foliar + ".step_nursery_foliar", "=", True),
+            (foliar + ".state", "in", ["status2", "status3", "Contabilizado"]),
+            (foliar + ".step_nursery_finished_at", ">", self.date_from),
+            (foliar + ".step_nursery_finished_at", "<=", self.date_to),
+        ]
+        manual = [
+            (method, "in", ["irrigation", "pump"]),
+            ("move_id.step_nursery_manual_at", ">", self.date_from),
+            ("move_id.step_nursery_manual_at", "<=", self.date_to),
+        ]
+        uses = expression.AND([consumed, expression.OR([applied, sprayed, manual])])
+        lines = self.env["stock.move.line"].search(expression.AND([scope, expression.OR([ordinary, uses])]))
         return lines.filtered(lambda line: line.location_id != line.location_dest_id)
 
     @api.depends("confirmed", "company_id", "location_id", "product_id", "lot_id", "date_from", "date_to",
@@ -107,7 +124,8 @@ class NurseryIrrigationBalance(models.TransientModel):
                         adjust_out += qty
                 elif entering:
                     incoming += qty
-                elif line.move_id.step_nursery_irrigation_id:
+                elif (line.move_id.step_nursery_irrigation_id or line.move_id.step_nursery_foliar_id
+                      or line.move_id.step_nursery_manual_method):
                     applied += qty
                     if line.state != "done":
                         pending += qty

@@ -108,4 +108,6 @@
     </record>
     <menuitem id="menu_nursery_tanks" name="Estanques de riego" parent="menu_nursery_operations"
               action="action_nursery_tanks" groups="group_nursery_operator" sequence="21"/>
+    <menuitem id="menu_eco_tanks" name="Estanques de riego" parent="menu_eco_grow"
+              action="action_nursery_tanks" groups="group_nursery_operator" sequence="8"/>
 </odoo>
