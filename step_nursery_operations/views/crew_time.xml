@@ -1,0 +1,115 @@
+<odoo>
+    <record id="access_nursery_crew_time" model="ir.model.access">
+        <field name="name">Registro de horas por cuadrilla de vivero</field>
+        <field name="model_id" ref="model_step_nursery_crew_time"/>
+        <field name="group_id" ref="group_nursery_operator"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_unlink" eval="True"/>
+    </record>
+
+    <record id="view_nursery_crew_time" model="ir.ui.view">
+        <field name="name">step.nursery.crew.time.form</field>
+        <field name="model">step.nursery.crew.time</field>
+        <field name="arch" type="xml">
+            <form string="Registrar horas por cuadrilla">
+                <field name="company_id" invisible="1"/>
+                <field name="available_employee_ids" invisible="1"/>
+                <group>
+                    <field name="workorder_id" options="{'no_create': True, 'no_open': True}"
+                           domain="[('company_id','=',company_id),('production_id.step_is_nursery_manufacturing','=',True),
+                                    ('production_id.state','in',['confirmed','progress','to_close']),
+                                    ('state','not in',['done','cancel']),
+                                    '|',('allow_workorder_dependencies','=',False),
+                                        ('blocked_by_workorder_ids','not any',[('state','not in',['done','cancel'])]),
+                                    '|',('operation_id.step_nursery_requires_approval','=',False),('step_nursery_approved_by','!=',False)]"/>
+                    <field name="crew_id" placeholder="Usar personal asignado a la OT" readonly="not workorder_id"
+                           options="{'no_create': True, 'no_open': True}"
+                           domain="[('company_id','=',company_id),('state','=','progress'),('group_type','in',['propio','contratista'])]"/>
+                </group>
+                <separator string="Personas que trabajaron"/>
+                <p class="text-muted" invisible="not workorder_id">
+                    Revise la lista y quite a quienes no participaron. Si la OT tiene personal asignado,
+                    solo se muestran las personas de la cuadrilla que figuran en esa asignación.
+                </p>
+                <field name="employee_ids" widget="many2many_tags" readonly="not workorder_id"
+                       options="{'no_create': True, 'no_open': True}" domain="[('id','in',available_employee_ids)]"
+                       placeholder="Seleccione a quienes trabajaron en este intervalo"/>
+                <p class="text-warning" invisible="not workorder_id or available_employee_ids">
+                    No hay participantes disponibles. Revise la cuadrilla o las asignaciones de la OT.
+                </p>
+                <group>
+                    <group string="Intervalo trabajado">
+                        <field name="date_start"/>
+                        <field name="date_end"/>
+                        <field name="shift"/>
+                    </group>
+                    <group string="Resumen">
+                        <field name="employee_count"/>
+                        <field name="hours" widget="float_time"/>
+                        <field name="total_hours" widget="float_time"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_register" type="object" string="Registrar horas" class="btn-primary"
+                            invisible="not workorder_id or not employee_ids or not hours"/>
+                    <button special="cancel" string="Cancelar" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_nursery_crew_time" model="ir.actions.act_window">
+        <field name="name">Registrar horas por cuadrilla</field>
+        <field name="res_model">step.nursery.crew.time</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_nursery_crew_time"/>
+        <field name="target">new</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+    </record>
+    <menuitem id="menu_nursery_crew_time" name="Horas por cuadrilla" parent="menu_nursery_operations"
+              action="action_nursery_crew_time" groups="group_nursery_operator" sequence="23"/>
+    <menuitem id="menu_eco_crew_time" name="Horas por cuadrilla" parent="menu_eco_grow"
+              action="action_nursery_crew_time" groups="group_nursery_operator" sequence="6"/>
+
+    <record id="view_nursery_workorder_crew_time" model="ir.ui.view">
+        <field name="name">mrp.workorder.form.nursery.crew.time</field>
+        <field name="model">mrp.workorder</field>
+        <field name="inherit_id" ref="view_nursery_workorder_cost_detail"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='time_tracking']/button[@name='action_nursery_refresh_pending_rates']" position="before">
+                <button name="action_nursery_crew_time" type="object" string="Registrar horas por cuadrilla"
+                        icon="fa-users" class="btn-primary me-2" groups="step_nursery_operations.group_nursery_operator"
+                        invisible="not step_is_nursery_manufacturing or state in ('done','cancel') or production_state not in ('confirmed','progress','to_close')"/>
+            </xpath>
+            <xpath expr="//page[@name='time_tracking']/field[@name='time_ids']/list/field[@name='step_nursery_shift_number']" position="after">
+                <field name="step_nursery_crew_id" optional="show" column_invisible="not parent.step_is_nursery_manufacturing"
+                       groups="step_nursery_operations.group_nursery_operator" options="{'no_open': True}"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_nursery_labor_crew_list" model="ir.ui.view">
+        <field name="name">mrp.workcenter.productivity.nursery.crew.list</field>
+        <field name="model">mrp.workcenter.productivity</field>
+        <field name="inherit_id" ref="view_nursery_labor_list"/>
+        <field name="arch" type="xml">
+            <field name="employee_id" position="after">
+                <field name="step_nursery_crew_id" optional="show" groups="step_nursery_operations.group_nursery_manager"/>
+            </field>
+        </field>
+    </record>
+    <record id="view_nursery_labor_crew_search" model="ir.ui.view">
+        <field name="name">mrp.workcenter.productivity.nursery.crew.search</field>
+        <field name="model">mrp.workcenter.productivity</field>
+        <field name="inherit_id" ref="view_nursery_labor_search"/>
+        <field name="arch" type="xml">
+            <field name="employee_id" position="after">
+                <field name="step_nursery_crew_id" groups="step_nursery_operations.group_nursery_manager"/>
+            </field>
+            <filter name="by_employee" position="after">
+                <filter name="by_crew" string="Cuadrilla" context="{'group_by':'step_nursery_crew_id'}"
+                        groups="step_nursery_operations.group_nursery_manager"/>
+            </filter>
+        </field>
+    </record>
+</odoo>
