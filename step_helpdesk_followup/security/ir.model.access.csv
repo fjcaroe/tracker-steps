@@ -1,0 +1,2 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_steps_helpdesk_confirm,steps.helpdesk.confirm,model_steps_helpdesk_confirm,helpdesk.group_helpdesk_user,1,1,1,1

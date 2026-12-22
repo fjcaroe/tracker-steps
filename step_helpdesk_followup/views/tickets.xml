@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ticket_form" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.form.steps.followup</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="inherit_id" ref="helpdesk.helpdesk_ticket_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="before">
+                <group groups="helpdesk.group_helpdesk_user">
+                    <group>
+                        <field name="steps_intake"/>
+                        <field name="steps_impact"/>
+                    </group>
+                    <group>
+                        <field name="steps_review_requested"/>
+                        <field name="steps_age" invisible="not steps_age"/>
+                    </group>
+                </group>
+                <div groups="helpdesk.group_helpdesk_user" role="status" class="alert alert-warning"
+                     invisible="not steps_review_requested and (priority != '3' or user_id or close_date)">
+                    <strong invisible="user_id or priority != '3' or close_date">Urgencia sin responsable. Asigna el caso al equipo de turno.</strong>
+                    <span invisible="not steps_review_requested">Revisa el historial y los adjuntos antes de solicitar más antecedentes.</span>
+                </div>
+            </xpath>
+            <xpath expr="//sheet/notebook" position="inside">
+                <page name="steps_followup" string="Atención y evidencia" groups="helpdesk.group_helpdesk_user">
+                    <field name="close_date" invisible="1"/>
+                    <p class="text-muted">Tiempos corridos desde la creación del caso. Los campos vacíos indican que falta confirmar el registro.</p>
+                    <group>
+                        <group string="Primera respuesta humana">
+                            <field name="steps_response_at" string="Fecha y hora"/>
+                            <field name="steps_response_delay"/>
+                            <field name="steps_response_user_id"/>
+                            <field name="steps_response_channel"/>
+                            <field name="steps_response_evidence" invisible="not steps_response_at"/>
+                            <button name="action_steps_response" type="object" string="Registrar primera respuesta"
+                                    icon="fa-check" class="btn-primary" invisible="not id or steps_response_at"/>
+                        </group>
+                        <group string="Resolución verificada">
+                            <field name="steps_reopened_at" invisible="not steps_reopened_at"/>
+                            <field name="steps_resolution_at" string="Fecha y hora"/>
+                            <field name="steps_resolution_delay"/>
+                            <field name="steps_resolution_user_id"/>
+                            <field name="steps_resolution_evidence" invisible="not steps_resolution_at"/>
+                            <button name="action_steps_resolution" type="object" string="Verificar resolución"
+                                    icon="fa-check" class="btn-primary"
+                                    invisible="not steps_response_at or steps_resolution_at or steps_review_requested"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+    <record id="followup_list" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.list.steps.followup</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <list string="Seguimiento de soporte" default_order="priority desc, create_date asc, id asc"
+                  decoration-danger="priority == '3' and not close_date"
+                  decoration-bf="steps_review_requested or (not user_id and not close_date)">
+                <field name="priority" widget="priority" readonly="1"/>
+                <field name="ticket_ref" string="Caso"/>
+                <field name="name"/>
+                <field name="partner_id" optional="show"/>
+                <field name="steps_impact" optional="show"/>
+                <field name="steps_intake" optional="hide"/>
+                <field name="team_id" optional="hide"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="steps_review_requested" string="Revisión" optional="show"/>
+                <field name="stage_id"/>
+                <field name="create_date" optional="hide"/>
+                <field name="steps_age" optional="show"/>
+                <field name="steps_response_at" optional="hide"/>
+                <field name="steps_response_delay" optional="show"/>
+                <field name="steps_response_user_id" optional="hide"/>
+                <field name="steps_resolution_at" optional="hide"/>
+                <field name="steps_resolution_delay" optional="show"/>
+                <field name="steps_resolution_user_id" optional="hide"/>
+                <field name="close_date" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="followup_search" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.search.steps.followup</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="ticket_ref"/>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="team_id"/>
+                <field name="user_id"/>
+                <field name="steps_intake"/>
+                <field name="steps_impact"/>
+                <filter name="open" string="Abiertos" domain="[('close_date', '=', False)]"/>
+                <filter name="closed" string="Cerrados" domain="[('close_date', '!=', False)]"/>
+                <separator/>
+                <filter name="urgent" string="Urgentes" domain="[('priority', '=', '3')]"/>
+                <separator/>
+                <filter name="billing" string="Facturación detenida" domain="[('steps_impact', '=', 'billing')]"/>
+                <separator/>
+                <filter name="unassigned" string="Sin responsable" domain="[('user_id', '=', False)]"/>
+                <separator/>
+                <filter name="review" string="Revisión humana pendiente" domain="[('steps_review_requested', '=', True)]"/>
+                <separator/>
+                <filter name="no_response" string="Sin respuesta confirmada" domain="[('steps_response_at', '=', False)]"/>
+                <separator/>
+                <filter name="no_resolution" string="Sin resolución verificada" domain="[('steps_resolution_at', '=', False)]"/>
+                <separator/>
+                <filter name="created" string="Creación" date="create_date"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="by_team" string="Equipo" context="{'group_by': 'team_id'}"/>
+                    <filter name="by_user" string="Responsable" context="{'group_by': 'user_id'}"/>
+                    <filter name="by_channel" string="Canal" context="{'group_by': 'steps_intake'}"/>
+                    <filter name="by_impact" string="Impacto" context="{'group_by': 'steps_impact'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="followup_chart" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.graph.steps.followup</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="priority">90</field>
+        <field name="arch" type="xml">
+            <graph type="bar" string="Tickets por equipo y prioridad" stacked="1">
+                <field name="team_id"/>
+                <field name="priority"/>
+            </graph>
+        </field>
+    </record>
+    <record id="action_followup" model="ir.actions.act_window">
+        <field name="name">Seguimiento de soporte</field>
+        <field name="res_model">helpdesk.ticket</field>
+        <field name="view_mode">list,graph,form</field>
+        <field name="search_view_id" ref="followup_search"/>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No hay tickets para esta selección.</p>
+            <p>Si recibiste un aviso por teléfono, busca primero el caso por cliente o número para evitar duplicados.</p>
+        </field>
+    </record>
+    <record id="action_list" model="ir.actions.act_window.view">
+        <field name="sequence">1</field>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="followup_list"/>
+        <field name="act_window_id" ref="action_followup"/>
+    </record>
+    <record id="action_graph" model="ir.actions.act_window.view">
+        <field name="sequence">2</field>
+        <field name="view_mode">graph</field>
+        <field name="view_id" ref="followup_chart"/>
+        <field name="act_window_id" ref="action_followup"/>
+    </record>
+    <menuitem id="menu_followup" name="Seguimiento de soporte" parent="helpdesk.menu_helpdesk_root"
+              groups="helpdesk.group_helpdesk_user" action="action_followup" sequence="25"/>
+</odoo>

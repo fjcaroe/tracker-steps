@@ -67,6 +67,7 @@ class TestHelpdeskFollowup(TransactionCase):
         for ticket, impact in zip(tickets[2:], ("billing", "outage")):
             ticket.write({"steps_impact": impact, "steps_review_requested": True})
             self.assertEqual(ticket.priority, "3")
+            self._reject(ticket.write, {"priority": "1"})
             self.assertTrue(ticket.steps_review_requested)
             self.assertFalse(ticket.steps_response_at)
             self.assertFalse(ticket.steps_resolution_at)
@@ -158,9 +159,20 @@ class TestHelpdeskFollowup(TransactionCase):
             self.assertEqual(ticket.steps_response_user_id, self.agent)
             self.assertEqual(ticket.steps_response_channel, "phone")
             self.assertEqual(ticket.steps_response_evidence, answer)
+            self.assertTrue(ticket.steps_review_requested)
+            self.assertFalse(ticket.steps_resolution_delay)
+            self.assertEqual(ticket.steps_response_delay, "5 min")
+            history = ticket.message_ids.filtered(lambda msg: fix in (msg.body or ""))
+            self.assertTrue(history)
+            self.assertTrue(all(msg.subtype_id.internal for msg in history))
+            self._reject(self._confirm, ticket, self.agent, "resolution", occurred_at=later)
+            ticket.write({"steps_review_requested": False})
+            self.assertEqual(ticket.steps_reopened_at, later)
+            self._reject(self._confirm, ticket, self.agent, "resolution", occurred_at=resolution)
             self._reject(self._confirm, ticket, self.agent, occurred_at=later)
             self._confirm(ticket, self.agent, "resolution", occurred_at=later, evidence="Retest aprobado.")
             self.assertEqual(ticket.steps_resolution_user_id, self.agent)
+            self.assertEqual(ticket.steps_resolution_delay, "2 h 00 min")
             self.assertEqual(ticket.steps_response_at, response)
             self.assertEqual(ticket.stage_id, self.open_stage)
 
@@ -168,6 +180,7 @@ class TestHelpdeskFollowup(TransactionCase):
         ticket = self._ticket()
         stamp = ticket.create_date.replace(microsecond=0) + timedelta(minutes=1)
         protected = {
+            "steps_reopened_at": stamp,
             "steps_response_at": stamp, "steps_response_user_id": self.manager.id,
             "steps_response_channel": "portal", "steps_response_evidence": "Respuesta manual",
             "steps_resolution_at": stamp, "steps_resolution_user_id": self.manager.id,
