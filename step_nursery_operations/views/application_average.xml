@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="access_nursery_application_average" model="ir.model.access">
+        <field name="name">Costo de aplicaciones por temporada</field>
+        <field name="model_id" ref="model_step_nursery_application_average"/>
+        <field name="group_id" ref="group_nursery_operator"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_write" eval="True"/>
+        <field name="perm_unlink" eval="False"/>
+    </record>
+    <record id="view_nursery_application_average_form" model="ir.ui.view">
+        <field name="name">step.nursery.application.average.form</field>
+        <field name="model">step.nursery.application.average</field>
+        <field name="arch" type="xml">
+            <form string="Costo de aplicaciones por temporada" class="o_step_nursery_document">
+                <field name="ready" invisible="1"/>
+                <p>El costo por planta divide el gasto en fertilizantes y químicos aplicados por las plantas
+                    buenas de la temporada. La estimación sirve para presupuestar y no modifica la contabilidad.</p>
+                <group>
+                    <group>
+                        <field name="company_id" options="{'no_open': True}"/>
+                        <field name="currency_id" options="{'no_open': True}"/>
+                    </group>
+                    <group>
+                        <field name="source" widget="radio"/>
+                        <field name="season_id" invisible="source != 'odoo'" required="source == 'odoo'"
+                               domain="[('company_id', 'in', [False, company_id])]"
+                               options="{'no_create': True, 'no_open': True}"/>
+                    </group>
+                </group>
+                <div invisible="source != 'history'">
+                    <div class="alert alert-info" role="status">
+                        <strong>Referencia manual.</strong> Ingresa el gasto total y las plantas buenas de un mismo
+                        período histórico. Estos valores se usan por separado de los registros de Odoo.
+                    </div>
+                    <group>
+                        <group><field name="historical_cost"/></group>
+                        <group><field name="historical_plants"/></group>
+                    </group>
+                    <p invisible="ready" class="text-muted">Ingresa ambos totales mayores que cero para calcular la referencia.</p>
+                </div>
+                <div invisible="source != 'odoo' or not season_id">
+                    <group>
+                        <group string="Producción de la temporada">
+                            <field name="order_count"/>
+                            <field name="covered_count"/>
+                            <field name="untreated_count"/>
+                            <field name="open_count"/>
+                            <field name="good_plants" class="fw-bold"/>
+                        </group>
+                        <group string="Consumos valorizados">
+                            <field name="move_count"/>
+                            <field name="unvalued_count"/>
+                            <field name="irrigation_cost"/>
+                            <field name="pump_cost"/>
+                            <field name="total_cost" string="Total valorizado" class="fw-bold"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">Se incluyen las órdenes cerradas de planes de esta temporada,
+                        también las que no registran aplicaciones. Solo se suman consumos realizados y valorizados
+                        en inventario. Se excluyen los traslados y las órdenes abiertas.</p>
+                    <div class="alert alert-warning" role="alert" invisible="ready">
+                        <strong>Sin referencia verificable.</strong>
+                        <div invisible="order_count">No hay órdenes cerradas para la temporada seleccionada.</div>
+                        <div invisible="not order_count or covered_count == order_count">
+                            Hay órdenes sin una cantidad válida de plantas buenas. Revisa la temporada, el lote y
+                            las mermas. Las bandejas no se consideran plantas.
+                        </div>
+                        <div invisible="not order_count or move_count">No hay consumos de aplicaciones registrados.</div>
+                        <div invisible="not unvalued_count">Hay consumos sin costo positivo de inventario. Se excluyen los precios de catálogo.</div>
+                    </div>
+                </div>
+                <group string="Referencia para el presupuesto">
+                    <group>
+                        <field name="budget_plants"/>
+                    </group>
+                    <group invisible="not ready">
+                        <field name="cost_per_plant" class="fw-bold"/>
+                        <field name="estimate" invisible="not budget_plants" class="fw-bold text-success"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_open_consumption" string="Ver consumos" type="object"
+                            class="btn-primary" invisible="source != 'odoo' or not move_count"/>
+                    <button name="action_open_orders" string="Ver órdenes cerradas" type="object"
+                            class="btn-secondary" invisible="source != 'odoo' or not order_count"/>
+                    <button string="Cerrar" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_nursery_application_average" model="ir.actions.act_window">
+        <field name="name">Costo de aplicaciones por temporada</field>
+        <field name="res_model">step.nursery.application.average</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_nursery_application_average_form"/>
+        <field name="target">new</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+    </record>
+    <menuitem id="menu_nursery_application_average" name="Costo de aplicaciones por temporada"
+              parent="menu_nursery_costs" action="action_nursery_application_average"
+              groups="group_nursery_operator" sequence="16"/>
+</odoo>
