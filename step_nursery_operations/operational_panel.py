@@ -133,6 +133,20 @@ class NurseryOperationalPanel(models.TransientModel):
     date_to = fields.Date(string="Hasta", readonly=True)
     panel = fields.Html(readonly=True, string="Indicadores")
 
+    @api.onchange("period")
+    def _onchange_initial_week(self):
+        """Render the first week on opening the form, without persisting a transient."""
+        if (self._origin or self.period != "week" or self.panel
+                or not self.company_id.step_nursery_company
+                or not self.env.user.has_group("step_nursery_operations.group_nursery_operator")):
+            return
+        self.filter_date_from, self.filter_date_to = self._filter_dates()
+        try:
+            self.update(self._panel_values())
+        except AccessError:
+            # Keep the filters available even if this broad query is restricted.
+            self.panel = False
+
     def _period_dates(self):
         self.ensure_one()
         today = fields.Date.context_today(self)
@@ -226,7 +240,23 @@ class NurseryOperationalPanel(models.TransientModel):
                 return f"{formatLang(self.env, number * 100, digits=2)} %"
             return " ".join(part for part in (formatLang(self.env, number, digits=2), unit) if part)
 
-        return {"label": label, "value": display(value), "detail": detail, "standard": display(standard)}
+        # Percentages use 0–100%. Other bars share a scale within their row.
+        # Out-of-range rates and signed results stay visible as text.
+        actual_width = standard_width = None
+        if value is not None and value >= 0:
+            if unit == "%":
+                if value <= 1 and (standard is None or 0 <= standard <= 1):
+                    actual_width = 100 * value
+                    standard_width = 100 * standard if standard is not None else None
+            elif standard is not None and standard >= 0 and max(value, standard):
+                scale = max(value, standard)
+                actual_width = 100 * value / scale
+                standard_width = 100 * standard / scale
+        return {
+            "label": label, "value": display(value), "detail": detail, "standard": display(standard),
+            "actual_width": actual_width, "standard_width": standard_width,
+            "negative": value is not None and value < 0,
+        }
 
     def _sowing_metrics(self, orders, start, stop, first, last):
         sowing = orders.workorder_ids.filtered(lambda order: order.step_nursery_kpi_stage == "sow")
@@ -295,9 +325,9 @@ class NurseryOperationalPanel(models.TransientModel):
             planned = committed[week]
             available = capacity - planned if capacity else None
             weekly.extend([
-                self._row(_("Producción comprometida por semana"), planned, _("bandejas"), detail=label),
-                self._row(_("Producción disponible por semana"), available, _("bandejas"), detail=label),
-                self._row(_("Producción disponible por semana (%)"), ratio(available, capacity), "%", detail=label),
+                dict(self._row(_("Producción comprometida"), planned, _("bandejas")), week=label),
+                self._row(_("Producción disponible"), available, _("bandejas")),
+                self._row(_("Disponibilidad"), ratio(available, capacity), "%"),
             ])
         try:
             delivery_days = self._delivery_days(plans, start, stop)
@@ -612,7 +642,7 @@ class NurseryOperationalPanel(models.TransientModel):
                 result[stage][1] += total
         return result, mortality
 
-    def action_refresh(self):
+    def _panel_values(self):
         self.ensure_one()
         if self.company_id != self.env.company or not self.company_id.step_nursery_company:
             raise AccessError(_("Seleccione una empresa de vivero autorizada para consultar el panel."))
@@ -632,15 +662,27 @@ class NurseryOperationalPanel(models.TransientModel):
                           detail=_("Bandejas registradas en Ocupación respecto de la capacidad por día.")),
                 self._row(_("Utilización de cámara de germinación"),
                           self._location_rate(plans, first, last, "chamber_id"), "%"),
-            ], True),
-            (_("Planificación"), self._planning(plans, start, stop, first, last), False),
-            (_("Consumo de materia prima"), self._material_rows(orders, start, stop), True),
-            (_("Costos"), self._cost_rows(plans, orders, start, stop), True),
-            (_("Calidad"), self._quality(plans, orders, start, stop), True),
+            ], True, "leaf"),
+            (_("Planificación"), self._planning(plans, start, stop, first, last), False, "calendar"),
+            (_("Consumo de materia prima"), self._material_rows(orders, start, stop), True, "cubes"),
+            (_("Costos"), self._cost_rows(plans, orders, start, stop), True, "calculator"),
+            (_("Calidad"), self._quality(plans, orders, start, stop), True, "check-square-o"),
         ]
-        self.write({"date_from": first, "date_to": last, "panel": self.env["ir.qweb"]._render(
-            "step_nursery_operations.nursery_operational_panel_tables", {"sections": sections},
-        )})
+        report = self.env["ir.qweb"]._render(
+            "step_nursery_operations.nursery_operational_panel_tables",
+            {
+                "sections": sections,
+                "dates": (format_date(self.env, first), format_date(self.env, last)),
+                "filters": [item.display_name for item in (
+                    self.season_id if self.period == "season" else False,
+                    self.greenhouse_id, self.species_id, self.partner_id, self.production_id,
+                ) if item],
+            },
+        )
+        return {"date_from": first, "date_to": last, "panel": report}
+
+    def action_refresh(self):
+        self.write(self._panel_values())
         return self._panel_action()
 
     def _panel_action(self):

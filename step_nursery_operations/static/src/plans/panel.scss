@@ -1,45 +1,427 @@
 .o_step_nursery_panel {
+    $pine: #133f34;
+    $jade: #118264;
+    $mint: #e0f4eb;
+    $ink: #203b33;
+    $muted: #566e66;
+    $border: #dce8e1;
+    $paper: #f4f7f5;
+
+    .o_form_sheet_bg,
     .o_form_sheet {
-        max-width: 1520px;
+        background: $paper;
     }
 
-    .o_step_nursery_panel_banner {
-        margin-bottom: 1.25rem;
-        padding: clamp(1rem, 2vw, 1.75rem);
-        border-radius: 1rem;
-        background: linear-gradient(115deg, #123c31, #225d47);
-        color: #fff;
+    .o_form_sheet {
+        max-width: 1520px;
+        border: 0;
+        box-shadow: none;
+        padding: clamp(.75rem, 2vw, 1.75rem);
+    }
+
+    .o_step_nursery_panel_banner,
+    .o_step_nursery_panel_empty,
+    .o_step_nursery_card {
+        border: 1px solid $border;
+        border-radius: 14px;
+        background: #fff;
+        color: $ink;
+        box-shadow: 0 3px 10px rgba(19, 63, 52, .035);
+    }
+
+    .o_step_nursery_panel_heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 1.3rem clamp(1rem, 2vw, 1.75rem);
+        border-radius: 13px 13px 0 0;
+        background: radial-gradient(ellipse at 80% 120%, #1a775d, transparent 60%), $pine;
+
+        > div:first-child > span {
+            color: #b8e9d6;
+            font-weight: 600;
+            font-size: .82rem;
+            text-transform: uppercase;
+            letter-spacing: .1em;
+        }
 
         h1 {
-            margin-bottom: .9rem;
-            font-size: clamp(1.45rem, 3vw, 2.1rem);
+            margin: .25rem 0 0;
+            color: #fff;
+            font-size: clamp(1.55rem, 2.4vw, 2.15rem);
+            font-weight: 650;
+            letter-spacing: -.025em;
+        }
+    }
+
+    .o_step_nursery_panel_presets {
+        display: flex;
+        gap: .2rem;
+        padding: .25rem;
+        border-radius: 10px;
+        background: rgba(0, 32, 24, .35);
+
+        .btn {
+            flex: 1 1 auto;
+            border: 0;
+            border-radius: 7px;
+            padding: .6rem .95rem;
+            font-weight: 600;
+            color: #fff;
+
+            &:hover, &:focus-visible, &:active {
+                background: $mint;
+                color: $pine;
+            }
         }
     }
 
     .o_step_nursery_panel_filters {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: 1.55fr repeat(4, minmax(0, 1fr)) auto;
         align-items: end;
-        gap: .65rem;
+        gap: .9rem;
+        padding: 1.1rem clamp(1rem, 2vw, 1.75rem) 1.35rem;
+
+        &:has([name="season_id"]) {
+            grid-template-columns: 1.55fr repeat(3, minmax(0, 1fr));
+        }
+
+        .btn-primary {
+            min-height: 2.75rem;
+            border: 0;
+            border-radius: 8px;
+            padding-inline: 1.3rem;
+            color: #fff;
+            background: $jade;
+            font-weight: 600;
+
+            &:hover, &:focus-visible {
+                background: $pine;
+            }
+        }
+    }
+
+    .o_step_nursery_panel_dates {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .75rem;
+        min-width: 0;
     }
 
     .o_step_nursery_panel_filter {
-        flex: 1 1 9.5rem;
         min-width: 0;
 
         label {
             display: block;
-            margin-bottom: .25rem;
+            margin-bottom: .35rem;
+            color: $ink;
+            font-size: .88rem;
+            font-weight: 600;
         }
 
         .o_field_widget {
             width: 100%;
-            min-height: 2.25rem;
+            min-height: 2.75rem;
             margin: 0;
-            padding: .25rem .55rem;
-            border-radius: .35rem;
-            color: var(--body-color, #26323b);
-            background: var(--body-bg, #fff);
+            padding: .5rem .65rem;
+            border: 1px solid #cbdcd2;
+            border-radius: 8px;
+            background: #fbfdfc;
+            color: $ink;
+
+            &:focus-within {
+                border-color: $jade;
+                box-shadow: 0 0 0 3px $mint;
+            }
+        }
+
+        .o_input {
+            background: transparent;
+            border: 0;
+            color: inherit;
+
+            &::placeholder {
+                color: $muted;
+                opacity: 1;
+            }
+        }
+    }
+
+    .o_step_nursery_panel_empty {
+        text-align: center;
+        padding: 2.3rem 1.5rem;
+        margin-top: 1.2rem;
+
+        i {
+            color: $jade;
+            font-size: 1.8rem;
+        }
+
+        h2 {
+            font-size: 1.35rem;
+            margin: .75rem 0 .4rem;
+            color: $pine;
+        }
+
+        p {
+            margin: 0;
+            color: $muted;
+        }
+    }
+
+    .o_field_widget[name="panel"] {
+        width: 100%;
+        margin: 0;
+    }
+
+    .o_step_nursery_report {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+        margin-top: 1.3rem;
+        color: $ink;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.4;
+    }
+
+    .o_step_nursery_report_scope {
+        display: flex;
+        grid-column: 1 / -1;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5rem;
+        color: $muted;
+
+        > div {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .5rem;
+        }
+
+        strong {
+            color: $pine;
+        }
+
+        span {
+            padding: .25rem .6rem;
+            border-radius: .45rem;
+            color: #155b48;
+            background: $mint;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    .o_step_nursery_card {
+        min-width: 0;
+        padding: 1.1rem clamp(.8rem, 1.3vw, 1.25rem) .5rem;
+    }
+
+    .o_step_nursery_card_heading {
+        display: flex;
+        align-items: center;
+        gap: .7rem;
+        margin-bottom: .9rem;
+
+        .fa {
+            flex: 0 0 2.45rem;
+            line-height: 2.45rem;
+            font-size: 1.15rem;
+            text-align: center;
+            border-radius: .75rem;
+            background: $mint;
+            color: #08684e;
+        }
+
+        h3 {
+            color: $pine;
+            margin: 0;
+            font-size: 1.23rem;
+            letter-spacing: -.01em;
+            font-weight: 650;
+        }
+    }
+
+    .o_step_nursery_card_cubes .fa {
+        background: #fff1d6;
+        color: #935708;
+    }
+
+    .o_step_nursery_card_calculator {
+        grid-column: 1 / -1;
+        order: 1;
+    }
+
+    .o_step_nursery_data {
+        max-height: 26rem;
+        overflow: auto;
+        scrollbar-width: thin;
+
+        table {
+            width: 100%;
+            table-layout: fixed;
+            border: 0;
+            margin: 0;
+        }
+
+        td, th {
+            padding: .8rem .6rem;
+            vertical-align: middle;
+            overflow-wrap: anywhere;
+            border: 0;
+        }
+
+        th[scope="row"] {
+            font-weight: 500;
+            color: $ink;
+            text-align: left;
+        }
+
+        th[scope="col"] {
+            position: sticky;
+            top: 0;
+            background: $paper;
+            font-size: .82rem;
+            padding-block: .55rem;
+            font-weight: 600;
+            color: $muted;
+        }
+
+        small {
+            display: block;
+            font-weight: 400;
+            color: $muted;
+            margin-top: .2rem;
+        }
+
+        tbody tr + tr {
+            border-top: 1px solid #edf2ef;
+        }
+
+        tbody tr:hover {
+            background: #f7fcf9;
+        }
+
+        .o_step_nursery_actual,
+        .o_step_nursery_standard {
+            text-align: right;
+            width: 24%;
+        }
+
+        td.o_step_nursery_actual {
+            color: #0e664f;
+            font-weight: 650;
+        }
+
+        td.o_step_nursery_standard {
+            color: $muted;
+        }
+
+        .o_step_nursery_negative {
+            color: #9b5002;
+        }
+
+        .o_step_nursery_missing {
+            font-weight: 400;
+            color: $muted;
+        }
+
+        .o_step_nursery_week {
+            display: block;
+            font-size: .88rem;
+            margin-bottom: .35rem;
+            color: #0e664f;
+        }
+
+        .o_step_nursery_track {
+            display: block;
+            margin-top: .35rem;
+            height: .4rem;
+            border-radius: 1rem;
+            background: #e9f0ec;
+            overflow: hidden;
+
+            > span {
+                display: block;
+                height: 100%;
+                border-radius: inherit;
+                background: $jade;
+            }
+        }
+
+        .o_step_nursery_standard .o_step_nursery_track > span {
+            background: #819b92;
+        }
+    }
+
+    .o_step_nursery_card_calendar .o_step_nursery_actual {
+        width: 36%;
+    }
+
+    @media (max-width: 1240px) {
+        .o_step_nursery_panel_filters,
+        .o_step_nursery_panel_filters:has([name="season_id"]) {
+            grid-template-columns: 1.4fr repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 960px) {
+        .o_step_nursery_report {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .o_step_nursery_panel_filters,
+        .o_step_nursery_panel_filters:has([name="season_id"]) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 600px) {
+        .o_step_nursery_panel_presets {
+            width: 100%;
+
+            .btn {
+                padding: .7rem .35rem;
+            }
+        }
+
+        .o_step_nursery_panel_dates {
+            grid-column: 1 / -1;
+        }
+
+        .o_step_nursery_panel_filters {
+            gap: .65rem;
+
+            .btn-primary {
+                grid-column: 1 / -1;
+            }
+
+            .o_field_widget {
+                padding: .5rem;
+            }
+        }
+
+        .o_step_nursery_data {
+            td, th {
+                padding: .65rem .25rem;
+                font-size: .94rem;
+            }
+
+            .o_step_nursery_actual,
+            .o_step_nursery_standard {
+                width: 27%;
+            }
+        }
+    }
+
+    @media print {
+        .o_step_nursery_data {
+            max-height: none;
+            overflow: visible;
         }
     }
 }
