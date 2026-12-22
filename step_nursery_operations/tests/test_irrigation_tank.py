@@ -1,7 +1,7 @@
 from psycopg2 import IntegrityError
 
 from odoo import Command
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 from odoo.tools import mute_logger
 
@@ -97,3 +97,63 @@ class TestNurseryTank(TransactionCase):
             picking.location_dest_id = self.store
         with self.assertRaises(ValidationError), self.cr.savepoint():
             picking.location_id = self.location
+
+    def _ready_load(self, owner=None, consigned=False):
+        product = self.env["product.product"].create({
+            "name": "QA Carga protegida", "is_storable": True, "is_bpa": True,
+        })
+        if consigned:
+            product.categ_id = self.env["product.category"].create({
+                "name": "QA Custodia", "step_nursery_consigned_seed": True,
+            })
+        picking = self.env["stock.picking"].browse(self.location.action_nursery_tank_load()["res_id"])
+        self.env["stock.quant"]._update_available_quantity(product, self.store, 1, owner_id=owner)
+        move = self.env["stock.move"].create({
+            "name": product.name, "product_id": product.id, "product_uom": product.uom_id.id,
+            "product_uom_qty": 1, "company_id": self.company.id, "picking_id": picking.id,
+            "location_id": self.store.id, "location_dest_id": self.location.id,
+            "restrict_partner_id": owner.id if owner else False,
+        })
+        picking.action_confirm()
+        picking.action_assign()
+        self.assertEqual(move.quantity, 1)
+        move.picked = True
+        return picking
+
+    def _assert_load_blocked(self, picking, message):
+        with self.assertRaisesRegex(ValidationError, message), self.cr.savepoint():
+            picking._action_done()
+        self.assertNotEqual(picking.state, "done")
+        self.assertFalse(self.env["stock.quant"].search(self.location.action_nursery_tank_stock()["domain"]))
+
+    def test_load_rejects_external_owner(self):
+        owner = self.env["res.partner"].create({"name": "QA Dueño externo"})
+        picking = self._ready_load(owner=owner)
+        self.assertEqual(picking.move_line_ids.owner_id, owner)
+        self._assert_load_blocked(picking, "terceros|propietario")
+
+    def test_load_rejects_consigned_category(self):
+        self._assert_load_blocked(self._ready_load(consigned=True), "custodia")
+
+    def test_load_rejects_destination_package(self):
+        picking = self._ready_load()
+        picking.move_line_ids.result_package_id = self.env["stock.quant.package"].create({})
+        self._assert_load_blocked(picking, "paquete de destino")
+
+    def test_recheck_archived_locations_and_partial_transfers(self):
+        picking = self.env["stock.picking"].browse(self.location.action_nursery_tank_load()["res_id"])
+        backorder = picking.copy({"backorder_id": picking.id})
+        self.assertEqual(backorder.step_nursery_load_tank_id, self.tank)
+        source = self.env["stock.location"].create({
+            "name": "QA Origen desactivado", "company_id": self.company.id, "usage": "internal",
+            "location_id": self.store.id,
+        })
+        backorder.location_id = source
+        source.active = False
+        with self.assertRaises(ValidationError):
+            backorder._check_nursery_load_route()
+        self.location.active = False
+        with self.assertRaises(ValidationError):
+            picking._check_nursery_load_route()
+        with self.assertRaises(UserError):
+            self.location.action_nursery_tank_load()

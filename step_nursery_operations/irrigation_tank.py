@@ -60,7 +60,8 @@ class NurseryTankLocation(models.Model):
         self._check_nursery_tank()
         warehouse = self.warehouse_id
         kind = warehouse.int_type_id
-        if not self.active or not kind.active or kind.code != "internal":
+        if (not self.active or not warehouse.active or not warehouse.lot_stock_id.active
+                or not kind.active or kind.code != "internal"):
             raise UserError(_("Revise la ubicación y el tipo de traslado interno del almacén."))
         pickings = self.env["stock.picking"]
         pickings.check_access("create")
@@ -69,7 +70,9 @@ class NurseryTankLocation(models.Model):
             ("step_nursery_load_tank_id", "=", self.step_nursery_tank_id.id),
             ("location_dest_id", "=", self.id), ("create_uid", "=", self.env.uid), ("state", "=", "draft"),
         ], limit=1)
-        if not transfer:
+        if transfer:
+            transfer._check_nursery_load_route()
+        else:
             transfer = pickings.create({
                 "company_id": self.company_id.id, "picking_type_id": kind.id,
                 "location_id": warehouse.lot_stock_id.id, "location_dest_id": self.id,
@@ -111,24 +114,48 @@ class NurseryTankLoad(models.Model):
         check_company=True, readonly=True, ondelete="restrict", index=True,
     )
 
+    def copy_data(self, default=None):
+        values = super().copy_data(default=default)
+        # Carry the tank link only to the outstanding part of a split transfer.
+        if default and default.get("backorder_id"):
+            for picking, vals in zip(self, values):
+                if picking.step_nursery_load_tank_id and picking.id == default["backorder_id"]:
+                    vals["step_nursery_load_tank_id"] = picking.step_nursery_load_tank_id.id
+        return values
+
     @api.constrains("step_nursery_load_tank_id", "picking_type_id", "location_id", "location_dest_id")
     def _check_nursery_load_route(self):
         for picking in self.filtered("step_nursery_load_tank_id"):
-            target = picking.location_dest_id
+            source, target = picking.location_id, picking.location_dest_id
             target._check_nursery_tank()
-            if (target.step_nursery_tank_id != picking.step_nursery_load_tank_id
-                    or picking.picking_type_id != target.warehouse_id.int_type_id
-                    or picking.location_id.usage != "internal"
-                    or not picking.location_id.parent_path.startswith(target.warehouse_id.lot_stock_id.parent_path)):
-                raise ValidationError(_("La carga debe ir desde la bodega del almacén al estanque seleccionado."))
+            warehouse = target.warehouse_id
+            if (not target.active or target.company_id != picking.company_id
+                    or target.step_nursery_tank_id != picking.step_nursery_load_tank_id
+                    or not warehouse.active or not warehouse.lot_stock_id.active
+                    or not picking.picking_type_id.active or picking.picking_type_id != warehouse.int_type_id
+                    or not source.active or source.company_id != picking.company_id
+                    or source.usage != "internal" or source.scrap_location
+                    or not source.parent_path.startswith(warehouse.lot_stock_id.parent_path)):
+                raise ValidationError(_("La carga requiere ubicaciones activas de la misma empresa, "
+                                        "desde la bodega del almacén al estanque seleccionado."))
 
     def _action_done(self):
         loads = self.filtered("step_nursery_load_tank_id")
         loads._check_nursery_load_route()
         for picking in loads:
+            if picking.owner_id:
+                raise ValidationError(_("El estanque solo admite existencias propias, sin propietario externo."))
             for line in picking.move_line_ids.filtered(lambda row: row.state != "cancel" and row.quantity):
-                if (line.location_dest_id != picking.location_dest_id
-                        or not line.location_id.parent_path.startswith(picking.location_id.parent_path)
-                        or not line.product_id.is_bpa or not line.product_id.is_storable):
-                    raise ValidationError(_("Revise las ubicaciones de la carga y seleccione insumos BPA con inventario."))
+                source, product = line.location_id, line.product_id
+                if (line.location_dest_id != picking.location_dest_id or not source.active
+                        or source.usage != "internal" or source.scrap_location
+                        or source.company_id != picking.company_id
+                        or not source.parent_path.startswith(picking.location_id.parent_path)):
+                    raise ValidationError(_("Revise el origen y el destino de cada línea de la carga."))
+                if not product.active or not product.is_bpa or not product.is_storable:
+                    raise ValidationError(_("Seleccione insumos BPA activos con control de existencias."))
+                if line.owner_id or line.move_id.restrict_partner_id or product.categ_id.step_nursery_consigned_seed:
+                    raise ValidationError(_("La carga no admite insumos de terceros ni en custodia."))
+                if line.result_package_id:
+                    raise ValidationError(_("Deje el paquete de destino vacío para reservar el insumo desde el estanque."))
         return super()._action_done()
