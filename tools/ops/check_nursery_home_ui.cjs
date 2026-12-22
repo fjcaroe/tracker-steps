@@ -71,7 +71,43 @@ async function main() {
         }
         await press(workspace("dispatch"), "Panel");
     };
+    const checkPurchase = async ({billed, bill, pending, receipt}) => {
+        const header = page.locator(".o_form_statusbar").first();
+        const create = header.locator('button[name="action_create_invoice"]:visible');
+        const view = header.locator('button[name="action_view_nursery_bill"]:visible');
+        const openPurchase = async id => {
+            const target = new URL(`/odoo/purchase-orders/${id}?cids=${request.company}`, origin);
+            await page.goto(target.href, {waitUntil: "domcontentloaded", timeout: 180000});
+            await page.locator('.o_form_sheet .o_field_widget[name="order_line"]').first().waitFor({timeout: 180000});
+        };
+        const opened = async id => {
+            await page.waitForURL(url => url.pathname.endsWith("/" + id));
+            await page.locator(".o_form_sheet").first().waitFor();
+            await page.waitForTimeout(450);
+        };
+        await openPurchase(billed);
+        await view.waitFor();
+        assert.equal(await create.count(), 0);
+        await shot("compra-facturada");
+        await view.click();
+        await opened(bill);
+        await page.locator('.o_form_sheet .o_field_widget[name="invoice_line_ids"]').first().waitFor();
+        await shot("factura-proveedor");
+        await openPurchase(pending);
+        await create.waitFor();
+        assert.equal(await create.count(), 1);
+        assert.equal(await view.count(), 0);
+        await shot("compra-pendiente");
+        await page.locator('button[name="action_view_picking"]:visible').first().click();
+        await opened(receipt);
+        await page.locator('.o_field_widget[name="move_ids_without_package"]').first().waitFor();
+        await shot("recepcion-compra");
+        passed.push("purchase_bills", "purchase_receipt");
+    };
     try {
+        if (request.purchase) {
+            await checkPurchase(request.purchase);
+        }
         await open();
         const route = home.locator(".nh-heading button");
         if (await route.count()) {

@@ -9,6 +9,43 @@ from odoo.tools import float_compare
 _REQUIREMENTS_BUILD = object()
 
 
+class NurseryPurchaseOrder(models.Model):
+    _inherit = "purchase.order"
+
+    step_nursery_company = fields.Boolean(related="company_id.step_nursery_company")
+    step_nursery_can_create_bill = fields.Boolean(compute="_compute_nursery_bill_buttons")
+    step_nursery_can_view_bill = fields.Boolean(compute="_compute_nursery_bill_buttons")
+
+    def _nursery_visible_bills(self):
+        """Only current, readable vendor bills. Keep the native history intact."""
+        bills = self.env["account.move"]
+        if not self or not bills.has_access("read"):
+            return bills
+        return bills.search([
+            ("id", "in", self.invoice_ids.ids), ("company_id", "in", self.company_id.ids),
+            ("move_type", "=", "in_invoice"), ("state", "!=", "cancel"),
+        ])
+
+    @api.depends_context("uid", "company")
+    @api.depends("step_nursery_company", "state", "invoice_status", "invoice_ids.state", "invoice_ids.move_type")
+    def _compute_nursery_bill_buttons(self):
+        confirmed = self.filtered(lambda po: po.step_nursery_company and po.state in ("purchase", "done"))
+        visible = confirmed._nursery_visible_bills()
+        for order in self:
+            # Native status accounts for the product policy, partial receipts,
+            # draft bills and refunds, with Odoo's own quantity precision.
+            order.step_nursery_can_create_bill = order in confirmed and order.invoice_status == "to invoice"
+            order.step_nursery_can_view_bill = order in confirmed and bool(order.invoice_ids & visible)
+
+    def action_view_nursery_bill(self):
+        self.ensure_one()
+        self.check_access("read")
+        bills = self._nursery_visible_bills()
+        if not bills or not self.step_nursery_company or self.state not in ("purchase", "done"):
+            raise UserError(_("No hay una factura de proveedor disponible. Actualice el pedido de compra."))
+        return self.action_view_invoice(invoices=bills)
+
+
 class NurseryPurchaseRequirements(models.TransientModel):
     _name = "step.nursery.purchase.requirements"
     _description = "Necesidades de compra de vivero"

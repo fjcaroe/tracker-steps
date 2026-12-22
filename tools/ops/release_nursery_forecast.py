@@ -385,6 +385,7 @@ def main():
     parser.add_argument("--order-id", type=int)
     parser.add_argument("--occupancy-only", action="store_true")
     parser.add_argument("--home-review", action="store_true")
+    parser.add_argument("--purchase-case", type=int, nargs=2, metavar=("BILLED_PO", "UNBILLED_PO"))
     parser.add_argument("--replace-cancelled-mo", type=int, help="Recover a single unfulfilled nursery sale in Desarrollo")
     parser.add_argument("--greenhouse-review", action="store_true", help="Certify and release the guided route with Nursery")
     parser.add_argument("--sales-program-types", action="store_true")
@@ -404,6 +405,8 @@ def main():
     checks = OCCUPANCY_CHECKS if args.occupancy_only else CHECKS
     if args.greenhouse_review and not args.home_review:
         parser.error("--greenhouse-review requires --home-review")
+    if args.purchase_case and (min(args.purchase_case) <= 0 or not args.home_review):
+        parser.error("--purchase-case requires two purchase IDs and --home-review")
     if args.replace_cancelled_mo is not None and (args.replace_cancelled_mo <= 0 or not args.greenhouse_review):
         parser.error("Recovery needs a positive manufacturing ID and --greenhouse-review")
     if args.home_review:
@@ -413,6 +416,8 @@ def main():
             home_checks |= {"greenhouse_route", "greenhouse_forms"}
         if args.replace_cancelled_mo:
             home_checks |= {"replacement_form"}
+        if args.purchase_case:
+            home_checks |= {"purchase_receipt", "purchase_bills"}
         checks = checks | home_checks
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
@@ -460,6 +465,8 @@ def main():
         checks = checks | {"nursery_location"}
     if args.home_review:
         identity["home_review"] = True
+        if args.purchase_case:
+            identity["purchase_case"] = args.purchase_case
         identity["greenhouse_review"] = args.greenhouse_review
         identity["home_check_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home.py"))
         identity["home_browser_sha256"] = file_hash(Path(__file__).with_name("check_nursery_home_ui.cjs"))
@@ -490,7 +497,7 @@ def main():
                                                         args.replace_cancelled_mo)
                 if args.home_review:
                     browse_copy(config, database, user, work, args.company_id, _port, required=home_checks,
-                                replacement=evidence.get("replacement"))
+                                replacement=evidence.get("replacement"), purchase_case=args.purchase_case)
                 assert modules(DATABASE) == installed
                 return {"passed": sorted(checks), "source_modules": installed, **identity, **evidence}
 
@@ -528,7 +535,7 @@ def main():
             replacement = reconcile(config, DATABASE, user, stage, args.company_id, args.replace_cancelled_mo,
                                     expected=proof["browser"]["replacement"]["proof"], verify_only=args.action == "verify")
         if args.home_review:
-            session(config, DATABASE, user, stage, args.company_id, replacement=replacement)
+            session(config, DATABASE, user, stage, args.company_id, replacement=replacement, purchase_case=args.purchase_case)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)
 
 

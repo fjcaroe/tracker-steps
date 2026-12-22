@@ -12,7 +12,7 @@ from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard", "workorder_cost_form", "finished_production_form"}
 
 
-def session(conf, db, user, stage, company_id, *, port=None, revoke=False, replacement=None):
+def session(conf, db, user, stage, company_id, *, port=None, revoke=False, replacement=None, purchase_case=None):
     secret = stage / ("home-qa-session.json" if port else "home-live-session.json")
     if not revoke:
         account = pwd.getpwnam(user)
@@ -121,6 +121,34 @@ else:
     assert {{"gantt", "pivot", "list"}} <= program_report.keys()
     plan = plan_model.search([("company_id", "=", company.id), ("greenhouse_id", "!=", False)], limit=1)
     assert plan
+    purchase = None
+    if {purchase_case!r}:
+        orders = review["purchase.order"].browse({purchase_case!r}).exists()
+        billed, pending = orders
+        assert orders.company_id == company and review.ref("purchase.menu_purchase_root").id in review["ir.ui.menu"]._visible_menu_ids()
+        for order in orders:
+            assert order.picking_ids and all(picking.state == "done" for picking in order.picking_ids)
+            assert order.action_view_picking()["res_id"] == order.picking_ids.id
+        assert billed.step_nursery_can_view_bill and not billed.step_nursery_can_create_bill
+        assert pending.step_nursery_can_create_bill and not pending.step_nursery_can_view_bill
+        invoice = billed.action_view_nursery_bill()["res_id"]
+        assert invoice in billed.invoice_ids.ids
+        purchase = {{"billed": billed.id, "bill": invoice, "pending": pending.id, "receipt": pending.picking_ids.id}}
+        if {bool(port)!r}:
+            # Exercise the actual billable order only on a neutralized copy. Never
+            # commit a bill or use the draft to change the subsequent browser test.
+            assert env.cr.dbname.startswith("ECOPLANTAS_DEV_QA_nf")
+            with env.cr.savepoint() as sp:
+                pending.with_context(tracking_disable=True, mail_create_nosubscribe=True).action_create_invoice()
+                bill = pending.invoice_ids.filtered(lambda move: move.state != "cancel").ensure_one()
+                assert bill.state == "draft" and bill.move_type == "in_invoice"
+                assert bill.invoice_line_ids.purchase_line_id.order_id == pending
+                assert not pending.currency_id.compare_amounts(bill.amount_total, pending.amount_total)
+                assert pending.step_nursery_can_view_bill and not pending.step_nursery_can_create_bill
+                assert pending.action_view_nursery_bill()["res_id"] == bill.id
+                print("NURSERY_PURCHASE_DRAFT_OK", bill.amount_total)
+                sp.rollback()
+            assert pending.step_nursery_can_create_bill and not pending.step_nursery_can_view_bill
     path = f"/odoo/action-{{home.id}}?cids={{company.id}}"
     browser_session = http.root.session_store.new()
     browser_session.update({{"db": env.cr.dbname, "uid": reviewer.id, "login": reviewer.login,
@@ -130,7 +158,7 @@ else:
     file.write_text(json.dumps({{"session_id": browser_session.sid, "company": company.id, "database": env.cr.dbname,
                                 "origin": {"http://127.0.0.1:" + str(port) if port else PORTAL!r},
                                 "path": path, "plan_id": plan.id, "cost_mo_id": cost_order.id, "counts": metrics,
-                                "replacement": {replacement!r}}}))
+                                "replacement": {replacement!r}, "purchase": purchase}}))
     print("NURSERY_HOME_FORM_OK")
 env.cr.rollback()
 """
@@ -143,8 +171,8 @@ env.cr.rollback()
         print("NURSERY_HOME_FORM_OK", flush=True)
 
 
-def browse_copy(conf, db, user, stage, company_id, port, *, required=CHECKS, replacement=None):
-    session(conf, db, user, stage, company_id, port=port, replacement=replacement)
+def browse_copy(conf, db, user, stage, company_id, port, *, required=CHECKS, replacement=None, purchase_case=None):
+    session(conf, db, user, stage, company_id, port=port, replacement=replacement, purchase_case=purchase_case)
     proof_path = stage / "home-browser-proof.json"
     ready = stage / "home-browser-port"
     with (stage / "home-browser-server.log").open("w") as log:

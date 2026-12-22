@@ -1,6 +1,7 @@
 """Exercise native purchase quantities and vendor bills without posting any bill."""
 
 from odoo import Command, fields
+from odoo.exceptions import UserError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -23,6 +24,8 @@ class TestNurseryPurchaseButtons(TransactionCase):
         })
         self.assertEqual(order.step_nursery_company, nursery)
         self._buttons(order, view=False, create=False)
+        with self.assertRaises(UserError):
+            order.action_view_nursery_bill()
         order.button_confirm()
         self.assertIn(order.state, ("purchase", "done"))
         return order
@@ -47,6 +50,7 @@ class TestNurseryPurchaseButtons(TransactionCase):
         self.assertEqual(bill.move_type, "in_invoice")
         self.assertEqual(order.order_line.qty_to_invoice, 0)
         self._buttons(order, view=True, create=False)
+        self.assertEqual(order.action_view_nursery_bill()["res_id"], bill.id)
 
         bill.invoice_line_ids.filtered("purchase_line_id").quantity = 4
         self.assertEqual(order.order_line.qty_to_invoice, 6)
@@ -60,6 +64,8 @@ class TestNurseryPurchaseButtons(TransactionCase):
         self.assertEqual(bill.state, "cancel")
         self.assertEqual(order.order_line.qty_to_invoice, 10)
         self._buttons(order, view=False, create=True)
+        with self.assertRaises(UserError):
+            order.action_view_nursery_bill()
 
     def test_non_nursery_keeps_native_actions(self):
         order = self._order(nursery=False)

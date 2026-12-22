@@ -1,4 +1,28 @@
 <odoo>
+    <record id="view_purchase_order_nursery_bills" model="ir.ui.view">
+        <field name="name">purchase.order.form.nursery.bills</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <!-- Odoo has a primary and a fallback Create Bill button. Keep
+                 both native modifiers intact for all other companies. -->
+            <xpath expr="(//header/button[@name='action_create_invoice'])[1]" position="before">
+                <field name="step_nursery_company" invisible="1"/>
+                <field name="step_nursery_can_create_bill" invisible="1"/>
+                <field name="step_nursery_can_view_bill" invisible="1"/>
+            </xpath>
+            <xpath expr="(//header/button[@name='action_create_invoice'])[1]" position="attributes">
+                <attribute name="invisible" add="(step_nursery_company and not step_nursery_can_create_bill)" separator=" or "/>
+            </xpath>
+            <xpath expr="(//header/button[@name='action_create_invoice'])[2]" position="attributes">
+                <attribute name="invisible" add="step_nursery_company" separator=" or "/>
+            </xpath>
+            <xpath expr="(//header/button[@name='action_create_invoice'])[1]" position="after">
+                <button name="action_view_nursery_bill" string="Ver factura" type="object"
+                        invisible="not step_nursery_can_view_bill"/>
+            </xpath>
+        </field>
+    </record>
     <record id="view_nursery_purchase_requirements_form" model="ir.ui.view">
         <field name="name">step.nursery.purchase.requirements.form</field>
         <field name="model">step.nursery.purchase.requirements</field>
