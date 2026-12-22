@@ -81,6 +81,9 @@ class ResCompany(models.Model):
         if point and checks.has_access("read"):
             metric("inspection", _("controles pendientes"), len(checks.filtered(lambda check: check.quality_state == "none")))
             metric("inspection", _("aprobados"), len(checks.filtered(lambda check: check.quality_state == "pass")))
+            failed = checks.filtered(lambda check: check.quality_state == "fail")
+            if failed:
+                metric("inspection", _("rechazados"), len(failed))
         if plant:
             metric("lots", _("lotes registrados"), self.env["stock.lot"].search_count([
                 ("product_id", "=", plant.id), ("company_id", "=", self.env.company.id),
@@ -88,6 +91,10 @@ class ResCompany(models.Model):
         if plant and dispatch and self.env["stock.quant"].has_access("read"):
             available = round(self.env["stock.quant"]._get_available_quantity(plant, dispatch.location_id), 4)
             metric("dispatch", _("plantines disponibles"), available)
+        if plant and dispatch and dispatch.move_ids.has_access("read"):
+            moves = dispatch.move_ids.filtered(lambda move: move.product_id == plant and move.state != "cancel")
+            if moves:
+                metric("dispatch", _("solicitados"), round(sum(moves.mapped("product_qty")), 4))
         if project:
             metric("project", _("labores abiertas"), open_tasks)
         if maintenance:
@@ -118,6 +125,7 @@ class ResCompany(models.Model):
             "receipt": form(receipt, "state"),
             "batch": form(batch, "state"),
             "inspection": form(checks[:1], "quality_state") if checks else form(point),
+            "inspection_point": form(point),
             "dispatch": form(dispatch, "state"),
             "project": form(project),
             "maintenance": form(maintenance),
