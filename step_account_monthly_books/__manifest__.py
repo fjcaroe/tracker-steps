@@ -1,7 +1,7 @@
 {
     "name": "Steps - Libros mensuales de Contabilidad",
-    "version": "18.0.1.0.1",
-    "summary": "Libros de ventas, compras y honorarios en Excel",
+    "version": "18.0.1.1.0",
+    "summary": "Libros de ventas, compras y honorarios con detalle contable opcional de compras",
     "license": "LGPL-3",
     "depends": ["l10n_cl"],
     "external_dependencies": {"python": ["xlsxwriter"]},

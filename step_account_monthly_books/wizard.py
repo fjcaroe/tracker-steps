@@ -8,7 +8,9 @@ from xlsxwriter.utility import xl_range
 
 from odoo import _, fields, models
 from odoo.osv import expression
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
+
+from .purchase_entries import write_purchase_entries
 
 
 MONTHS = (
@@ -122,10 +124,33 @@ class AccountMonthlyBook(models.TransientModel):
             values = (amounts['exempt'], amounts['gross'], amounts['withheld'], amounts['payable'])
         return common + dates + values + (_('Registrado'),)
 
-    def _xlsx(self):
+    def _purchase_entries(self, moves):
+        for index, move in enumerate(moves, 1):
+            document = (
+                index, move.date, move.invoice_date, move.l10n_latam_document_type_id.code,
+                move.l10n_latam_document_number or move.ref or move.name,
+                move.partner_id.vat or move.commercial_partner_id.vat or '',
+                move.partner_id.name or '', move.name,
+            )
+            lines = move.line_ids.filtered('account_id')
+            if not lines or not move.company_currency_id.is_zero(sum(lines.mapped('balance'))):
+                raise UserError(_('Revise los apuntes visibles del asiento %s antes de exportar.', move.name))
+            for line in lines:
+                yield document, line.account_id, line.name or '', (line.debit, line.credit, line.balance)
+
+    def _xlsx(self, *, accounting=False):
         self.ensure_one()
+        if accounting:
+            if self.book != 'purchases':
+                raise UserError(_('El detalle contable solo está disponible para el libro de compras.'))
+            if not (self.env.user.has_group('account.group_account_readonly')
+                    or self.env.user.has_group('account.group_account_user')):
+                raise AccessError(_('Se requiere acceso de consulta contable para descargar el detalle.'))
+            self.env['account.move.line'].check_access('read')
+            self.env['account.account'].check_access('read')
         start, _end = self._period()
         company = self.env.company
+        moves = self._moves()
         title = dict(BOOKS)[self.book]
         headers = COLUMNS[self.book]
         first_amount = len(IDENTITY) + len(DATES) + (self.book == 'purchases')
@@ -152,7 +177,7 @@ class AccountMonthlyBook(models.TransientModel):
                 sheet.freeze_panes(5, 0)
                 row_number = 5
                 totals = dict.fromkeys(range(first_amount, last_amount + 1), 0.0)
-                for index, move in enumerate(self._moves(), 1):
+                for index, move in enumerate(moves, 1):
                     row = self._row(index, move)
                     for column, value in enumerate(row):
                         if first_amount <= column <= last_amount:
@@ -172,13 +197,24 @@ class AccountMonthlyBook(models.TransientModel):
                                             total, company.currency_id.round(value))
                     else:
                         sheet.write_number(row_number, column, 0, total)
+                if accounting:
+                    # _moves is scoped to env.company, including the company-dependent account codes.
+                    write_purchase_entries(book, self._purchase_entries(moves), company, start,
+                                           heading, date_format, money, total)
             return output.getvalue()
 
     def action_download(self):
+        return self._download(accounting=False)
+
+    def action_download_accounting(self):
+        return self._download(accounting=True)
+
+    def _download(self, *, accounting):
         self.ensure_one()
         self.check_access('write')
-        self.file_data = base64.b64encode(self._xlsx())
-        filename = f'libro-{self.book}-{self.year:04d}-{self.month.zfill(2)}.xlsx'
+        self.file_data = base64.b64encode(self._xlsx(accounting=accounting))
+        suffix = '-detalle-contable' if accounting else ''
+        filename = f'libro-{self.book}-{self.year:04d}-{self.month.zfill(2)}{suffix}.xlsx'
         return {
             'type': 'ir.actions.act_url', 'target': 'download',
             'url': f'/web/content/{self._name}/{self.id}/file_data/{filename}?download=true',

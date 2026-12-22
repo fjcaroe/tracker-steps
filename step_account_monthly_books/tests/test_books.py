@@ -5,7 +5,9 @@ from zipfile import ZipFile
 
 from odoo import Command
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
+from odoo.tests.common import new_test_user
 
 
 @tagged('post_install', '-at_install')
@@ -81,6 +83,69 @@ class TestMonthlyBooks(AccountTestInvoicingCommon):
         self.assertEqual(fees._row(2, exempt)[7:11], (10000, 10000, 0, 10000))
         self.assertFalse(self.book('purchases')._moves())
         self.assertEqual(fees.action_download()['target'], 'download')
+
+    def test_optional_entries_and_totals_match_posted_journal_items(self):
+        vat = self.tax('October VAT', 19, 14)
+        bill = self.invoice('in_invoice', 'dc_a_f_dte', [(1000, vat), (2000, vat)],
+                            day=date(2026, 9, 30), accounting_day=date(2026, 10, 1))
+        credit = self.invoice('in_refund', 'dc_nc_f_dte', [(500, vat)])
+        self.invoice('in_invoice', 'dc_a_f_dte', [(500, vat)], post=False)
+        self.invoice('in_invoice', 'dc_m_d_dtn', [(900, self.env['account.tax'])])
+        wizard = self.book('purchases')
+        self.assertEqual(wizard._moves(), bill + credit)
+        with ZipFile(BytesIO(wizard._xlsx())) as regular:
+            self.assertNotIn('xl/worksheets/sheet2.xml', regular.namelist())
+            original = regular.read('xl/worksheets/sheet1.xml')
+        ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+        with ZipFile(BytesIO(wizard._xlsx(accounting=True))) as detailed:
+            self.assertEqual(original, detailed.read('xl/worksheets/sheet1.xml'))
+            strings = [''.join(s.itertext()) for s in ElementTree.fromstring(detailed.read('xl/sharedStrings.xml'))]
+            detail = ElementTree.fromstring(detailed.read('xl/worksheets/sheet2.xml'))
+            summary = ElementTree.fromstring(detailed.read('xl/worksheets/sheet3.xml'))
+
+        def value(sheet, address):
+            cell = sheet.find(".//m:c[@r='%s']" % address, ns)
+            raw = cell.find('m:v', ns).text
+            return strings[int(raw)] if cell.get('t') == 's' else float(raw)
+
+        accounts = {}
+        row = 6
+        for index, move in enumerate((bill, credit), 1):
+            for line in move.line_ids.filtered('account_id'):
+                code = line.account_id.code
+                self.assertEqual(value(detail, f'A{row}'), index)
+                self.assertEqual(value(detail, f'H{row}'), move.name)
+                self.assertEqual(value(detail, f'I{row}'), code)
+                totals = accounts.setdefault(code, [0.0, 0.0, 0.0])
+                for i, column in enumerate('LMN'):
+                    amount = (line.debit, line.credit, line.balance)[i]
+                    self.assertEqual(value(detail, f'{column}{row}'), amount)
+                    totals[i] += amount
+                row += 1
+        self.assertEqual(value(detail, f'N{row}'), 0)
+        for row, code in enumerate(sorted(accounts), 6):
+            self.assertEqual(value(summary, f'A{row}'), code)
+            self.assertEqual([value(summary, f'{col}{row}') for col in 'DEF'], accounts[code])
+        self.assertIn('-detalle-contable.xlsx', wizard.action_download_accounting()['url'])
+
+    def test_empty_and_restricted_accounting_download(self):
+        wizard = self.book('purchases')
+        with ZipFile(BytesIO(wizard._xlsx(accounting=True))) as empty:
+            self.assertIn(b'Sin movimientos', empty.read('xl/sharedStrings.xml'))
+            for number in (2, 3):
+                sheet = empty.read(f'xl/worksheets/sheet{number}.xml')
+                self.assertNotIn(b'SUBTOTAL', sheet)
+        for kind in ('sales', 'fees'):
+            with self.assertRaises(UserError):
+                self.book(kind).action_download_accounting()
+        billing = new_test_user(self.env, login='steps_books_invoicing', groups='account.group_account_invoice',
+                                company_id=self.env.company.id)
+        standard = self.env['step.account.monthly.book'].with_user(billing).create({
+            'book': 'purchases', 'month': '12', 'year': 2026,
+        })
+        self.assertEqual(standard.action_download()['target'], 'download')
+        with self.assertRaises(AccessError):
+            standard.action_download_accounting()
 
     def test_period_uses_posting_date_for_purchases_and_fees(self):
         september = date(2026, 9, 30)

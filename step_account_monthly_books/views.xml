@@ -9,8 +9,18 @@
                     <field name="year"/>
                     <field name="book"/>
                 </group>
+                <div invisible="book != 'purchases'" class="text-muted mb-2">
+                    El mes corresponde a la fecha contable. Solo se incluyen documentos contabilizados.
+                </div>
+                <div invisible="book != 'purchases'" class="text-muted mb-2"
+                     groups="account.group_account_readonly,account.group_account_user">
+                    El Excel con detalle contable agrega los apuntes por documento y un resumen por cuenta para uso interno.
+                </div>
                 <footer>
                     <button name="action_download" type="object" string="Descargar Excel" class="btn-primary"/>
+                    <button name="action_download_accounting" type="object" string="Excel con detalle contable"
+                            class="btn-secondary" invisible="book != 'purchases'"
+                            groups="account.group_account_readonly,account.group_account_user"/>
                     <button special="cancel" string="Cerrar" class="btn-secondary"/>
                 </footer>
             </form>
