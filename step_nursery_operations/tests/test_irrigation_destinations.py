@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -107,8 +107,9 @@ class TestIrrigationDestinations(TransactionCase):
             "name": "QA Otra nave", "company_id": other.id, "usage": "internal", "step_nursery_tray_capacity": 100,
             "location_id": self.warehouse.view_location_id.location_id.id,
         })
-        with self.assertRaises((AccessError, ValidationError)), self.cr.savepoint():
+        with self.assertRaises(UserError) as error, self.cr.savepoint():
             self._destination(step_nursery_greenhouse_id=foreign.id)
+        self.assertIsInstance(error.exception, (AccessError, ValidationError))
         user = self.env["res.users"].with_context(no_reset_password=True).create({
             "name": "QA Usuario sin permisos de vivero", "login": "qa-no-irrigation-destinations",
             "company_id": self.env.company.id, "company_ids": [Command.set(self.env.company.ids)],

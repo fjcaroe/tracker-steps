@@ -67,8 +67,8 @@ class SubstrateCycle(models.Model):
     perlite_share = fields.Float(string="Perlita según sacos (%)", digits=(9, 4), compute="_compute_blend")
     peat_per_tray = fields.Float(string="Turba por bandeja", digits=(16, 8), compute="_compute_blend")
     perlite_per_tray = fields.Float(string="Perlita por bandeja", digits=(16, 8), compute="_compute_blend")
-    peat_unit_id = fields.Many2one(related="peat_bag_id.product_id.uom_id")
-    perlite_unit_id = fields.Many2one(related="perlite_bag_id.product_id.uom_id")
+    peat_unit_id = fields.Many2one(related="peat_bag_id.product_id.uom_id", string="Unidad de turba")
+    perlite_unit_id = fields.Many2one(related="perlite_bag_id.product_id.uom_id", string="Unidad de perlita")
     mix_unit_cost = fields.Float(string="Costo estimado por bandeja", compute="_compute_blend", digits=(16, 6))
     mix_cost_known = fields.Boolean(compute="_compute_blend")
     mix_ready = fields.Boolean(compute="_compute_blend")
@@ -146,7 +146,7 @@ class SubstrateCycle(models.Model):
         if self.quantity_basis == "plants":
             trays /= self.cells_per_tray
         commands = []
-        _, (peat, perlite) = self._tray_blend()
+        _volume, (peat, perlite) = self._tray_blend()
         for role, bag, qty in (("peat", self.peat_bag_id, peat), ("perlite", self.perlite_bag_id, perlite)):
             product = bag.product_id
             if (not product.active or not product.is_storable or product.categ_id.step_nursery_consigned_seed

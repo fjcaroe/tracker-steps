@@ -79,11 +79,13 @@ class TestNurseryPriceScenario(TransactionCase):
         self.assertEqual(_target_price(0.21, 1, 50, 1, 2), 1)
 
     def test_production_only_profile_cannot_read_sale_price(self):
-        trial = self._trial("plants")
+        # User creation invalidates the cache of the in-memory price wizard.
+        production = self._trial("plants").production_id._origin
+        self.assertTrue(production)
         operator = new_test_user(
             self.env, login="qa-nursery-scenario-operator",
             groups="step_nursery_operations.group_nursery_operator",
             company_id=self.env.company.id, company_ids=[Command.set(self.env.company.ids)],
         )
         with self.assertRaises(AccessError):
-            trial.production_id.with_user(operator).action_nursery_price_scenario()
+            production.with_user(operator).action_nursery_price_scenario()

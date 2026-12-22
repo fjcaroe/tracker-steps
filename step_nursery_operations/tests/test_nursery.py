@@ -1223,6 +1223,11 @@ class TestNursery(TransactionCase):
         self.assertEqual(moves.move_line_ids.location_id, room)
         self.assertEqual(sorted(moves.mapped("quantity")), [0.5, 1.5])
         self.assertEqual(sum(moves.mapped("step_nursery_actual_material_cost")), 20)
+        # The failing transactions above clear the cache of the unsaved wizard.
+        book = self.env["step.nursery.field.book"].new({
+            "company_id": self.company.id, "date_from": irrigation.fecha_aplicacin,
+            "date_to": irrigation.fecha_aplicacin, "book": "fertigation",
+        })
         headers, rows = book._fertigation_data()
         quantities = [row[headers.index("Cantidad real aplicada")] for row in rows
                       if row[headers.index("Referencia")] == measured.name]

@@ -146,11 +146,12 @@ class NurseryPriceScenario(models.TransientModel):
     @api.depends_context("uid", "company")
     def _compute_material(self):
         for trial in self:
-            product = trial.material_id
-            if product and product not in trial.material_ids:
+            # An onchange can wrap the selected product in a virtual record.
+            product = trial.material_id._origin
+            if product and product not in trial.material_ids._origin:
                 raise ValidationError(_("Seleccione un insumo de la fabricación."))
-            moves = trial.production_id.move_raw_ids.filtered(
-                lambda m: m.state != "cancel" and m.product_uom_qty > 0 and m.product_id == product
+            moves = trial.production_id._origin.move_raw_ids.filtered(
+                lambda m: m.state != "cancel" and m.product_uom_qty > 0 and m.product_id._origin == product
             )
             qty = sum(m.product_uom._compute_quantity(m.product_uom_qty, product.uom_id, round=False) for m in moves)
             trial.material_qty = qty

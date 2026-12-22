@@ -30,9 +30,11 @@ try:
             ('move_type', 'in', ('out_invoice', 'out_refund') if key == 'sales' else ('in_invoice', 'in_refund')),
             ('l10n_latam_document_type_id.country_id', '=', env.ref('base.cl').id),
             ('l10n_latam_document_type_id.internal_type', 'in', ('invoice', 'invoice_in', 'credit_note', 'debit_note')),
-            ('l10n_latam_document_type_id.code', 'in' if key == 'fees' else 'not in', ('70', '71')),
             ('company_id', 'in', accountants.company_ids.ids),
         ]
+        fees = ['|', ('l10n_latam_document_type_id.code', 'in', ('70', '71')),
+                ('reversed_entry_id.l10n_latam_document_type_id.code', 'in', ('70', '71'))]
+        sample_domain += fees if key == 'fees' else ['!', *fees]
         documents = env['account.move'].search(sample_domain, order=period_field + ' desc, id desc')
         if key == 'sales':
             sample = documents[:1]

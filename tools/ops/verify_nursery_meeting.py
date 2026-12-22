@@ -15,7 +15,8 @@ for module, version in EXPECTED.items():
 company = env["res.company"].browse(COMPANY_ID).exists()
 assert company.step_nursery_company
 accountants = company.user_ids & env.ref("step_nursery_operations.group_nursery_manager").users
-reviewer = accountants.filtered(lambda u: u.active and not u.share and u.has_group("account.group_account_user"))[:1]
+accountants &= env.ref("step_ecoplantas_greenhouse.group_greenhouse").users
+reviewer = accountants.filtered(lambda u: u.id != 1 and u.active and not u.share and u.has_group("account.group_account_user"))[:1]
 assert reviewer
 review = env(user=reviewer.id, su=False, context=dict(env.context, allowed_company_ids=company.ids))
 menu = review.ref("step_nursery_operations.menu_eco_invoice_margin")
@@ -37,7 +38,7 @@ for kind in ("purchases", "sales"):
         assert saved.action_open_accounting()["res_model"] == "account.move"
         assert saved.action_download_accounting()["target"] == "download"
 
-operators = env.ref("helpdesk.group_helpdesk_user").users.filtered(lambda u: u.active and not u.share)
+operators = env.ref("helpdesk.group_helpdesk_user").users.filtered(lambda u: u.id != 1 and u.active and not u.share)
 assert operators
 support = env(user=operators[0].id, su=False, context=dict(env.context, allowed_company_ids=operators[0].company_id.ids))
 queue = support.ref("step_helpdesk_followup.menu_followup")
