@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="paperformat_nursery_advisory" model="report.paperformat">
+        <field name="name">Recomendación técnica de vivero</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">25</field>
+        <field name="margin_bottom">18</field>
+        <field name="margin_left">15</field>
+        <field name="margin_right">15</field>
+        <field name="header_spacing">8</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <record id="action_report_nursery_advisory" model="ir.actions.report">
+        <field name="name">Recomendación técnica de vivero</field>
+        <field name="model">step.agriculture.advisory</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">step_nursery_operations.nursery_advisory</field>
+        <field name="report_file">step_nursery_operations.nursery_advisory</field>
+        <field name="paperformat_id" ref="paperformat_nursery_advisory"/>
+        <field name="print_report_name">'Recomendación de vivero - %s' % (object.name or object.id)</field>
+        <field name="groups_id" eval="[(6, 0, [ref('group_nursery_operator')])]"/>
+    </record>
+
+    <template id="nursery_advisory">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-if="o.step_nursery_company_id and o.step_nursery_company_id == o.env.company and o.step_nursery_issued_at and user.has_group('step_nursery_operations.group_nursery_operator')">
+                    <div class="header" style="font-size:11pt; color:#194c3c; border-bottom:2px solid #27654d; padding-bottom:6px;">
+                        <span style="float:right; font-size:9pt; letter-spacing:1.5px;">OPERACIÓN DE VIVERO</span>
+                        <strong t-field="o.step_nursery_company_id"/>
+                    </div>
+                    <div t-attf-class="article o_report_layout_standard o_company_#{o.step_nursery_company_id.id}_layout"
+                         t-att-data-oe-model="o._name" t-att-data-oe-id="o.id" t-att-data-oe-lang="o.env.lang">
+                        <div class="page nursery-advice">
+                            <style>
+                                .nursery-advice { color:#223731; font:10.5pt/1.4 Arial, sans-serif; word-wrap:break-word; }
+                                .nursery-advice h1 { color:#143e31; font-size:23pt; font-weight:700; margin:0 0 5px; }
+                                .nursery-advice h2 { color:#194c3c; font-size:13pt; font-weight:700; margin:20px 0 8px; page-break-after:avoid; }
+                                .nursery-advice p { margin:0 0 6px; }
+                                .nursery-advice table { border-collapse:collapse; width:100%; table-layout:fixed; }
+                                .nursery-advice th, .nursery-advice td { padding:7px 8px; text-align:left; vertical-align:top; border:0; border-bottom:1px solid #d3ddd7; }
+                                .nursery-advice thead { display:table-header-group; }
+                                .nursery-advice tr { page-break-inside:avoid; }
+                                .nursery-advice th { color:#194c3c; background:#edf3ee; font-size:9.5pt; }
+                                .nursery-advice .ad-label { display:block; color:#51665d; font-size:9pt; margin-bottom:2px; }
+                                .nursery-advice .ad-note { border-left:3px solid #54836c; padding:3px 0 3px 10px; margin-top:10px; }
+                                .nursery-advice .ad-detail { font-size:10pt; }
+                                .nursery-advice .ad-instructions img, .nursery-advice .ad-instructions iframe { display:none; }
+                            </style>
+                            <h1>Recomendación técnica</h1>
+                            <p style="margin-bottom:13px; color:#426657;">
+                                <strong>Folio <span t-out="o.name or o.id"/></strong>
+                                &#160; · &#160; Emitida <span t-field="o.step_nursery_issued_at"/>
+                                <t t-if="o.step_nursery_workorder_id">
+                                    &#160; · &#160; Orden de trabajo <span t-field="o.step_nursery_workorder_id"/>
+                                </t>
+                            </p>
+                            <table>
+                                <tbody>
+                                    <tr>
+                                        <td><span class="ad-label">Fecha de recomendación</span>
+                                            <span t-if="o.date" t-field="o.date"/><span t-else="">Sin fecha</span></td>
+                                        <td><span class="ad-label">Ejecución prevista</span>
+                                            <strong t-if="o.fecha_a_ejecutar" t-field="o.fecha_a_ejecutar"/>
+                                            <span t-else="">Sin programar</span></td>
+                                        <td><span class="ad-label">Estado del registro</span>
+                                            <t t-if="o.state == 'status2' and (not o.step_nursery_reported_at or o.step_nursery_result != 'done')">
+                                                <span t-if="o.step_nursery_reported_at and o.step_nursery_result">Informe recibido</span>
+                                                <span t-else="">Sin informe</span>
+                                            </t>
+                                            <span t-elif="o.state" t-field="o.state"/>
+                                            <span t-else="">Sin estado</span></td>
+                                    </tr>
+                                    <tr>
+                                        <td><span class="ad-label">Asesor</span>
+                                            <span t-if="o.nombre_asesor_id" t-field="o.nombre_asesor_id"/>
+                                            <span t-else="">Sin asignar</span></td>
+                                        <td><span class="ad-label">Responsable de ejecución</span>
+                                            <span t-if="o.responsable_de_ejecutar_id" t-field="o.responsable_de_ejecutar_id"/>
+                                            <span t-else="">Sin asignar</span></td>
+                                        <td><span class="ad-label">Aprobador</span>
+                                            <span t-if="o.aprobador_id" t-field="o.aprobador_id"/>
+                                            <span t-else="">Sin asignar</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+
+                            <h2>Indicaciones del asesor</h2>
+                            <p t-if="o.descripcin"><strong t-field="o.descripcin"/></p>
+                            <div t-if="o.instructions_html" class="ad-instructions" t-field="o.instructions_html"/>
+                            <p t-if="not o.descripcin and not o.instructions_html">Sin indicaciones adicionales.</p>
+
+                            <t t-if="o.line_ids">
+                                <h2>Detalle recomendado</h2>
+                                <table class="ad-detail">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:23%;">Labor o tarea</th>
+                                            <th style="width:30%;">Producto y sustancia activa</th>
+                                            <th style="width:16%;">Dosis por ha</th>
+                                            <th style="width:31%;">Resultado esperado</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="o.line_ids.sorted('sequence')" t-as="line">
+                                            <td><span t-if="line.labor_tarea_id" t-field="line.labor_tarea_id"/>
+                                                <span t-else="">—</span></td>
+                                            <td><span t-if="line.producto_agrcola_id" t-field="line.producto_agrcola_id"/>
+                                                <span t-if="line.active_ingredient_id" class="ad-label" t-field="line.active_ingredient_id"/>
+                                                <span t-if="not line.producto_agrcola_id and not line.active_ingredient_id">—</span></td>
+                                            <td><span t-out="line.dosis_por_ha or '—'"/></td>
+                                            <td><span t-field="line.name"/></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </t>
+
+                            <h2>Seguimiento</h2>
+                            <table>
+                                <tbody>
+                                    <tr>
+                                        <td><span class="ad-label">Ejecución informada</span>
+                                            <strong t-if="o.step_nursery_reported_at and o.step_nursery_result == 'done'">Realizada</strong>
+                                            <strong t-elif="o.step_nursery_reported_at and o.step_nursery_result == 'not_done'">No realizada</strong>
+                                            <strong t-else="">Sin informar</strong></td>
+                                        <td><span class="ad-label">Fecha del informe</span>
+                                            <span t-if="o.step_nursery_reported_at" t-field="o.step_nursery_reported_at"/>
+                                            <span t-else="">Sin fecha</span></td>
+                                        <td><span class="ad-label">Fecha de validación</span>
+                                            <span t-if="o.step_nursery_validated_at" t-field="o.step_nursery_validated_at"/>
+                                            <span t-else="">Pendiente</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div class="ad-note" t-if="o.step_nursery_reported_at and o.step_nursery_feedback">
+                                <strong>Observaciones del responsable</strong>
+                                <div t-field="o.step_nursery_feedback"/>
+                            </div>
+                            <div class="ad-note" t-if="o.step_nursery_validated_at and o.step_nursery_validation_note">
+                                <strong>Observaciones de validación</strong>
+                                <div t-field="o.step_nursery_validation_note"/>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="footer" style="font-size:9pt; color:#51665d; border-top:1px solid #b8cbbf; padding-top:6px;">
+                        <span style="float:right;">Página <span class="page"/> de <span class="topage"/></span>
+                        Recomendación de vivero · <span t-out="o.name or o.id"/>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>
