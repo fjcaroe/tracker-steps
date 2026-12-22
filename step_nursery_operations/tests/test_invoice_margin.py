@@ -46,18 +46,35 @@ class TestNurseryInvoiceMargin(TransactionCase):
         ], limit=1) or env["stock.warehouse"].create({
             "name": "QA Salida vivero", "code": "QAMRG", "company_id": cls.company.id,
         })
-        env["stock.quant"]._update_available_quantity(cls.product, warehouse.lot_stock_id, 100)
         order = env["sale.order"].create({
-            "partner_id": cls.customer.id, "warehouse_id": warehouse.id,
+            "partner_id": cls.customer.id, "warehouse_id": warehouse.id, "company_id": cls.company.id,
             "order_line": [Command.create({
-                "product_id": cls.product.id, "product_uom_qty": 100, "price_unit": 4,
+                "product_id": cls.product.id, "product_uom": kg.id, "product_uom_qty": 100, "price_unit": 4,
             })],
         })
         order.action_confirm()
         cls.sale_line = order.order_line
         cls.delivery = order.picking_ids.filtered(lambda p: p.picking_type_code == "outgoing").ensure_one()
+        # Use the source selected by the delivery route, which can differ from
+        # the warehouse stock location. The fixture product has no prior stock.
+        move = cls.delivery.move_ids.filtered(lambda m: m.sale_line_id == cls.sale_line).ensure_one()
+        if (move.company_id != cls.company or move.location_id.usage != "internal"
+                or (move.location_id.company_id and move.location_id.company_id != cls.company)):
+            raise AssertionError("La salida debe partir de una ubicación interna de la empresa de prueba.")
+        cls.source = move.location_id
+        env["stock.quant"].with_company(cls.company)._update_available_quantity(cls.product, cls.source, 100)
         cls.delivery.action_assign()
-        cls.delivery.move_ids.picked = True
+        # A reservation can be manual. Record the actual 100 kg before marking
+        # the transfer as picked, reusing the reserved detail when available.
+        if move.move_line_ids:
+            move.quantity = move.product_uom_qty
+        else:
+            env["stock.move.line"].with_company(cls.company).create({
+                "move_id": move.id, "picking_id": cls.delivery.id, "company_id": cls.company.id,
+                "product_id": cls.product.id, "product_uom_id": kg.id, "quantity": 100, "picked": True,
+                "location_id": cls.source.id, "location_dest_id": move.location_dest_id.id,
+            })
+        move.picked = True
         cls.delivery.button_validate()
 
     def _invoice(self, quantity, *, linked=True, refund_of=None, extra_items=()):
@@ -98,6 +115,12 @@ class TestNurseryInvoiceMargin(TransactionCase):
 
     def test_full_invoice_uses_delivered_value(self):
         self.assertEqual(self.delivery.state, "done")
+        self.assertEqual(self.delivery.move_line_ids.location_id, self.source)
+        self.assertEqual(self.delivery.move_line_ids.company_id, self.company)
+        self.assertAlmostEqual(sum(self.delivery.move_line_ids.mapped("quantity_product_uom")), 100)
+        remaining = self.env["stock.quant"]._get_available_quantity(
+            self.product, self.source, strict=True, allow_negative=True)
+        self.assertAlmostEqual(remaining, 0)
         self.assertAlmostEqual(self.sale_line.qty_delivered, 100)
         self.assertAlmostEqual(sum(self.delivery.move_ids.stock_valuation_layer_ids.mapped("value")), -200)
         invoice = self._invoice(100)
