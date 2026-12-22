@@ -12,7 +12,7 @@ from release_nursery_review import MODULE, ODOO, PORTAL, odoo
 CHECKS = {"home_menu", "bench_form", "home_browser", "home_navigation", "home_mobile", "executive_home", "production_progress", "purchase_requirements", "loss_report", "location_sectors", "sales_program", "home_dashboard", "workorder_cost_form", "finished_production_form"}
 
 
-def session(conf, db, user, stage, company_id, *, port=None, revoke=False):
+def session(conf, db, user, stage, company_id, *, port=None, revoke=False, replacement=None):
     secret = stage / ("home-qa-session.json" if port else "home-live-session.json")
     if not revoke:
         account = pwd.getpwnam(user)
@@ -129,7 +129,8 @@ else:
     http.root.session_store.save(browser_session)
     file.write_text(json.dumps({{"session_id": browser_session.sid, "company": company.id, "database": env.cr.dbname,
                                 "origin": {"http://127.0.0.1:" + str(port) if port else PORTAL!r},
-                                "path": path, "plan_id": plan.id, "cost_mo_id": cost_order.id, "counts": metrics}}))
+                                "path": path, "plan_id": plan.id, "cost_mo_id": cost_order.id, "counts": metrics,
+                                "replacement": {replacement!r}}}))
     print("NURSERY_HOME_FORM_OK")
 env.cr.rollback()
 """
@@ -142,8 +143,8 @@ env.cr.rollback()
         print("NURSERY_HOME_FORM_OK", flush=True)
 
 
-def browse_copy(conf, db, user, stage, company_id, port, *, required=CHECKS):
-    session(conf, db, user, stage, company_id, port=port)
+def browse_copy(conf, db, user, stage, company_id, port, *, required=CHECKS, replacement=None):
+    session(conf, db, user, stage, company_id, port=port, replacement=replacement)
     proof_path = stage / "home-browser-proof.json"
     ready = stage / "home-browser-port"
     with (stage / "home-browser-server.log").open("w") as log:

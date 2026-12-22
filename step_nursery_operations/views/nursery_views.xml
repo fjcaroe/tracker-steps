@@ -90,7 +90,7 @@
                     </div>
                     <field name="company_id" invisible="1"/>
                     <group><group string="Origen comercial">
-                        <field name="company_id" groups="base.group_multi_company"/>
+                        <field name="company_id" string="Empresa" groups="base.group_multi_company"/>
                         <field name="sale_line_id" readonly="production_id or program_line_id" invisible="program_line_id" required="not program_line_id" domain="[('display_type', '=', False)]"/>
                         <field name="program_line_id" readonly="id" invisible="sale_line_id" required="not sale_line_id" domain="[('program_id.generic', '=', True), ('state', '=', 'current'), ('tray_qty', '&gt;', 0)]" options="{'no_create': True}"/>
                         <field name="order_id" invisible="program_line_id"/>

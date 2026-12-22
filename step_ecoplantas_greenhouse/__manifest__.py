@@ -1,7 +1,7 @@
 {
     "name": "Steps - Invernadero",
     "summary": "Portada operativa y recorrido de demostración de ECOPLANTAS",
-    "version": "18.0.1.5.0",
+    "version": "18.0.1.6.0",
     "category": "Operations/Agriculture",
     "author": "Steps Consulting",
     "website": "https://stepsapp.cl",
@@ -17,6 +17,7 @@
             "step_ecoplantas_greenhouse/static/src/greenhouse.js",
             "step_ecoplantas_greenhouse/static/src/greenhouse.xml",
             "step_ecoplantas_greenhouse/static/src/greenhouse.scss",
+            "step_ecoplantas_greenhouse/static/src/native_forms.scss",
         ],
     },
     "post_init_hook": "post_init_hook",

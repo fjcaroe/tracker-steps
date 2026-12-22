@@ -385,6 +385,7 @@ def main():
     parser.add_argument("--order-id", type=int)
     parser.add_argument("--occupancy-only", action="store_true")
     parser.add_argument("--home-review", action="store_true")
+    parser.add_argument("--replace-cancelled-mo", type=int, help="Recover a single unfulfilled nursery sale in Desarrollo")
     parser.add_argument("--greenhouse-review", action="store_true", help="Certify and release the guided route with Nursery")
     parser.add_argument("--sales-program-types", action="store_true")
     parser.add_argument("--sales-program-order-id", type=int)
@@ -403,11 +404,15 @@ def main():
     checks = OCCUPANCY_CHECKS if args.occupancy_only else CHECKS
     if args.greenhouse_review and not args.home_review:
         parser.error("--greenhouse-review requires --home-review")
+    if args.replace_cancelled_mo is not None and (args.replace_cancelled_mo <= 0 or not args.greenhouse_review):
+        parser.error("Recovery needs a positive manufacturing ID and --greenhouse-review")
     if args.home_review:
         from check_nursery_home import CHECKS as HOME_CHECKS, browse_copy, session
         home_checks = HOME_CHECKS | {"nursery_charts", "operational_panel"}
         if args.greenhouse_review:
-            home_checks |= {"greenhouse_route"}
+            home_checks |= {"greenhouse_route", "greenhouse_forms"}
+        if args.replace_cancelled_mo:
+            home_checks |= {"replacement_form"}
         checks = checks | home_checks
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert (TARGET["database"], TARGET["role"], TARGET["url"]) == (DATABASE, "qa", PORTAL)
@@ -423,6 +428,11 @@ def main():
 
     protected_tables = TABLES
     expected_snapshot = None
+    if args.replace_cancelled_mo:
+        from nursery_replacement import reconcile
+        identity["replace_cancelled_mo"] = args.replace_cancelled_mo
+        identity["replacement_sha256"] = file_hash(Path(__file__).with_name("nursery_replacement.py"))
+        checks = checks | {"replacement_margin"}
     if args.sales_program_types:
         from nursery_program_migration import expected_cycle_product_links
         protected_tables += ("step_especie", "step_nursery_sales_program", "step_nursery_sales_program_line")
@@ -474,10 +484,15 @@ def main():
                     verify_program_budget(config, database, user, work, args.company_id, args.sales_program_budget_id, live=False)
                 if args.nursery_location_slot_id:
                     verify_nursery_location(config, database, user, work, args.company_id, args.nursery_location_slot_id, live=False)
+                evidence = {}
+                if args.replace_cancelled_mo:
+                    evidence["replacement"] = reconcile(config, database, user, work, args.company_id,
+                                                        args.replace_cancelled_mo)
                 if args.home_review:
-                    browse_copy(config, database, user, work, args.company_id, _port, required=home_checks)
+                    browse_copy(config, database, user, work, args.company_id, _port, required=home_checks,
+                                replacement=evidence.get("replacement"))
                 assert modules(DATABASE) == installed
-                return {"passed": sorted(checks), "source_modules": installed, **identity}
+                return {"passed": sorted(checks), "source_modules": installed, **identity, **evidence}
 
             check(run_id, commit=args.commit, upgrade_modules=release_modules, review=review,
                   protected_tables=protected_tables, validation_root=validation, expected_snapshot=expected_snapshot,
@@ -508,8 +523,12 @@ def main():
             verify_program_budget(config, DATABASE, user, stage, args.company_id, args.sales_program_budget_id, live=True)
         if args.nursery_location_slot_id:
             verify_nursery_location(config, DATABASE, user, stage, args.company_id, args.nursery_location_slot_id, live=True)
+        replacement = None
+        if args.replace_cancelled_mo:
+            replacement = reconcile(config, DATABASE, user, stage, args.company_id, args.replace_cancelled_mo,
+                                    expected=proof["browser"]["replacement"]["proof"], verify_only=args.action == "verify")
         if args.home_review:
-            session(config, DATABASE, user, stage, args.company_id)
+            session(config, DATABASE, user, stage, args.company_id, replacement=replacement)
         print("NURSERY_OCCUPANCY_RELEASE_VERIFIED", receipt["versions"], flush=True)
 
 

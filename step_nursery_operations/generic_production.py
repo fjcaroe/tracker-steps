@@ -182,7 +182,8 @@ class NurseryGenericMoveLine(models.Model):
 class NurseryGenericProduction(models.Model):
     _inherit = "mrp.production"
 
-    step_nursery_generic_order = fields.Boolean(compute="_compute_nursery_generic_source", compute_sudo=True)
+    step_nursery_generic_order = fields.Boolean(
+        string="Producción genérica", compute="_compute_nursery_generic_source", compute_sudo=True)
     step_nursery_generic_market_id = fields.Many2one("step.fruit.market", string="Mercado de producción genérica", compute="_compute_nursery_generic_source", compute_sudo=True)
 
     @api.depends("sale_line_id.order_id.step_nursery_generic_order", "sale_line_id.order_id.step_nursery_market_id",

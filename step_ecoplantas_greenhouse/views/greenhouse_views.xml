@@ -20,10 +20,10 @@
                 <attribute name="class" add="o_eco_form_sections" separator=" "/>
             </xpath>
             <xpath expr="/form/sheet/group[group[2]]/group[1]/*[1]" position="before">
-                <separator string="Datos del movimiento" invisible="context.get('steps_greenhouse_stage') not in ('receipt', 'dispatch')"/>
+                <div class="o_horizontal_separator o_eco_section_heading" colspan="2" role="heading" aria-level="3">Datos del movimiento</div>
             </xpath>
             <xpath expr="/form/sheet/group[group[2]]/group[2]/*[1]" position="before">
-                <separator string="Fechas y documentos" invisible="context.get('steps_greenhouse_stage') not in ('receipt', 'dispatch')"/>
+                <div class="o_horizontal_separator o_eco_section_heading" colspan="2" role="heading" aria-level="3">Fechas y documentos</div>
             </xpath>
         </field>
     </record>
@@ -39,10 +39,10 @@
                 <attribute name="class" add="o_eco_form_sections" separator=" "/>
             </xpath>
             <xpath expr="/form/sheet/group[group[2]]/group[1]/*[1]" position="before">
-                <separator string="Producto y materiales" invisible="context.get('steps_greenhouse_stage') != 'batch'"/>
+                <div class="o_horizontal_separator o_eco_section_heading" colspan="2" role="heading" aria-level="3">Producto y materiales</div>
             </xpath>
             <xpath expr="/form/sheet/group[group[2]]/group[2]/*[1]" position="before">
-                <separator string="Programación y responsable" invisible="context.get('steps_greenhouse_stage') != 'batch'"/>
+                <div class="o_horizontal_separator o_eco_section_heading" colspan="2" role="heading" aria-level="3">Programación y responsable</div>
             </xpath>
         </field>
     </record>
@@ -58,10 +58,10 @@
                 <attribute name="class" add="o_eco_form_sections" separator=" "/>
             </xpath>
             <xpath expr="/form/sheet/group[group[2]]/group[1]/*[1]" position="before">
-                <separator string="Productos y operaciones" invisible="context.get('steps_greenhouse_stage') != 'inspection'"/>
+                <div class="o_horizontal_separator o_eco_section_heading" colspan="2" role="heading" aria-level="3">Productos y operaciones</div>
             </xpath>
             <xpath expr="/form/sheet/group[group[2]]/group[2]/*[1]" position="before">
-                <separator string="Criterios de control" invisible="context.get('steps_greenhouse_stage') != 'inspection'"/>
+                <div class="o_horizontal_separator o_eco_section_heading" colspan="2" role="heading" aria-level="3">Criterios de control</div>
             </xpath>
         </field>
     </record>

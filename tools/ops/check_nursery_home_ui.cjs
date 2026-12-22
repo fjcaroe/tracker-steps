@@ -56,6 +56,7 @@ async function main() {
                 form.locator(".o_form_sheet").first().waitFor(),
             ]);
             await checkWidth(nav);
+            assert.equal(await form.locator(".o_eco_section_heading:visible").count(), 2);
             assert(await form.evaluate(el => Boolean(getComputedStyle(el).getPropertyValue("--eco-form-jade").trim())), stage);
             await nav.locator(".eco-sub-image").evaluate(async img => {
                 await img.decode();
@@ -296,6 +297,35 @@ async function main() {
         assert(await dialog.locator('.o_field_widget[name="step_nursery_allocated_cost_ids"]').isVisible());
         await page.screenshot({path: path.join(output, "costos-asignados-ot.png")});
         await dialog.locator("button.btn-close").first().click();
+        if (request.replacement) {
+            const { production, proof, name } = request.replacement;
+            await page.goto(new URL(`/odoo/mrp.production/${production}?cids=${request.company}`, origin).href,
+                { waitUntil: "domcontentloaded" });
+            const sheet = page.locator(".o_form_sheet").first();
+            await sheet.waitFor();
+            assert(await sheet.evaluate((el, ref) => el.innerText.includes(ref)
+                || [...el.querySelectorAll("input")].some(input => input.value === ref), name));
+            assert.equal(await page.locator(".eco-workspace").count(), 0);
+            await shot("fabricacion-vinculada");
+            await open();
+            await home.locator(".o_step_nursery_exec_metrics").waitFor();
+            const dates = filter.locator("input[type=date]");
+            await dates.first().fill(proof.date_from);
+            await dates.last().fill(proof.date_to);
+            const [overview] = await Promise.all([
+                page.waitForResponse(r => r.url().includes("/get_executive_overview") && r.ok()),
+                press(filter, "Aplicar"),
+            ]);
+            const totals = (await overview.json()).result;
+            assert.equal(totals.unplanned, 0);
+            assert.equal(totals.ambiguous, 0);
+            assert.equal(totals.amounts.margin, proof.amounts.margin);
+            const metric = home.locator(".o_step_nursery_exec_metrics article").filter({hasText: "Margen previsto"});
+            await metric.getByText(totals.margin, {exact: true}).waitFor();
+            assert((await metric.innerText()).replace(/\s/g, "").includes(totals.margin_pct.replace(/\s/g, "")));
+            await shot("margen-general");
+            passed.push("replacement_form");
+        }
         await page.setViewportSize({ width: 390, height: 844 });
         await open();
         await home.getByRole("heading", { name: "Costos", exact: true }).waitFor();
