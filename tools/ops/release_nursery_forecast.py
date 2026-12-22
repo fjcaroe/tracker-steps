@@ -377,6 +377,14 @@ env.cr.rollback()
     assert "NURSERY_LOCATION_VERIFIED" in output
 
 
+def verify_meeting(config, database, user, stage, company_id, root, versions):
+    prefix = f"EXPECTED={versions!r}\nROOT={str(root)!r}\nCOMPANY_ID={company_id!r}\n"
+    for filename, marker in (("verify_monthly_accounting_books.py", "MANAGEMENT_REGISTRY_OK"),
+                             ("verify_nursery_meeting.py", "NURSERY_MEETING_OK")):
+        log = stage / (filename + ("-live.log" if database == DATABASE else "-copy.log"))
+        assert marker in odoo(config, database, user, ODOO, log, prefix + (HERE / filename).read_text())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("qa", "deploy", "verify"))
@@ -385,6 +393,7 @@ def main():
     parser.add_argument("--order-id", type=int)
     parser.add_argument("--occupancy-only", action="store_true")
     parser.add_argument("--home-review", action="store_true")
+    parser.add_argument("--meeting-review", action="store_true", help="Include monthly books and native support follow-up")
     parser.add_argument("--purchase-case", type=int, nargs=2, metavar=("BILLED_PO", "UNBILLED_PO"))
     parser.add_argument("--replace-cancelled-mo", type=int, help="Recover a single unfulfilled nursery sale in Desarrollo")
     parser.add_argument("--greenhouse-review", action="store_true", help="Certify and release the guided route with Nursery")
@@ -405,6 +414,8 @@ def main():
     checks = OCCUPANCY_CHECKS if args.occupancy_only else CHECKS
     if args.greenhouse_review and not args.home_review:
         parser.error("--greenhouse-review requires --home-review")
+    if args.meeting_review and not (args.greenhouse_review and args.purchase_case):
+        parser.error("--meeting-review requires --greenhouse-review and --purchase-case")
     if args.purchase_case and (min(args.purchase_case) <= 0 or not args.home_review):
         parser.error("--purchase-case requires two purchase IDs and --home-review")
     if args.replace_cancelled_mo is not None and (args.replace_cancelled_mo <= 0 or not args.greenhouse_review):
@@ -432,6 +443,14 @@ def main():
                 "occupancy_only": args.occupancy_only, "occupancy_case": list(report_case) if report_case else None}
 
     protected_tables = TABLES
+    install_modules = ()
+    if args.meeting_review:
+        release_modules += ("step_account_monthly_books",)
+        install_modules = ("step_helpdesk_followup",)
+        protected_tables += ("helpdesk_ticket", "helpdesk_team", "helpdesk_stage")
+        checks = checks | {"monthly_books", "invoice_margin", "support_followup"}
+        for filename in ("verify_monthly_accounting_books.py", "verify_nursery_meeting.py"):
+            identity[filename] = file_hash(HERE / filename)
     expected_snapshot = None
     if args.replace_cancelled_mo:
         from nursery_replacement import reconcile
@@ -475,9 +494,13 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         assert_idle()
         if args.action == "qa":
-            installed, _ = assert_versions(DATABASE, HERE.parents[1], release_modules)
+            installed, desired = assert_versions(DATABASE, HERE.parents[1], release_modules,
+                                                  install_modules=install_modules)
 
             def review(config, database, user, work, _port):
+                if args.meeting_review:
+                    assert modules(database) == dict(installed, **desired)
+                    verify_meeting(config, database, user, work, args.company_id, work / "addons", desired)
                 if not args.occupancy_only:
                     verify(config, database, user, work, args.company_id, args.order_id, live=False)
                 verify_occupancy(config, database, user, work, args.company_id, live=False, report_case=report_case)
@@ -502,6 +525,7 @@ def main():
                 return {"passed": sorted(checks), "source_modules": installed, **identity, **evidence}
 
             check(run_id, commit=args.commit, upgrade_modules=release_modules, review=review,
+                  install_modules=install_modules,
                   protected_tables=protected_tables, validation_root=validation, expected_snapshot=expected_snapshot,
                   keep_failed_copy=args.keep_failed_copy)
             return
@@ -512,11 +536,18 @@ def main():
         if args.action == "deploy":
             BACKUP_ROOT.mkdir(mode=0o700, exist_ok=True)
             deploy(stage, args.commit, release_modules, protected_tables, review_checks=checks,
+                   install_modules=install_modules,
                    backup_root=BACKUP_ROOT, expected_snapshot=expected_snapshot)
         receipt = json.loads((stage / "deployed.json").read_text())
-        assert receipt["commit"] == args.commit and modules(DATABASE)[MODULE] == receipt["versions"][MODULE]
+        active = modules(DATABASE)
+        assert receipt["commit"] == args.commit
+        assert set(receipt["versions"]) == set(release_modules + install_modules)
+        assert all(active[name] == version for name, version in receipt["versions"].items())
         config = Path(TARGET["config"])
         user = get_user(TARGET["service"])
+        if args.meeting_review:
+            verify_meeting(config, DATABASE, user, stage, args.company_id,
+                           Path("/opt/steps-managed/releases/development") / args.commit, receipt["versions"])
         if not args.occupancy_only:
             verify(config, DATABASE, user, stage, args.company_id, args.order_id, live=True)
         verify_occupancy(config, DATABASE, user, stage, args.company_id, live=True, report_case=report_case)

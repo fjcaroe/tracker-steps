@@ -66,7 +66,7 @@ def restore_historical_audit(database, business, audit):
                    input="\n".join(statements), text=True, check=True, stdout=subprocess.DEVNULL)
 
 
-def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), review=None,
+def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), install_modules=(), review=None,
           protected_tables=TABLES, validation_root=Path("/opt/steps-validation"), expected_snapshot=None):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
@@ -80,7 +80,8 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     user = pwd.getpwnam(os_user)
     stage.mkdir(mode=0o750)
     os.chown(stage, 0, user.pw_gid)
-    names = upgrade_modules or (MODULE,)
+    assert not install_modules or (upgrade_modules and install_modules == ("step_helpdesk_followup",))
+    names = (upgrade_modules or (MODULE,)) + install_modules
     identities = {name: package_hash(repo / name) for name in names}
     identity = identities[MODULE]
     stage_addons = stage / "addons"
@@ -128,8 +129,10 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             if expected_snapshot:
                 rows, business = expected_snapshot(db, rows), expected_snapshot(db, business)
             install = ",".join(upgrade_modules) if upgrade_modules else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
+            extra = ("-i", ",".join(install_modules)) if install_modules else ()
+            test_tags = ",".join("/" + name for name in names)
             odoo(conf, db, os_user, CANONICAL_UPGRADE if upgrade_modules else ODOO, stage / "test.log",
-                 args=("-u" if upgrade_modules else "-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
+                 args=("-u" if upgrade_modules else "-i", install, *extra, "--test-tags", test_tags, "--stop-after-init"))
             logfile = (stage / "test.log").read_text()
             result = re.search(r"0 failed, 0 error\(s\) of ([1-9][0-9]*)", logfile)
             assert result, str(stage / "test.log")

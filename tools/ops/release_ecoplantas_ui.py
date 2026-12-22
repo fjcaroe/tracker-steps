@@ -124,16 +124,20 @@ def browse_copy(conf, db, user, stage, port, *, cycle_form=False):
                 ready.unlink(missing_ok=True)
 
 
-def assert_versions(database, source, release_modules=MODULES):
+def assert_versions(database, source, release_modules=MODULES, *, install_modules=()):
     current = modules(database)
+    if install_modules:
+        assert database == DATABASE and install_modules == ("step_helpdesk_followup",)
+        assert "helpdesk" in current and not set(install_modules).intersection(current)
+        assert not set(install_modules).intersection(release_modules)
     desired = {name: ast.literal_eval((source / name / "__manifest__.py").read_text())["version"]
-               for name in release_modules}
+               for name in (*release_modules, *install_modules)}
     version_tuple = lambda value: tuple(map(int, value.split(".")))
-    assert all(version_tuple(current[name]) < version_tuple(version) for name, version in desired.items())
+    assert all(version_tuple(current[name]) < version_tuple(desired[name]) for name in release_modules)
     return current, desired
 
 
-def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TABLES, *,
+def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TABLES, *, install_modules=(),
            review_checks=None, backup_root=Path("/opt/steps_backups"), minimum_tests=14, expected_snapshot=None):
     proof = json.loads((stage / "result.json").read_text())
     assert proof["commit"] == commit and proof["test_count"] >= minimum_tests
@@ -147,7 +151,7 @@ def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TAB
         assert proof["pilot"]["exercise"]["cycle"]["delivered_net"] == 8500
     assert required <= set(proof["browser"]["passed"])
     hashes = proof["packages"]
-    assert set(hashes) == set(release_modules)
+    assert set(hashes) == set(release_modules) | set(install_modules)
     for name, digest in hashes.items():
         assert package_hash(HERE.parents[1] / name) == digest == package_hash(stage / "addons" / name)
     for name, digest in proof["tool_sha256"].items():
@@ -157,7 +161,7 @@ def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TAB
     db, service = TARGET["database"], TARGET["service"]
     assert not query(db, "SELECT name FROM ir_module_module WHERE state IN ('to install','to remove','to upgrade')")
     assert_idle()
-    installed, expected = assert_versions(db, stage / "addons", release_modules)
+    installed, expected = assert_versions(db, stage / "addons", release_modules, install_modules=install_modules)
     release = Path("/opt/steps-managed/releases/development") / commit
     assert not release.exists()
     shutil.copytree(stage / "addons", release, ignore=shutil.ignore_patterns("__pycache__"))
@@ -180,8 +184,9 @@ def deploy(stage, commit, release_modules=MODULES, protected_tables=BUSINESS_TAB
             rows, business = expected_snapshot(db, rows), expected_snapshot(db, business)
         put_overlay(cfg, release)
         write_config(cfg, conf)
+        extra = ("-i", ",".join(install_modules)) if install_modules else ()
         odoo(conf, db, user, CANONICAL_UPGRADE, backup / "upgrade.log",
-             args=("-u", ",".join(release_modules), "--stop-after-init"))
+             args=("-u", ",".join(release_modules), *extra, "--stop-after-init"))
         assert modules(db) == dict(installed, **expected)
         restore_historical_audit(db, business, audit)
         preserve(db, rows, passwords, mail, tables=protected_tables)

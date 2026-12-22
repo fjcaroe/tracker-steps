@@ -62,7 +62,7 @@ try:
             assert sample.id in moves.ids
         assert all(move.company_id == company and move[period_field].month == day.month
                    and move[period_field].year == day.year and move.state == 'posted' for move in moves)
-        if env.cr.dbname.startswith('MANAGEMENT_QA_'):
+        if env.cr.dbname.startswith(('MANAGEMENT_QA_', 'ECOPLANTAS_DEV_QA_nf')):
             wizard = wizard_model.create(wizard_values)
             download = wizard.action_download()
             assert download['target'] == 'download' and f'/{wizard.id}/file_data/' in download['url']
