@@ -134,3 +134,28 @@ class NurseryProgramBudget(models.Model):
             Markup("").join(Markup("<td>{}</td>").format(value) for value in row)) for row in rows)
         return Markup("<div class='table-responsive'><table class='table table-sm'><thead><tr>{}</tr></thead>"
                       "<tbody>{}</tbody></table></div>").format(header, body)
+
+
+class NurseryProgramMaterialTotals(models.TransientModel):
+    _inherit = "step.nursery.budget.line"
+
+    @api.model
+    def _read_group(self, domain, groupby=(), aggregates=(), having=(), offset=0, limit=None, order=None):
+        groupby, aggregates = tuple(groupby), tuple(aggregates)
+        if "quantity:sum" not in aggregates or "uom_id" in groupby:
+            return super()._read_group(domain, groupby, aggregates, having, offset, limit, order)
+
+        # Only program materials have both a program week and a component unit.
+        # The pivot requests grand totals even with units visible in its rows.
+        checks = ("program_line_id:count_distinct", "uom_id:count_distinct")
+        requested = aggregates + tuple(check for check in checks if check not in aggregates)
+        groups = super()._read_group(domain, groupby, requested, having, offset, limit, order)
+        week_count, unit_count = (len(groupby) + requested.index(check) for check in checks)
+        quantity = len(groupby) + aggregates.index("quantity:sum")
+        result = []
+        for row in groups:
+            values = list(row[:len(groupby) + len(aggregates)])
+            if row[week_count] and row[unit_count] > 1:
+                values[quantity] = False
+            result.append(tuple(values))
+        return result

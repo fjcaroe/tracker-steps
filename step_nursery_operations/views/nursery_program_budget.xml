@@ -12,7 +12,13 @@
                     <field name="date_to" string="Entregas hasta"/>
                     <field name="current_only"/>
                 </group>
-                <div class="text-muted">Se considera una versión por programa. Los valores son estimaciones en moneda de la empresa. Revise los materiales con costo presupuesto pendiente.</div>
+                <div class="text-muted" invisible="kind == 'program_materials'">Se considera una versión por programa. Los valores son estimaciones en moneda de la empresa. Revise los materiales con costo presupuesto pendiente.</div>
+                <div class="text-muted" invisible="kind != 'program_materials'">
+                    Se considera una versión por programa. Agrupa por <strong>Año</strong> según la semana de entrega.
+                    Las cantidades se suman solo dentro de una misma unidad de medida.
+                    Si falta el costo de un insumo, su cantidad se incluye y el valor en moneda de la empresa queda parcial.
+                    Usa el filtro <strong>Costo pendiente</strong> para identificarlo.
+                </div>
                 <div class="text-muted" invisible="kind != 'program_budget'">Ingresos positivos y costos negativos. El total corresponde al margen presupuestado.</div>
                 <footer>
                     <button name="action_open" type="object" string="Consultar" class="btn-primary"/>
@@ -41,9 +47,10 @@
         <field name="arch" type="xml">
             <pivot string="Informe Presupuesto de materiales">
                 <field name="material_id" type="row"/>
+                <field name="uom_id" type="row" string="Unidad"/>
                 <field name="planned_date" type="col" interval="month"/>
                 <field name="quantity" type="measure" string="Cantidad"/>
-                <field name="amount" string="Valor materiales"/>
+                <field name="amount" type="measure" string="Costo presupuestado"/>
                 <field name="tray_qty" string="Bandejas"/>
                 <field name="plant_qty" string="Plantas"/>
             </pivot>
@@ -72,8 +79,8 @@
             <list create="0" edit="0" delete="0" decoration-warning="missing_cost">
                 <field name="planned_date" string="Semana de entrega"/>
                 <field name="material_id"/><field name="uom_id"/><field name="quantity" string="Cantidad"/>
-                <field name="currency_id" column_invisible="1"/><field name="amount" string="Valor materiales" sum="Total"/>
-                <field name="missing_cost"/><field name="program_id"/>
+                <field name="currency_id" column_invisible="1"/><field name="amount" string="Costo presupuestado" sum="Total con costo registrado"/>
+                <field name="missing_cost" string="Costo pendiente"/><field name="program_id"/>
                 <field name="season_id"/><field name="species_id"/><field name="partner_id"/><field name="product_id"/>
                 <field name="seller_id"/><field name="market_id"/><field name="program_type"/>
                 <field name="tray_qty"/><field name="plant_qty"/>
@@ -116,10 +123,13 @@
                 <field name="species_id"/><field name="partner_id"/><field name="product_id"/>
                 <field name="seller_id"/><field name="market_id"/><field name="program_type"/>
                 <filter name="delivery_date" string="Fecha de entrega" date="planned_date"/>
+                <separator/>
                 <filter name="missing_budget" string="Costo pendiente" domain="[('missing_cost', '=', True)]"/>
+                <filter name="with_budget" string="Con costo registrado" domain="[('missing_cost', '=', False)]"/>
                 <group expand="0" string="Agrupar por">
                     <filter name="by_material" string="Material" context="{'group_by': 'material_id'}"/>
                     <filter name="by_uom" string="UdM" context="{'group_by': 'uom_id'}"/>
+                    <filter name="by_year" string="Año" context="{'group_by': 'planned_date:year'}"/>
                     <filter name="by_program" string="Programa de ventas" context="{'group_by': 'program_id'}"/>
                     <filter name="by_species" string="Especie" context="{'group_by': 'species_id'}"/>
                     <filter name="by_customer" string="Cliente" context="{'group_by': 'partner_id'}"/>
