@@ -122,6 +122,14 @@ class TestMonthlyBooks(AccountTestInvoicingCommon):
         self.assertEqual(self.env['account.move'].search(action['domain'], order='invoice_date, name, id'), moves)
         for key in ('create', 'edit', 'delete', 'import_enabled'):
             self.assertIs(action['context'][key], False)
+        self.assertEqual(action['context']['book_kind'], wizard.book)
+        self.assertEqual(action['views'][0][0], self.env.ref('step_account_monthly_books.view_book_move_list').id)
+        for move in moves:
+            entries = move.action_step_book_entries()
+            self.assertEqual(entries['res_model'], 'account.move.line')
+            self.assertEqual(set(self.env['account.move.line'].search(entries['domain']).ids),
+                             set(move.line_ids.filtered('account_id').ids))
+            self.assertEqual(move.step_book_difference, 0)
         with ZipFile(BytesIO(wizard._xlsx())) as regular:
             self.assertNotIn('xl/worksheets/sheet2.xml', regular.namelist())
             original = regular.read('xl/worksheets/sheet1.xml')

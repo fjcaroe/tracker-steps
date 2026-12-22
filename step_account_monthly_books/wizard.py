@@ -8,9 +8,10 @@ from xlsxwriter.utility import xl_range
 
 from odoo import _, fields, models
 from odoo.osv import expression
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import UserError
 
-from .purchase_entries import write_purchase_entries
+from .account_move import check_accounting_access, posted_amounts
+from .entries import write_entries
 
 
 MONTHS = (
@@ -19,9 +20,6 @@ MONTHS = (
 )
 BOOKS = [('sales', 'Libro de ventas'), ('purchases', 'Libro de compras'), ('fees', 'Libro de honorarios')]
 FEE_CODES = ('70', '71')
-# SII codes for IVA retenido, including the variants for total retention.
-VAT_WITHHOLDING_CODES = {15, 30, 31, 32, 33, 34, 36, 37, 38, 39, 41, 46, 47, 48,
-                        301, 321, 331, 341, 361, 371, 481}
 IDENTITY = ('Correlativo', 'Tipo de Doc', 'Número de Documento', 'RUT Nº', 'Contacto')
 DATES = ('Fecha de factura', 'Fecha de vencimiento')
 COLUMNS = {
@@ -55,7 +53,7 @@ class AccountMonthlyBook(models.TransientModel):
         start = date(self.year, int(self.month), 1)
         return start, start + relativedelta(months=1)
 
-    def _moves(self):
+    def _move_domain(self):
         start, end = self._period()
         sale = self.book == 'sales'
         period_field = 'invoice_date' if sale else 'date'
@@ -74,36 +72,13 @@ class AccountMonthlyBook(models.TransientModel):
             [('reversed_entry_id.' + document + '.code', 'in', FEE_CODES)],
         ])
         domain += fee_documents if self.book == 'fees' else ['!', *fee_documents]
-        return self.env['account.move'].search(domain, order='invoice_date, name, id')
+        return domain
+
+    def _moves(self):
+        return self.env['account.move'].search(self._move_domain(), order='invoice_date, name, id')
 
     def _amounts(self, move):
-        # Work from posted balances in company currency, including export invoices in another currency.
-        sign = -1 if move.is_sale_document() else 1
-        amounts = dict(exempt=0.0, net=0.0, vat=0.0, specific=0.0, withheld=0.0)
-        for line in move.line_ids:
-            tax = line.tax_line_id
-            code = tax.l10n_cl_sii_code
-            amount = sign * line.balance
-            if tax:
-                if code in VAT_WITHHOLDING_CODES and tax.amount < 0:
-                    amounts['withheld'] -= amount
-                elif code == 14:
-                    amounts['vat'] += amount
-                else:
-                    amounts['specific'] += amount
-            elif line.display_type == 'product':
-                tax_codes = line.tax_ids.flatten_taxes_hierarchy().mapped('l10n_cl_sii_code')
-                taxable = 14 in tax_codes or (self.book == 'fees' and 15 in tax_codes)
-                amounts['net' if taxable else 'exempt'] += amount
-        currency = move.company_currency_id
-        payable = currency.round(-sign * move.amount_total_signed)
-        withheld = currency.round(amounts['withheld'])
-        amounts.update(
-            payable=payable,
-            gross=currency.round(payable + withheld),
-            remaining_vat=currency.round(amounts['vat'] - withheld) if withheld else None,
-        )
-        return amounts
+        return posted_amounts(move, fees=self.book == 'fees')
 
     def _row(self, index, move):
         amounts = self._amounts(move)
@@ -124,7 +99,7 @@ class AccountMonthlyBook(models.TransientModel):
             values = (amounts['exempt'], amounts['gross'], amounts['withheld'], amounts['payable'])
         return common + dates + values + (_('Registrado'),)
 
-    def _purchase_entries(self, moves):
+    def _entries(self, moves):
         for index, move in enumerate(moves, 1):
             document = (
                 index, move.date, move.invoice_date, move.l10n_latam_document_type_id.code,
@@ -138,16 +113,30 @@ class AccountMonthlyBook(models.TransientModel):
             for line in lines:
                 yield document, line.account_id, line.name or '', (line.debit, line.credit, line.balance)
 
+    def _check_accounting(self):
+        self.ensure_one()
+        if self.book not in ('purchases', 'sales'):
+            raise UserError(_('El detalle contable solo está disponible para los libros de compras y ventas.'))
+        check_accounting_access(self.env)
+
+    def action_open_accounting(self):
+        self.ensure_one()
+        self.check_access('read')
+        self._check_accounting()
+        title = _('Contabilización de compras') if self.book == 'purchases' else _('Contabilización de ventas')
+        view = self.env.ref('step_account_monthly_books.view_book_move_list')
+        return {
+            'type': 'ir.actions.act_window', 'name': f'{title} · {self.month.zfill(2)}/{self.year}',
+            'res_model': 'account.move', 'views': [(view.id, 'list'), (False, 'form')],
+            'domain': self._move_domain(),
+            'context': {'create': False, 'edit': False, 'delete': False, 'import_enabled': False,
+                        'book_kind': self.book},
+        }
+
     def _xlsx(self, *, accounting=False):
         self.ensure_one()
         if accounting:
-            if self.book != 'purchases':
-                raise UserError(_('El detalle contable solo está disponible para el libro de compras.'))
-            if not (self.env.user.has_group('account.group_account_readonly')
-                    or self.env.user.has_group('account.group_account_user')):
-                raise AccessError(_('Se requiere acceso de consulta contable para descargar el detalle.'))
-            self.env['account.move.line'].check_access('read')
-            self.env['account.account'].check_access('read')
+            self._check_accounting()
         start, _end = self._period()
         company = self.env.company
         moves = self._moves()
@@ -199,8 +188,8 @@ class AccountMonthlyBook(models.TransientModel):
                         sheet.write_number(row_number, column, 0, total)
                 if accounting:
                     # _moves is scoped to env.company, including the company-dependent account codes.
-                    write_purchase_entries(book, self._purchase_entries(moves), company, start,
-                                           heading, date_format, money, total)
+                    write_entries(book, self._entries(moves), moves, self.book, company, start,
+                                  heading, date_format, money, total)
             return output.getvalue()
 
     def action_download(self):

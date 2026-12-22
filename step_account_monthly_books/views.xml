@@ -1,4 +1,54 @@
 <odoo>
+    <record id="view_book_move_list" model="ir.ui.view">
+        <field name="name">account.move.monthly.book.list</field>
+        <field name="model">account.move</field>
+        <field name="priority">99</field>
+        <field name="groups_id" eval="[(6, 0, [ref('account.group_account_readonly'), ref('account.group_account_user')])]"/>
+        <field name="arch" type="xml">
+            <list string="Contabilización mensual" create="0" edit="0" delete="0" import="0"
+                  default_order="invoice_date, name, id" decoration-danger="step_book_difference != 0">
+                <field name="company_currency_id" column_invisible="1"/>
+                <field name="partner_id" string="Contacto"/>
+                <field name="l10n_latam_document_type_id" string="Tipo" optional="hide"/>
+                <field name="l10n_latam_document_number" string="Documento"/>
+                <field name="invoice_date" string="Emisión" optional="show"/>
+                <field name="date" string="Fecha contable" optional="show"/>
+                <field name="name" string="Asiento" optional="show"/>
+                <field name="company_id" optional="hide"/>
+                <field name="invoice_origin" optional="hide"/>
+                <field name="invoice_user_id" string="Vendedor" optional="hide" column_invisible="context.get('book_kind') != 'sales'"/>
+                <field name="step_book_buyer_ids" widget="many2many_tags" optional="hide" column_invisible="context.get('book_kind') != 'purchases'"/>
+                <field name="step_book_account_ids" widget="many2many_tags" optional="show"/>
+                <field name="step_book_net" sum="Neto afecto" optional="show"/>
+                <field name="step_book_exempt" sum="Exento" optional="hide"/>
+                <field name="step_book_vat" sum="IVA" optional="show"/>
+                <field name="step_book_total" string="Total" sum="Total"/>
+                <field name="step_book_debit" sum="Debe" optional="hide"/>
+                <field name="step_book_credit" sum="Haber" optional="hide"/>
+                <field name="step_book_difference" string="Diferencia" sum="Diferencia" optional="show"/>
+                <button name="action_step_book_entries" type="object" string="Apuntes" icon="fa-list"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_book_entry_list" model="ir.ui.view">
+        <field name="name">account.move.line.monthly.book.list</field>
+        <field name="model">account.move.line</field>
+        <field name="priority">99</field>
+        <field name="groups_id" eval="[(6, 0, [ref('account.group_account_readonly'), ref('account.group_account_user')])]"/>
+        <field name="arch" type="xml">
+            <list string="Apuntes del documento" create="0" edit="0" delete="0" import="0" default_order="id">
+                <field name="company_currency_id" column_invisible="1"/>
+                <field name="date" optional="show"/>
+                <field name="move_id"/>
+                <field name="account_id"/>
+                <field name="name" string="Glosa" optional="show"/>
+                <field name="partner_id" optional="hide"/>
+                <field name="debit" sum="Debe"/>
+                <field name="credit" sum="Haber"/>
+                <field name="balance" sum="Saldo"/>
+            </list>
+        </field>
+    </record>
     <record id="view_monthly_book_form" model="ir.ui.view">
         <field name="name">step.account.monthly.book.form</field>
         <field name="model">step.account.monthly.book</field>
@@ -12,14 +62,20 @@
                 <div invisible="book != 'purchases'" class="text-muted mb-2">
                     El mes corresponde a la fecha contable. Solo se incluyen documentos contabilizados.
                 </div>
-                <div invisible="book != 'purchases'" class="text-muted mb-2"
+                <div invisible="book != 'sales'" class="text-muted mb-2">
+                    Las ventas se seleccionan por fecha de emisión. Solo se incluyen documentos contabilizados.
+                </div>
+                <div invisible="book == 'fees'" class="text-muted mb-2"
                      groups="account.group_account_readonly,account.group_account_user">
-                    El Excel con detalle contable agrega los apuntes por documento y un resumen por cuenta para uso interno.
+                    En la cuadratura puedes elegir columnas y revisar los apuntes. El Excel interno incluye el detalle por cuenta y documento en moneda de la empresa.
                 </div>
                 <footer>
                     <button name="action_download" type="object" string="Descargar Excel" class="btn-primary"/>
+                    <button name="action_open_accounting" type="object" string="Ver cuadratura"
+                            class="btn-secondary" invisible="book == 'fees'"
+                            groups="account.group_account_readonly,account.group_account_user"/>
                     <button name="action_download_accounting" type="object" string="Excel con detalle contable"
-                            class="btn-secondary" invisible="book != 'purchases'"
+                            class="btn-secondary" invisible="book == 'fees'"
                             groups="account.group_account_readonly,account.group_account_user"/>
                     <button special="cancel" string="Cerrar" class="btn-secondary"/>
                 </footer>
