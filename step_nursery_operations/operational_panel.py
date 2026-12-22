@@ -254,7 +254,8 @@ class NurseryOperationalPanel(models.TransientModel):
                 standard_width = 100 * standard / scale
         return {
             "label": label, "value": display(value), "detail": detail, "standard": display(standard),
-            "actual_width": actual_width, "standard_width": standard_width,
+            "actual_style": f"width: {actual_width:.2f}%" if actual_width is not None else None,
+            "standard_style": f"width: {standard_width:.2f}%" if standard_width is not None else None,
             "negative": value is not None and value < 0,
         }
 

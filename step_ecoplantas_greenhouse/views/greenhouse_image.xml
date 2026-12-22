@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Serve the image from this release even when older addon overlays coexist. -->
+    <record id="image_plantines" model="ir.attachment">
+        <field name="name">Plantines.jpg</field>
+        <field name="type">binary</field>
+        <field name="datas" type="base64" file="step_ecoplantas_greenhouse/static/src/plantines.jpg"/>
+        <field name="mimetype">image/jpeg</field>
+        <field name="public" eval="True"/>
+    </record>
+</odoo>

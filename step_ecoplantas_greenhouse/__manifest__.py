@@ -7,7 +7,7 @@
     "website": "https://stepsapp.cl",
     "license": "LGPL-3",
     "depends": ["web", "stock", "mrp", "quality_mrp", "project", "maintenance"],
-    "data": ["security/greenhouse_groups.xml", "views/greenhouse_views.xml"],
+    "data": ["security/greenhouse_groups.xml", "views/greenhouse_image.xml", "views/greenhouse_views.xml"],
     "assets": {
         "web.assets_backend": [
             "step_ecoplantas_greenhouse/static/src/company_theme.js",

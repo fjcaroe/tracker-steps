@@ -170,14 +170,14 @@
                                 <td class="o_step_nursery_actual">
                                     <span t-if="row['value'] == '—'" class="o_step_nursery_missing">—</span>
                                     <span t-else="" t-att-class="'o_step_nursery_negative' if row['negative'] else ''" t-out="row['value']"/>
-                                    <span t-if="row['actual_width'] is not None" class="o_step_nursery_track" aria-hidden="true">
-                                        <span t-att-style="'width: %.2f%%' % row['actual_width']"/>
+                                    <span t-if="row['actual_style']" class="o_step_nursery_track" aria-hidden="true">
+                                        <span t-att-style="row['actual_style']"/>
                                     </span>
                                 </td>
                                 <td t-if="section[2]" class="o_step_nursery_standard">
                                     <span t-out="row['standard']"/>
-                                    <span t-if="row['standard_width'] is not None" class="o_step_nursery_track" aria-hidden="true">
-                                        <span t-att-style="'width: %.2f%%' % row['standard_width']"/>
+                                    <span t-if="row['standard_style']" class="o_step_nursery_track" aria-hidden="true">
+                                        <span t-att-style="row['standard_style']"/>
                                     </span>
                                 </td>
                             </tr>

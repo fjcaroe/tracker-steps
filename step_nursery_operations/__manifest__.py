@@ -8,6 +8,7 @@
     "depends": ["web", "web_gantt", "sale_mrp", "mrp", "product_expiry", "step_agriculture_catalogs",
                 "hr", "mrp_account", "mrp_workorder", "mrp_maintenance", "purchase", "quality_mrp", "step_nursery_shared_costs", "step_export_receiver_profile", "hr_contract", "step_hr", "step_agriculture_records", "step_product_bpa"],
     "data": [
+        "data/home_image.xml",
         "security/nursery_rules.xml",
         "security/nursery_quality.xml",
         "security/ir.model.access.csv",

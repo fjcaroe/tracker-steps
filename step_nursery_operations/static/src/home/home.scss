@@ -24,7 +24,7 @@
         padding: 26px 32px;
         border-radius: 16px;
         background: linear-gradient(95deg, #103b32 0%, #103b32ee 19%, #103b3220 65%, #103b325c),
-            url("/step_nursery_operations/static/src/home/vivero.jpg") center 50% / cover #173f33;
+            url("/web/image/step_nursery_operations.image_vivero") center 50% / cover #173f33;
         color: white;
         p { margin: 0 0 5px; font-weight: 600; color: #e3f7cb; }
         h1 { color: #fff; margin: 0; font-size: clamp(1.9rem, 2.55vw, 2.55rem); font-weight: 750; letter-spacing: -.04em; }
@@ -178,6 +178,13 @@
         .o_step_nursery_below { color: #145aab; font-weight: 600; }
         .o_step_nursery_above { color: #b42318; font-weight: 600; }
     }
+    @media (min-width: 981px) and (max-height: 800px) {
+        .o_step_nursery_home_inner { padding-top: 16px; }
+        .o_step_nursery_home_hero { padding-block: 19px; }
+        .o_step_nursery_exec_header { margin-block: 10px 12px; }
+        .o_step_nursery_exec_metrics article { padding-block: 12px; }
+        .nh-ring { width: 136px; }
+    }
     @media (max-width: 1140px) {
         .nh-charts { grid-template-columns: 1fr 1fr; }
         .nh-mix { gap: 10px; }
@@ -206,7 +213,7 @@
             button { grid-column: 2; grid-row: 1; justify-self: end; }
         }
         .o_step_nursery_exec_metrics {
-            h3 { font-size: .85rem; gap: 6px; }
+            h3 { min-height: 2.5em; font-size: .85rem; gap: 6px; }
             i { width: 23px; height: 23px; border-radius: 7px; }
             strong { font-size: clamp(1rem, 4.6vw, 1.5rem); }
             small { font-size: .8rem; }

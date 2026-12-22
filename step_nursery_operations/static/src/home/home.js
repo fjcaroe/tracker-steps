@@ -76,6 +76,10 @@ class NurseryHome extends Component {
             const result = await this.orm.call("step.nursery.operational.panel", method, [
                 this.state.first || false, this.state.last || false, this.state.species || false,
             ]);
+            if (!this.executiveMode && !this.costViewInitialized) {
+                this.state.costMeasure = result.rows.some(row => row.actual_cost) ? "actual_cost" : "standard_cost";
+                this.costViewInitialized = true;
+            }
             this.appliedSpecies = String(this.state.species);
             this.state.result = result;
             this.state.first = result.date_from;

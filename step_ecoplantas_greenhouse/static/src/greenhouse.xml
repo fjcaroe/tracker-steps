@@ -5,7 +5,7 @@
             <div class="eco-shell">
                 <header class="eco-hero">
                     <div class="eco-hero-visual" aria-hidden="true">
-                        <img src="/step_ecoplantas_greenhouse/static/src/plantines.jpg" alt="" fetchpriority="high"/>
+                        <img src="/web/image/step_ecoplantas_greenhouse.image_plantines" alt="" fetchpriority="high"/>
                     </div>
                     <div class="eco-hero-copy">
                         <div class="eco-identity"><span class="eco-mark">S</span><strong t-esc="'Steps'"/><span class="eco-identity-divider"/><span>ECOPLANTAS</span></div>

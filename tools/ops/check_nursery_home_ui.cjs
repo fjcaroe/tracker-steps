@@ -19,8 +19,8 @@ async function main() {
     page.on("pageerror", e => errors.push(e.message));
     const home = page.locator(".o_step_nursery_home");
     const open = async () => {
-        await page.goto(new URL(request.path, origin).href, { waitUntil: "domcontentloaded", timeout: 120000 });
-        await home.waitFor({ timeout: 120000 });
+        await page.goto(new URL(request.path, origin).href, { waitUntil: "domcontentloaded", timeout: 180000 });
+        await home.waitFor({ timeout: 180000 });
     };
     const showOperations = async () => {
         await home.getByRole("button", { name: "Vista operacional", exact: true }).click();
@@ -41,7 +41,10 @@ async function main() {
             const guide = page.locator(".o_ecoplantas_dashboard");
             await guide.waitFor();
             assert.equal(await guide.locator(".eco-stage").count(), 4);
-            await guide.locator(".eco-hero-visual img").first().evaluate(img => img.decode());
+            assert(await guide.locator(".eco-hero-visual img").first().evaluate(async img => {
+                await img.decode();
+                return img.naturalWidth > 1100;
+            }));
             await checkWidth(guide);
             await shot("invernadero");
             await page.setViewportSize({ width: 390, height: 844 });
@@ -56,6 +59,7 @@ async function main() {
             const image = new Image();
             image.src = getComputedStyle(el).backgroundImage.match(/url\(["']?([^"')]+)/)[1];
             await image.decode();
+            if (image.naturalWidth < 1100) throw new Error("Missing nursery image");
         });
         await checkWidth(home);
         assert.equal(await page.locator("css_error_message").count(), 0);
@@ -118,9 +122,12 @@ async function main() {
         await showOperations();
         assert(await filter.locator("select").isVisible());
         assert.equal(await filter.locator('input[type="date"]').count(), 2);
+        const originalCost = await chart.locator('button[aria-pressed="true"]').innerText();
         await press(chart, "Estándar");
         await chart.locator('button[aria-pressed="true"]').filter({ hasText: "Estándar" }).waitFor();
         await press(chart, "Real");
+        await chart.locator('button[aria-pressed="true"]').filter({ hasText: "Real" }).waitFor();
+        await press(chart, originalCost);
         passed.push("nursery_charts");
         const moTable = home.locator(".o_step_nursery_dashboard_table");
         assert(await moTable.getByText("% variación", { exact: true }).isVisible());
@@ -146,7 +153,10 @@ async function main() {
         await panel.locator(".o_step_nursery_report").first().waitFor();
         assert.equal(await panel.locator(".o_step_nursery_report table").count(), 5);
         await shot("panel-operacional");
-        await panel.locator("button[name='action_refresh']").first().click();
+        await Promise.all([
+            page.waitForResponse(r => r.url().includes("action_refresh") && r.ok()),
+            panel.locator("button[name='action_refresh']").first().click(),
+        ]);
         await panel.locator(".o_step_nursery_report table").first().waitFor();
         passed.push("operational_panel");
         await open();

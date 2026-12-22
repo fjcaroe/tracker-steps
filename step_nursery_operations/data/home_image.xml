@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Serve the image from this release even when older addon overlays coexist. -->
+    <record id="image_vivero" model="ir.attachment">
+        <field name="name">Vivero.jpg</field>
+        <field name="type">binary</field>
+        <field name="datas" type="base64" file="step_nursery_operations/static/src/home/vivero.jpg"/>
+        <field name="mimetype">image/jpeg</field>
+        <field name="public" eval="True"/>
+    </record>
+</odoo>

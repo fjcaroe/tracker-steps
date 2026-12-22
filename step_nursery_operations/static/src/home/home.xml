@@ -36,7 +36,7 @@
                                 <select class="form-select" t-model="state.species" t-att-disabled="state.loading">
                                     <option value="">Todas las especies</option>
                                     <option t-foreach="state.speciesOptions" t-as="species" t-key="species.id"
-                                            t-att-value="species.id" t-esc="species.name"/>
+                                            t-att-value="species.id.toString()" t-esc="species.name"/>
                                 </select>
                             </label>
                             <label>Desde <input type="date" class="form-control" t-model="state.first" t-att-disabled="state.loading"/></label>
