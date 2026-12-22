@@ -33,6 +33,50 @@ async function main() {
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: path.join(output, name + ".png") });
     };
+    const checkGreenhouseNavigation = async guide => {
+        const mode = guide.locator(".eco-switch");
+        const active = name => mode.getByRole("button", { name, exact: true, pressed: true }).waitFor();
+        const checkSupport = async () => {
+            const links = guide.locator(".eco-support a");
+            assert.equal(await links.count(), 2);
+            for (const [label, route] of [["Solicitar soporte", "/soporte/nueva-solicitud"], ["Mis tickets", "/my/tickets"]]) {
+                const link = links.filter({ hasText: label });
+                assert(await link.isVisible());
+                assert.equal(await link.getAttribute("href"), "https://soporte.stepsapp.cl" + route);
+                assert.equal(await link.getAttribute("target"), "_blank");
+                const rel = (await link.getAttribute("rel") || "").split(/\s+/);
+                assert(rel.includes("noopener") && rel.includes("noreferrer"));
+            }
+        };
+        await active("Por proceso");
+        await guide.locator(".eco-processes button").first().waitFor();
+        await checkSupport();
+        await press(mode, "Por módulos");
+        await active("Por módulos");
+        const apps = guide.locator(".eco-apps button > span:last-child");
+        await apps.first().waitFor();
+        const names = await apps.allTextContents();
+        await checkSupport();
+        await checkWidth(guide);
+        await shot("invernadero-modulos");
+        const search = guide.locator(".eco-search input");
+        await search.fill("invernadero");
+        await page.waitForFunction(() => {
+            const titles = [...document.querySelectorAll(".eco-apps button > span:last-child")];
+            return titles.length && titles.every(el => /invernadero/i.test(el.textContent));
+        });
+        await search.fill("");
+        await page.waitForFunction(count => document.querySelectorAll(".eco-apps button").length === count, names.length);
+        await press(mode, "Por proceso");
+        await active("Por proceso");
+        await guide.locator(".eco-more summary").click();
+        const directory = guide.locator(".eco-directory button > span");
+        await directory.first().waitFor();
+        assert.deepEqual(await directory.allTextContents(), names);
+        await guide.locator(".eco-more summary").click();
+        await guide.locator(".eco-processes button").first().waitFor();
+        await guide.evaluate(el => { el.scrollTop = 0; });
+    };
     const checkGreenhouseForms = async dashboard => {
         const stages = [
             ["receipt", "stock.picking", "o_eco_picking"],
@@ -124,6 +168,7 @@ async function main() {
             }));
             await checkWidth(guide);
             await shot("invernadero");
+            await checkGreenhouseNavigation(guide);
             await page.setViewportSize({ width: 390, height: 844 });
             await checkWidth(guide);
             await shot("invernadero-movil");
