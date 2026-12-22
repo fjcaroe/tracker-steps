@@ -45,6 +45,14 @@ class NurseryAdvisory(models.Model):
     step_nursery_can_report = fields.Boolean(compute="_compute_nursery_role")
     step_nursery_can_validate = fields.Boolean(compute="_compute_nursery_role")
 
+    def _nursery_public_staff(self):
+        self.ensure_one()
+        # Keep the original employee links. Operators only need the public directory,
+        # with the current user's company rules and no prefetch of payroll fields.
+        directory = self.env["hr.employee.public"].with_context(prefetch_fields=False)
+        return (directory.browse(self.responsable_de_ejecutar_id.ids),
+                directory.browse(self.aprobador_id.ids))
+
     @api.depends_context("company", "uid")
     @api.depends("state", "step_nursery_company_id", "responsable_de_ejecutar_id.user_id",
                  "aprobador_id.user_id", "step_nursery_reported_by")
@@ -52,13 +60,14 @@ class NurseryAdvisory(models.Model):
         user = self.env.user
         for doc in self:
             active = doc.step_nursery_company_id == self.env.company
+            worker, reviewer = doc._nursery_public_staff()
             doc.step_nursery_can_report = (
                 active and doc.state == _ISSUED and user.has_group(_OPERATOR)
-                and doc.responsable_de_ejecutar_id.user_id == user
+                and worker.user_id == user
             )
             doc.step_nursery_can_validate = (
                 active and doc.state in ("status2", _SKIPPED) and user.has_group(_MANAGER)
-                and doc.aprobador_id.user_id == user and doc.step_nursery_reported_by != user
+                and reviewer.user_id == user and doc.step_nursery_reported_by != user
             )
 
     def _lock_nursery_advisory(self):
@@ -100,8 +109,8 @@ class NurseryAdvisory(models.Model):
                 order.check_access("read")
                 if order.company_id != company or not order.step_is_nursery_manufacturing:
                     raise ValidationError(_("Seleccione una OT de vivero de la empresa."))
-            for employee in doc.responsable_de_ejecutar_id | doc.aprobador_id:
-                if employee.company_id != company:
+            for employee in doc._nursery_public_staff():
+                if employee and employee.company_id != company:
                     raise ValidationError(_("Seleccione trabajadores de la empresa de la recomendación."))
 
     def write(self, vals):
@@ -148,8 +157,7 @@ class NurseryAdvisory(models.Model):
                 or not self.nombre_asesor_id or not (self.descripcin or "").strip()
                 or (is_html_empty(self.instructions_html) and not self.line_ids and not self.step_nursery_document)):
             raise ValidationError(_("Indique asesor, fechas, descripción y una instrucción, detalle o archivo."))
-        worker = self.responsable_de_ejecutar_id
-        reviewer = self.aprobador_id
+        worker, reviewer = self._nursery_public_staff()
         if (not worker.active or not reviewer.active or not worker.user_id.active or not reviewer.user_id.active
                 or worker.user_id == reviewer.user_id):
             raise ValidationError(_("Asigne dos personas distintas con usuario activo para ejecutar y validar."))

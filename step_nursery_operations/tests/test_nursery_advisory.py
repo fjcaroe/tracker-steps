@@ -1,5 +1,7 @@
+from contextlib import contextmanager
+
 from odoo import Command, fields
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -77,8 +79,14 @@ class TestNurseryAdvisory(TransactionCase):
         production.action_confirm()
         return production.workorder_ids.ensure_one()
 
+    @contextmanager
+    def _expect_rejection(self):
+        with self.assertRaises(UserError) as caught, self.cr.savepoint():
+            yield
+        self.assertIsInstance(caught.exception, (AccessError, ValidationError))
+
     def _reject(self, operation, *args, **kwargs):
-        with self.assertRaises((AccessError, ValidationError)), self.cr.savepoint():
+        with self._expect_rejection():
             operation(*args, **kwargs)
 
     def _assert_no_consumption(self):
@@ -141,7 +149,7 @@ class TestNurseryAdvisory(TransactionCase):
         self._reject(document.write, {"step_nursery_feedback": "No soy el responsable"})
         self._reject(review.write, {"step_nursery_result": "done"})
         self._reject(document.write, {"step_nursery_evidence_name": "archivo.png"})
-        with self.assertRaises((AccessError, ValidationError)), self.cr.savepoint():
+        with self._expect_rejection():
             execution.write({"step_nursery_result": "not_done", "step_nursery_feedback": ""})
             execution.action_nursery_report()
         execution.write({"step_nursery_result": "not_done", "step_nursery_feedback": "Acceso al sector cerrado."})
@@ -188,7 +196,7 @@ class TestNurseryAdvisory(TransactionCase):
     def test_roles_require_distinct_linked_employees_and_manager_permission(self):
         unlinked = self.env["hr.employee"].create({"name": "QA Sin usuario", "company_id": self.env.company.id})
         for person in (self.validator, unlinked):
-            with self.subTest(person=person.id), self.assertRaises((AccessError, ValidationError)), self.cr.savepoint():
+            with self.subTest(person=person.id), self._expect_rejection():
                 self._draft(responsable_de_ejecutar_id=person.id).action_nursery_issue()
         document = self._draft()
         document.action_nursery_issue()
@@ -212,7 +220,7 @@ class TestNurseryAdvisory(TransactionCase):
         employee = foreign.with_company(other).employee_id or self.env["hr.employee"].create({
             "name": foreign.name, "user_id": foreign.id, "company_id": other.id,
         })
-        with self.assertRaises((AccessError, ValidationError)), self.cr.savepoint():
+        with self._expect_rejection():
             self._draft(responsable_de_ejecutar_id=employee.id).action_nursery_issue()
         document = self._draft()
         self.worker.active = False
