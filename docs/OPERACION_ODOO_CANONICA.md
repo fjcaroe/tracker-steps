@@ -2294,6 +2294,17 @@ planes analíticos y reportes de nómina no se eliminan por ser `manual`.
 - Los maestros compartidos no autorizan a compartir documentos contables:
   mantener reglas por empresa y comprobar las relaciones en el servidor.
 
+## T378 — Selección del año del tipo de cambio
+
+La publicación de UF puede abrir el año siguiente en diciembre. El proveedor
+chileno selecciona explícitamente el año de la fecha solicitada en la tabla
+oficial y comprueba que la respuesta corresponde a ese año. La búsqueda de la
+última observación disponible también puede cruzar el cambio de año, dentro
+del plazo de seis días. Los importes y fechas existentes se conservan.
+Certificar `bcch-rates` en Desarrollo y en copia de Cerro, publicar el mismo
+paquete con respaldo y bloqueo común. Renovar la publicación pública local con
+el mismo lector certificado para que las copias aisladas puedan actualizarse.
+
 ## T259 Tipos de cambio del Banco Central
 
 El paquete `bcch-rates` recupera las observaciones fechadas de Dólar

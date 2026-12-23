@@ -1,10 +1,10 @@
 from datetime import date
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from odoo.tests import TransactionCase, tagged
 
-from ..publication import MONTHS, observation, parse, table_url
+from ..publication import MONTHS, observation, parse, select_year, table_url
 
 
 @tagged('post_install', '-at_install', 'step_account_bcch_rates')
@@ -26,6 +26,27 @@ class TestBankRates(TransactionCase):
         index = parse(b'<a href="https://example.org/indicadoressiete/secure/Serie.aspx?gcode=PRE_TCO">USD</a>')
         with self.assertRaisesRegex(ValueError, 'serie única'):
             table_url(index, 'PRE_TCO')
+
+    def test_year_selector_posts_requested_period_and_preserves_validation(self):
+        html = (
+            '<form><input type="hidden" name="__VIEWSTATE" value="state">'
+            '<select name="DrDwnFechas"><option value="2026">2026</option>'
+            '<option value="2027" selected>2027</option></select></form>'
+        )
+        initial = parse(html.encode())
+        selected = parse(html.replace('value="2026"', 'value="2026" selected')
+                         .replace('value="2027" selected', 'value="2027"').encode())
+        post = Mock(return_value=selected)
+        self.assertIs(select_year(initial, 2026, post), selected)
+        post.assert_called_once_with({
+            '__VIEWSTATE': 'state', '__EVENTTARGET': 'DrDwnFechas',
+            '__EVENTARGUMENT': '', 'DrDwnFechas': '2026',
+        })
+        post.reset_mock()
+        self.assertIs(select_year(selected, 2026, post), selected)
+        post.assert_not_called()
+        with self.assertRaisesRegex(ValueError, 'no ofrece el año'):
+            select_year(initial, 2025, post)
 
     def test_standard_update_uses_observation_dates_and_preserves_saved_rates(self):
         clp = self.env.ref('base.CLP')

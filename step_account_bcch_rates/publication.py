@@ -66,28 +66,56 @@ def observation(table, currency, day):
     return (date(day.year, day.month, 1) if monthly else day, clp)
 
 
+def select_year(table, year, post):
+    """Request the required year even when the Bank opens the next year's UF."""
+    if table.xpath('//select/option[@selected]/text()') == [str(year)]:
+        return table
+    forms = table.xpath('//form[.//select[@name="DrDwnFechas"]]')
+    if len(forms) != 1:
+        raise ValueError('No se encontró el selector de año del Banco Central.')
+    form = forms[0]
+    if len(form.xpath('.//select[@name="DrDwnFechas"]/option[@value=$year]', year=str(year))) != 1:
+        raise ValueError('El Banco Central no ofrece el año solicitado.')
+    data = {
+        item.get('name'): item.get('value', '')
+        for item in form.xpath('.//input[@type="hidden"][@name]')
+    }
+    data.update(__EVENTTARGET='DrDwnFechas', __EVENTARGUMENT='', DrDwnFechas=str(year))
+    return post(data)
+
+
 def published_rates(currencies, day):
     requested = [currency for currency in SERIES if currency in currencies]
     if not requested:
         return {}
     with requests.Session() as session:
-        def read(url):
-            response = session.get(url, timeout=(5, 15), allow_redirects=False)
+        def read_response(response):
             if response.status_code != 200:
                 raise ValueError('El Banco Central devolvió HTTP %d.' % response.status_code)
             return parse(response.content)
 
+        def read(url):
+            return read_response(session.get(url, timeout=(5, 15), allow_redirects=False))
+
         index = read(INDEX)
         values = {}
         for currency in requested:
-            table = read(table_url(index, SERIES[currency]))
+            url = table_url(index, SERIES[currency])
+            initial_table = read(url)
+            tables = {}
+
+            def post(data):
+                return read_response(session.post(url, data=data, timeout=(5, 15), allow_redirects=False))
             # The USD and EUR cells are blank on non-banking days or until
             # publication. Keep the date attached to the official observation.
             for days_ago in range(7):
                 effective = day - timedelta(days=days_ago)
-                if effective.year != day.year or (currency == 'UTM' and days_ago):
+                if currency == 'UTM' and days_ago:
                     break
-                result = observation(table, currency, effective)
+                if effective.year not in tables:
+                    tables[effective.year] = (initial_table if currency == 'UTM' else
+                                              select_year(initial_table, effective.year, post))
+                result = observation(tables[effective.year], currency, effective)
                 if result:
                     values[currency] = result
                     break
