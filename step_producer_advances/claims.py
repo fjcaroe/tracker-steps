@@ -111,19 +111,41 @@ class PurchaseOrder(models.Model):
                       for row in [*rows, *(row for _order, row in existing_rows)]}
         origins = packages.browse(sorted(origin_ids)).exists()._advance_root_map(company)
         exact = {source_key(row): order.id for order, row in existing_rows}
-        tags = set(candidates.filtered(lambda order: not order.step_advance_proforma
-            or order.step_fruit_state in ('approved', 'invoiced')).step_fruit_tag_ids.ids)
+        tags = set(advances.filtered(lambda order:
+            order.step_fruit_state in ('approved', 'invoiced')).step_fruit_tag_ids.ids)
         cross_basis = set()
         for order, row in existing_rows:
             if (order.step_advance_basis or 'processed') != basis:
                 tags.add(row['tag_id'])
                 cross_basis.update(origins.get(row.get('input_tag_id') or row['tag_id'], ()))
-        monthly_receipts = self._monthly_receipt_purchases(company, packages.browse(sorted(origin_ids)))
-        cross_basis.update(monthly_receipts.step_fruit_tag_ids.ids)
-        if basis == 'received':
-            received = set().union(*(origins.get(row['tag_id'], set()) for row in rows))
-            cross_basis.update(self._advance_monthly_raw_roots(company, received))
         return exact, tags, cross_basis, origins
+
+    def _advance_check_invoiced_fruit(self, company, rows, accepted=False):
+        """Monthly proformas coexist; their vendor bills require acceptance."""
+        if accepted or not rows:
+            return
+        packages = self.env['stock.quant.package'].sudo()
+        inputs = packages.browse(sorted({row.get('input_tag_id') or row['tag_id'] for row in rows}))
+        roots = self._monthly_receipt_tags(company, inputs)
+        descendants = roots._advance_raw_descendants(company)
+        productions = self.env['step.packing.production'].sudo().search([
+            ('company_id', '=', company.id),
+            '|', ('id', 'in', sorted({row['production_id'] for row in rows if row.get('production_id')})),
+            ('step_packing_input_tag_ids', 'in', descendants.ids),
+        ])
+        tags = inputs | roots | descendants | packages.browse(sorted({row['tag_id'] for row in rows}))
+        monthly = self.sudo().search(expression.AND([
+            [('company_id', '=', company.id), ('step_fruit_proforma', '=', True),
+             ('step_advance_proforma', '=', False), ('step_fruit_state', '!=', 'cancel')],
+            expression.OR([[('step_fruit_tag_ids', 'in', tags.ids)],
+                           [('step_fruit_production_ids', 'in', productions.ids)]]),
+        ]))
+        bills = monthly.invoice_ids | productions.purchase_bill_id
+        if bills.filtered(lambda bill: bill.state != 'cancel' or bill.posted_before):
+            raise UserError(_(
+                'Hay tarjas con facturas de compra de fruta vinculadas. '
+                'Para preparar el anticipo, marque «Acepto generar anticipos sobre fruta ya facturada» '
+                'en Preparar anticipos y vuelva a intentarlo.'))
 
     def _monthly_receipt_tags(self, company, inputs):
         roots = set().union(*inputs.sudo()._advance_root_map(company).values())
@@ -179,5 +201,3 @@ class PurchaseOrder(models.Model):
         if overlaps.filtered(lambda order: order.invoice_ids.filtered(
                 lambda bill: bill.state != 'cancel' or bill.posted_before)):
             raise ValidationError(_('Hay facturas vinculadas a anticipos sobre esta fruta. Revise los documentos antes de preparar la compra mensual.'))
-        if overlaps and not accepted:
-            raise UserError(_('Hay anticipos sobre esta fruta. Marque la aceptación para incluir las proformas sin factura.'))

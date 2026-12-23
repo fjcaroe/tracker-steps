@@ -10,6 +10,9 @@
                 <field name="process_cutoff" invisible="basis != 'processed'" required="basis == 'processed'"/>
                 <field name="proforma_date"/><field name="net_due"/><field name="vat_due"/>
             </group></group>
+            <group string="Fruta facturada">
+                <field name="accept_invoiced_fruit"/>
+            </group>
             <group string="Exclusiones">
                 <field name="excluded_product_ids" widget="many2many_tags" options="{'no_create': True}"/>
             </group>
@@ -41,6 +44,7 @@
             <xpath expr="//field[@name='step_fruit_proforma']" position="after"><field name="step_advance_proforma" invisible="1"/></xpath>
             <xpath expr="//field[@name='step_fruit_period_end']" position="after">
                 <field name="step_advance_basis"/>
+                <field name="step_advance_accept_invoiced_fruit"/>
                 <field name="step_advance_cutoff" invisible="step_advance_basis in ('received', 'packed_received')"/>
                 <field name="step_advance_pricelist_id" readonly="1"/>
                 <field name="step_advance_excluded_product_ids" widget="many2many_tags"

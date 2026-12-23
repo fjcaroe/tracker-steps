@@ -21,8 +21,15 @@ try:
     view = etree.fromstring(wizard.get_view(form.id, 'form')['arch'])
     assert view.xpath("//field[@name='excluded_product_ids']")
     assert view.xpath("//button[@name='action_prepare']")
+    coexistence = 'accept_invoiced_fruit' in wizard._fields
+    if coexistence:
+        assert view.xpath("//field[@name='accept_invoiced_fruit']")
+        quote = etree.fromstring(business['purchase.order'].get_view(
+            business.ref('step_producer_advances.advance_proforma_form').id, 'form')['arch'])
+        assert quote.xpath("//field[@name='step_advance_accept_invoiced_fruit']")
     print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
-        'ticket': 305, 'version': version, 'ui': ui, 'exclusions': True, 'prepare_button': True,
+        'ticket': 379 if coexistence else 305, 'version': version, 'ui': ui,
+        'exclusions': True, 'prepare_button': True, 'invoiced_fruit_acceptance': coexistence,
     }))
 finally:
     env.cr.rollback()

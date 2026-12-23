@@ -31,6 +31,10 @@ class PrepareAdvance(models.TransientModel):
     proforma_date = fields.Date('Fecha proforma', required=True, default=fields.Date.context_today)
     net_due = fields.Date('Fecha de pago Neto', required=True)
     vat_due = fields.Date('Fecha de pago IVA', required=True)
+    accept_invoiced_fruit = fields.Boolean(
+        string='Acepto generar anticipos sobre fruta ya facturada',
+        help='Permite incluir tarjas que ya tienen factura de compra de fruta vinculada. '
+             'La proforma del anticipo conserva esta aceptación; no descuenta ni modifica facturas existentes.')
     pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios', required=True,
         domain="[('step_advance_price','=',True),('step_advance_company_ids','in',company_id)]")
     excluded_product_ids = fields.Many2many(
@@ -127,8 +131,6 @@ class PrepareAdvance(models.TransientModel):
             tags.invalidate_recordset()
         rows, memo = [], {}
         for order in orders:
-            if order.purchase_bill_id and order.purchase_bill_id.state != 'cancel':
-                continue
             inputs = order.step_packing_input_tag_ids
             input_kg = sum(inputs.mapped('step_actual_kg'))
             if input_kg <= 0:
@@ -293,6 +295,7 @@ class PrepareAdvance(models.TransientModel):
                         and not blocked_roots.intersection(origins.get(row.get('input_tag_id') or row['tag_id'], ()))):
                     fresh.append(row)
             groups = defaultdict(list)
+            result._advance_check_invoiced_fruit(wizard.company_id, fresh, wizard.accept_invoiced_fruit)
             for row in wizard._price_rows(fresh) if fresh else []:
                 groups[(row['producer_id'], row['species_id'], row['dte'], row['retention_id'])].append(row)
             for key, incoming in groups.items():
@@ -301,7 +304,10 @@ class PrepareAdvance(models.TransientModel):
                 if existing_with_exclusions:
                     raise UserError(_('Los kilos disponibles ya están en proformas que incluyen productos excluidos. Revise esas proformas antes de volver a preparar los kilos.'))
                 raise UserError(_('No hay kilos disponibles para el cálculo seleccionado. Revise las recepciones, las proformas existentes y, si corresponde, el corte de proceso.'))
-            result.filtered(lambda order: order.step_fruit_state == 'draft').action_fruit_refresh_taxes()
+            drafts = result.filtered(lambda order: order.step_fruit_state == 'draft')
+            if wizard.accept_invoiced_fruit:
+                _controlled(drafts).write({'step_advance_accept_invoiced_fruit': True})
+            drafts.action_fruit_refresh_taxes()
             return result._fruit_action()
 
     def _prepare_group(self, key, rows):
@@ -325,6 +331,7 @@ class PrepareAdvance(models.TransientModel):
             rate = self.pricelist_id.currency_id._convert(1, company.currency_id, company, self.proforma_date, round=False)
             order = _controlled(self.env['purchase.order']).create({
                 'step_fruit_proforma': True, 'step_advance_proforma': True,
+                'step_advance_accept_invoiced_fruit': self.accept_invoiced_fruit,
                 'name': self.env['ir.sequence'].next_by_code('step.producer.advance.' + dte),
                 'partner_id': producer, 'company_id': company.id, 'currency_id': company.currency_id.id,
                 'picking_type_id': warehouse.in_type_id.id, 'date_order': fields.Datetime.to_datetime(self.proforma_date),
@@ -337,6 +344,8 @@ class PrepareAdvance(models.TransientModel):
                 'step_advance_net_due': self.net_due, 'step_advance_vat_due': self.vat_due,
                 'step_advance_source_currency_id': self.pricelist_id.currency_id.id, 'step_advance_exchange_rate': rate})
         order._fruit_lock()
+        if self.accept_invoiced_fruit and not order.step_advance_accept_invoiced_fruit:
+            _controlled(order).write({'step_advance_accept_invoiced_fruit': True})
         self._write_draft_sources(order, [*source_rows(order), *rows])
         return order
 

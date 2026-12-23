@@ -13,6 +13,9 @@ class PurchaseOrder(models.Model):
 
     step_advance_proforma = fields.Boolean('Proforma anticipo productor', readonly=True, copy=False, index=True)
     step_advance_basis = fields.Selection(BASIS, string='Calcular por', readonly=True, copy=False)
+    step_advance_accept_invoiced_fruit = fields.Boolean(
+        string='Aceptación de fruta ya facturada', readonly=True, copy=False,
+        help='El usuario aceptó generar este anticipo aunque la fruta tenga factura de compra vinculada.')
     step_advance_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios', readonly=True)
     step_monthly_basis = fields.Selection(BASIS, string='Calcular por', readonly=True, copy=False)
     step_monthly_accept_unbilled_advances = fields.Boolean(
@@ -37,7 +40,7 @@ class PurchaseOrder(models.Model):
     _FRUIT_SOURCE_FIELDS = FruitOrder._FRUIT_SOURCE_FIELDS | {
         'step_advance_proforma', 'step_advance_basis', 'step_advance_pricelist_id', 'step_advance_cutoff',
         'step_advance_net_due', 'step_advance_vat_due', 'step_advance_source_currency_id',
-        'step_advance_exchange_rate', 'step_advance_excluded_product_ids',
+        'step_advance_exchange_rate', 'step_advance_excluded_product_ids', 'step_advance_accept_invoiced_fruit',
         'step_fruit_receipt_ids', 'step_monthly_pricelist_id', 'step_monthly_exchange_rate',
         'step_monthly_accept_unbilled_advances', 'step_monthly_basis',
     }
@@ -95,17 +98,12 @@ class PurchaseOrder(models.Model):
         keys = [source_key(row) for row in own]
         if len(keys) != len(set(keys)) or {row['tag_id'] for row in own} != set(self.step_fruit_tag_ids.ids):
             raise ValidationError(_('La proforma contiene fuentes repetidas o tarjas sin detalle.'))
-        if any(tag.step_fruit_proforma_id and tag.step_fruit_proforma_id.step_fruit_state != 'cancel'
-               for tag in self.step_fruit_tag_ids):
-            raise UserError(_('Una tarja ya pertenece a una compra mensual. Revise sus documentos antes del anticipo.'))
         exact, blocked_tags, blocked_roots, origins = self._advance_reservations(
             self.company_id, self.step_advance_basis or 'processed', own, exclude=self)
         if set(keys).intersection(exact):
             raise UserError(_('Estos kilos de recepción ya están incluidos en otro anticipo activo.'))
-        if self._advance_monthly_receipt_overlap(self.company_id, own) or (
-                self.step_advance_basis == 'received'
-                and self._advance_monthly_raw_roots(self.company_id, set(self.step_fruit_tag_ids.ids))):
-            raise UserError(_('La fruta de este anticipo ya pertenece a una compra mensual.'))
+        self._advance_check_invoiced_fruit(
+            self.company_id, own, self.step_advance_accept_invoiced_fruit)
         if self.step_fruit_state == 'draft' and any(
                 row['tag_id'] in blocked_tags
                 or blocked_roots.intersection(origins.get(row.get('input_tag_id') or row['tag_id'], ()))
@@ -139,6 +137,12 @@ class PurchaseOrder(models.Model):
         # One OT can contain several receipt weeks. Its native M2M proforma
         # relation retains every advance; the single monthly bill is untouched.
         self._fruit_check_existing_production_bills(bill)
+
+    def _fruit_check_existing_production_bills(self, bill=False):
+        if not self.step_advance_proforma:
+            return super()._fruit_check_existing_production_bills(bill)
+        self._advance_check_invoiced_fruit(
+            self.company_id, source_rows(self), self.step_advance_accept_invoiced_fruit)
 
     def _prepare_invoice(self):
         values = super()._prepare_invoice()

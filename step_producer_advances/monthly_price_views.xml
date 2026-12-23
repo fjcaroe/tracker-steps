@@ -18,7 +18,7 @@
             <field name="contract_id" position="before">
                 <field name="company_id" invisible="1"/>
                 <field name="step_monthly_basis"/>
-                <field name="step_monthly_accept_unbilled_advances"/>
+                <field name="step_monthly_accept_unbilled_advances" invisible="1"/>
                 <field name="step_monthly_pricing" force_save="1" readonly="step_monthly_basis != 'processed'"/>
                 <field name="step_monthly_pricelist_id" invisible="step_monthly_pricing != 'pricelist'"
                        required="step_monthly_pricing == 'pricelist'" options="{'no_create':True}"

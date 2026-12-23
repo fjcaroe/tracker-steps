@@ -1568,6 +1568,14 @@ def main():
                 certified = json.loads((args.development_proof / 'qa_passed.json').read_text())
                 assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
                 assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
+            elif (args.kind == 'advance-price-validation' and args.environment == 'cerro'
+                  and proof['versions'] == {'step_producer_advances': '18.0.1.2.8'}):
+                # T379 is urgent: certify in Development, deliver to Cerro first.
+                assert args.development_proof, 'T379 requires Development clone certification'
+                certified = json.loads((args.development_proof / 'qa_passed.json').read_text())
+                assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
+                assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
+                print('T379_CERRO_FIRST_CERTIFIED', flush=True)
             elif args.t267_cerro_first:
                 assert proof['versions'] == {'step_packing_ticket_revision': '18.0.1.2.14'}
                 development_run = 't267_' + proof['commit'][:8]

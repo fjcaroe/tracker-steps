@@ -305,9 +305,10 @@ class TestProducerAdvances(FruitProformaCase):
         self.assertEqual(quote.order_line.price_unit,1.2)
         self.assertEqual(quote.amount_tax,103.5)
 
-    def test_monthly_preparation_blocks_active_advances(self):
+    def test_monthly_preparation_coexists_with_active_advance_proformas(self):
         order,tag = self._processed(); self._advance()
-        with self.assertRaises(UserError): self._wizard().action_prepare_bills()
+        action = self._wizard().action_prepare_bills()
+        self.assertEqual(self.env['purchase.order'].browse(action['res_id']).step_fruit_tag_ids, tag)
 
     def test_monthly_allows_approved_advance_without_deduction(self):
         production, tag = self._processed()
@@ -325,8 +326,9 @@ class TestProducerAdvances(FruitProformaCase):
         self.assertFalse(monthly.invoice_ids)
         self.assertEqual(advance.step_fruit_state, 'approved')
         self._approve(monthly)
-        with self.assertRaises(UserError), self.env.cr.savepoint():
-            self._convert(advance)
+        bill = self._convert(advance)
+        self.assertEqual(bill.state, 'draft')
+        self.assertFalse(production.purchase_bill_id)
 
     def test_monthly_checkbox_cannot_override_existing_vendor_bill(self):
         self._processed()
@@ -393,11 +395,65 @@ class TestProducerAdvances(FruitProformaCase):
         self.assertEqual(quote.order_line.product_qty, 1000)
         self.assertEqual(wizard.action_prepare_bills()['res_id'], quote.id)
 
-    def test_monthly_claim_is_not_purchased_again_as_advance(self):
+    def test_advance_coexists_with_monthly_proforma_without_replacing_it(self):
         order,tag = self._processed()
         monthly = self._prepare(order)
-        with self.assertRaises(UserError): self._advance()
+        advance = self._advance()
+        self.assertEqual(advance.step_fruit_tag_ids, tag)
+        self.assertEqual(advance.order_line.product_qty, 750)
+        self.assertFalse(advance.step_advance_accept_invoiced_fruit)
+        self.assertEqual(self._advance(), advance)
         self.assertEqual(tag.step_fruit_proforma_id,monthly)
+
+    def test_invoiced_monthly_fruit_requires_acceptance_and_preserves_bill(self):
+        production, tag = self._processed()
+        monthly = self._prepare(production)
+        self._approve(monthly)
+        bill = self._convert(monthly)
+        before = self._stock_counts()
+        with self.assertRaisesRegex(UserError, 'Acepto generar anticipos'):
+            self._advance()
+        wizard = self._advance_wizard(accept_invoiced_fruit=True)
+        advance = self._advance(wizard)
+        self.assertTrue(advance.step_advance_accept_invoiced_fruit)
+        self.assertEqual(self._advance(wizard), advance)
+        self._approve(advance)
+        advance_bill = self._convert(advance)
+        self.assertNotEqual(advance_bill, bill)
+        self.assertEqual(advance_bill.state, 'draft')
+        self.assertEqual(production.purchase_bill_id, bill)
+        self.assertEqual(tag.step_fruit_proforma_id, monthly)
+        self.assertEqual(self._stock_counts(), before)
+
+    def test_received_advance_detects_invoice_of_its_processed_fruit(self):
+        raw, _receipt = self._raw()
+        production, _tag = self._processed(raw=raw)
+        monthly = self._prepare(production)
+        self._approve(monthly)
+        bill = self._convert(monthly)
+        wizard = self._received_wizard()
+        with self.assertRaisesRegex(UserError, 'Acepto generar anticipos'):
+            self._advance(wizard)
+        wizard.accept_invoiced_fruit = True
+        advance = self._advance(wizard)
+        self.assertEqual(advance.order_line.product_qty, 1000)
+        self.assertEqual(advance.step_fruit_tag_ids, raw)
+        self.assertEqual(production.purchase_bill_id, bill)
+        with self.assertRaises(UserError):
+            advance.write({'step_advance_accept_invoiced_fruit': False})
+
+    def test_existing_draft_can_record_acceptance_after_monthly_invoicing(self):
+        production, _tag = self._processed()
+        advance = self._advance()
+        action = self._wizard().action_prepare_bills()
+        monthly = self._as_accountant(self.env['purchase.order'].browse(action['res_id']))
+        self._approve(monthly)
+        self._convert(monthly)
+        with self.assertRaisesRegex(UserError, 'Acepto generar anticipos'):
+            self._approve(advance)
+        self.assertEqual(self._advance(self._advance_wizard(accept_invoiced_fruit=True)), advance)
+        self._approve(advance)
+        self.assertTrue(advance.step_advance_accept_invoiced_fruit)
 
     def _received_wizard(self):
         self._rule(0.8, product_tmpl_id=self.base.product_tmpl_id.id)
@@ -545,12 +601,11 @@ class TestProducerAdvances(FruitProformaCase):
         with self.assertRaisesRegex(UserError, 'otra proforma'):
             self._advance(next_week)
 
-    def test_monthly_draft_claims_original_raw_tag(self):
+    def test_received_advance_coexists_with_processed_monthly_draft(self):
         raw, _receipt = self._raw()
         ot, _tag = self._processed(raw=raw)
         self._prepare(ot)
-        with self.assertRaisesRegex(UserError, 'No hay kilos disponibles'):
-            self._advance(self._received_wizard())
+        self.assertEqual(self._advance(self._received_wizard()).step_fruit_tag_ids, raw)
 
     def test_cancellation_releases_only_the_advance_allocation(self):
         order,tag = self._processed(); quote=self._advance()

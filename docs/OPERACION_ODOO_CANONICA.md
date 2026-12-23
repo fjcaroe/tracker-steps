@@ -1,5 +1,22 @@
 # Operación y publicación de Odoo
 
+### T379 — Coexistencia de anticipos y facturación de fruta
+
+Las proformas de anticipo y mensuales conservan sus vínculos sobre las mismas
+tarjas. Una proforma mensual sin factura no reserva los kilos para anticipos.
+Preparar anticipos incorpora «Acepto generar anticipos sobre fruta ya facturada»;
+la aceptación se conserva en la proforma y se exige cuando existe factura de
+compra vinculada, también por las OT o el origen de una tarja dividida.
+Se mantienen los controles de duplicación entre anticipos. Los documentos,
+importes e inventario anteriores no se modifican.
+
+Certificar el paquete de un módulo `advance-price-validation` en copia fresca
+de Desarrollo y comprobar el flujo en copias frescas de Cerro y QA-Cerro.
+Por la urgencia de T379, publicar primero en Cerro con `--development-proof`
+del mismo paquete certificado; después homologar Desarrollo y QA-Cerro.
+Conservar respaldo, bloqueo compartido y overlays privados. Verificar el menú,
+el formulario, los reintentos y la aceptación antes del cierre.
+
 ### T374 — Etapas, registro diario y costeo de fabricación del vivero
 
 Las OT muestran las fechas y días de la etapa en el plan. El seguimiento de
