@@ -62,7 +62,9 @@ def main():
                                  dict({'context': context}, **(options or {})))
 
     ticket = call('helpdesk.ticket', 'read', [[379]], {'fields': ['stage_id', 'sla_ids', 'sla_status_ids']})[0]
-    assert ticket['stage_id'][0] == 2 and not ticket['sla_ids'] and not ticket['sla_status_ids']
+    # Urgent tickets can carry native SLA targets; closing must let Odoo
+    # update them normally, without removing or editing their configuration.
+    assert ticket['stage_id'][0] == 2
     model = call('ir.model', 'search', [[('model', '=', 'helpdesk.ticket')]])
     assert not call('base.automation', 'search_count', [[('model_id', 'in', model), ('active', '=', True)]])
     meta = call('mail.message', 'fields_get', [], {'attributes': ['type']})
