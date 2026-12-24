@@ -1,27 +1,78 @@
-"""Review existing records without migrating bills or issuing contracts."""
+"""Community navigation and contract expiry for the isolated pilot."""
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.addons.step_cerro_pack_reports.models import HistoricalRecord
 
-from .common import guard
-from .dispatch import guides
+from .common import ensure_qa, guard, scoped, trusted
+
+MANAGER = 'hr_contract.group_hr_contract_manager'
 
 
-class Document(HistoricalRecord, models.Model):
-    _name = 'hr.labor.document'
-    _description = 'Documentos emitidos del contrato'
+class Location(models.Model):
+    _inherit = 'stock.location'
+
+    step_producer_id = fields.Many2one('res.partner', readonly=True, copy=False, ondelete='restrict')
+
+    @api.model_create_multi
+    def create(self, rows):
+        if not trusted(self) and (self.env.context.get('default_step_producer_id')
+                                  or any(row.get('step_producer_id') for row in rows)):
+            raise AccessError(_('Genere la ubicación desde el productor.'))
+        return super().create(rows)
+
+    def write(self, vals):
+        if 'step_producer_id' in vals:
+            raise AccessError(_('La relación con el productor se conserva.'))
+        if {'usage', 'company_id'}.intersection(vals) and any(
+                row.step_producer_id and (vals.get('usage', row.usage) != 'internal'
+                or vals.get('company_id', row.company_id.id) != row.company_id.id) for row in self):
+            raise UserError(_('La ubicación debe seguir siendo interna y de su compañía.'))
+        return super().write(vals)
+
+
+class Partner(models.Model):
+    _inherit = 'res.partner'
+
+    def action_step_container_location(self):
+        self.ensure_one()
+        ensure_qa(self.env)
+        self.check_access('read')
+        company = self.env.company
+        if (self.company_id and self.company_id != company) or not self.env.user.has_group('stock.group_stock_user'):
+            raise AccessError(_('Revise la compañía y el perfil de Inventario.'))
+        if not self.is_productor or not self.active:
+            raise UserError(_('Seleccione un productor activo.'))
+        # Do not create a duplicate when the existing location is archived or hidden by a rule.
+        self.env.cr.execute('SELECT id FROM res_partner WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('SELECT id FROM stock_location WHERE step_producer_id=%s AND company_id=%s',
+                            [self.id, company.id])
+        location = self.env['stock.location'].browse([row[0] for row in self.env.cr.fetchall()])
+        if location:
+            location.check_access('read')
+            if len(location) != 1 or not location.active or location.usage != 'internal':
+                raise UserError(_('Revise las ubicaciones de envases existentes en Inventario.'))
+        else:
+            self.check_access('write')
+            warehouse = self.env['stock.warehouse'].search([('company_id', '=', company.id)], order='id', limit=1)
+            if not warehouse:
+                raise UserError(_('Falta una bodega en la compañía activa.'))
+            location = scoped(location).create({
+                'name': _('Envases en productor: %s', self.display_name), 'usage': 'internal',
+                'location_id': warehouse.view_location_id.id, 'company_id': company.id,
+                'step_producer_id': self.id})
+        return {'type': 'ir.actions.act_window', 'name': _('Envases en productor'),
+                'res_model': 'stock.location', 'res_id': location.id, 'views': [(False, 'form')]}
+
+
+class Cause(HistoricalRecord, models.Model):
+    _name = 'step.hr.termination.cause'
+    _description = 'Causal histórica de finiquito'
     _auto = False
     _log_access = True
-    _order = 'id desc'
 
     name = fields.Char(readonly=True)
-    contract_id = fields.Many2one('hr.contract', readonly=True)
     company_id = fields.Many2one('res.company', readonly=True)
-    generated_date = fields.Datetime(readonly=True)
-    pdf_attachment_id = fields.Many2one('ir.attachment', readonly=True)
-    state = fields.Selection([('draft', 'Borrador'), ('generated', 'Generado'),
-                              ('sent_to_sign', 'Enviado a firma'), ('signed', 'Firmado'),
-                              ('cancelled', 'Anulado')], readonly=True)
+    active = fields.Boolean(readonly=True)
 
     def _check_removed_columns(self, log=False):
         return None
@@ -30,73 +81,103 @@ class Document(HistoricalRecord, models.Model):
 class Contract(models.Model):
     _inherit = 'hr.contract'
 
-    def action_view_documents(self):
-        guard(self)
-        self.env['hr.labor.document'].check_access('read')
-        return {'type': 'ir.actions.act_window', 'name': _('Documentos del contrato'),
-                'res_model': 'hr.labor.document', 'domain': [('contract_id', '=', self.id),
-                ('company_id', '=', self.company_id.id)],
-                'views': [(self.env.ref('step_cerro_qa_actions.document_list').id, 'list')],
-                'context': {'create': False, 'edit': False, 'delete': False}}
+    termination_cause_id = fields.Many2one('step.hr.termination.cause', readonly=True, copy=False, ondelete='restrict')
+
+    @api.model_create_multi
+    def create(self, rows):
+        if self.env.context.get('default_termination_cause_id') or any(row.get('termination_cause_id') for row in rows):
+            raise AccessError(_('Registre la causal desde el contrato.'))
+        return super().create(rows)
+
+    def write(self, vals):
+        if not trusted(self) and ('termination_cause_id' in vals or
+                (vals.get('state') == 'close' and any(row.state != 'close' for row in self))):
+            raise UserError(_('Use Pasar a vencido y seleccione la causal de finiquito.'))
+        return super().write(vals)
+
+    def action_request_expiry(self):
+        guard(self, True, MANAGER)
+        if self.state != 'open' and (self.state != 'close' or self.termination_cause_id):
+            raise UserError(_('El contrato ya no está pendiente de registrar una causal.'))
+        return {'type': 'ir.actions.act_window', 'name': _('Registrar causal de finiquito en QA'),
+                'res_model': 'step.hr.contract.expiry', 'target': 'new',
+                'views': [(self.env.ref('step_cerro_qa_actions.expiry_form').id, 'form')],
+                'context': {'default_contract_id': self.id}}
 
 
-class Production(models.Model):
-    _inherit = 'step.packing.production'
-    purchase_bill_id = fields.Many2one('account.move', readonly=True)
+class Expiry(models.TransientModel):
+    _name = 'step.hr.contract.expiry'
+    _description = 'Registro de vencimiento en QA'
+
+    contract_id = fields.Many2one('hr.contract', required=True, readonly=True, ondelete='cascade')
+    company_id = fields.Many2one(related='contract_id.company_id')
+    cause_id = fields.Many2one('step.hr.termination.cause', required=True)
+
+    def action_confirm(self):
+        self.ensure_one()
+        self.check_access('write')
+        contract = self.contract_id
+        guard(contract, True, MANAGER)
+        self.env.cr.execute('SELECT id FROM hr_contract WHERE id=%s FOR UPDATE', [contract.id])
+        contract.invalidate_recordset()
+        contract.action_request_expiry()
+        cause = self.cause_id
+        cause.check_access('read')
+        if not cause.active or (cause.company_id and cause.company_id != contract.company_id):
+            raise UserError(_('Seleccione una causal activa de la compañía.'))
+        values = {'termination_cause_id': cause.id}
+        if contract.state == 'open':
+            values['state'] = 'close'
+        scoped(contract).with_context(tracking_disable=True).write(values)
+        return {'type': 'ir.actions.act_window_close'}
 
 
 class Move(models.Model):
     _inherit = 'account.move'
 
-    dispatch_guide_ids = fields.One2many('step.dispatch.guide', 'invoice_id', readonly=True)
-    dispatch_guide_count = fields.Integer(compute='_qa_count_guides')
-    step_fruit_origin_order_ids = fields.One2many('step.packing.production', 'purchase_bill_id', readonly=True)
-    step_fruit_migrated_proforma_id = fields.Many2one('purchase.order', readonly=True, copy=False)
-    step_fruit_proforma_id = fields.Many2one('purchase.order', readonly=True, copy=False)
-    step_can_migrate_fruit_bill = fields.Boolean(compute='_qa_can_review')
-
-    _qa_links = frozenset({'step_fruit_proforma_id', 'step_fruit_migrated_proforma_id',
-                           'step_fruit_origin_order_ids', 'dispatch_guide_ids'})
+    # Preserve original links, including when duplicating or reversing a move.
+    l10n_cl_yielded_invoice_id = fields.Many2one('account.move', readonly=True, copy=False)
+    l10n_cl_aec_entry_ids = fields.One2many('account.move', 'l10n_cl_yielded_invoice_id', readonly=True, copy=False)
+    _links = frozenset({'l10n_cl_yielded_invoice_id', 'l10n_cl_aec_entry_ids'})
 
     @api.model_create_multi
-    def create(self, vals_list):
-        if any(any(row.get(key) or self.env.context.get('default_' + key)
-                   for key in self._qa_links) for row in vals_list):
-            raise AccessError(_('Los vínculos de fruta se conservan desde su documento de origen.'))
-        return super().create(vals_list)
+    def create(self, rows):
+        if any(row.get(key) or self.env.context.get('default_' + key) for row in rows for key in self._links):
+            raise AccessError(_('La consulta de cesiones es de solo lectura.'))
+        return super().create(rows)
 
-    def write(self, values):
-        if self._qa_links.intersection(values):
-            raise AccessError(_('No se modifican los vínculos históricos de facturación.'))
-        return super().write(values)
+    def write(self, vals):
+        if self._links.intersection(vals):
+            raise AccessError(_('La consulta de cesiones es de solo lectura.'))
+        return super().write(vals)
 
-    @api.depends('dispatch_guide_ids')
-    def _qa_count_guides(self):
-        for invoice in self:
-            invoice.dispatch_guide_count = len(invoice.dispatch_guide_ids)
-
-    @api.depends('state', 'move_type', 'posted_before', 'step_fruit_proforma_id', 'step_fruit_origin_order_ids')
-    @api.depends_context('uid')
-    def _qa_can_review(self):
-        enabled = (self.env.user.has_group('stock.group_stock_user')
-                   and self.env.user.has_group('account.group_account_manager'))
-        for invoice in self:
-            invoice.step_can_migrate_fruit_bill = bool(enabled and invoice.move_type == 'in_invoice'
-                and invoice.state == 'draft' and not invoice.posted_before and not invoice.step_fruit_proforma_id
-                and invoice.step_fruit_origin_order_ids)
-
-    def action_view_dispatch_guides(self):
-        return guides(self, 'invoice_id')
-
-    def action_fruit_review_proforma(self):
-        guard(self, group='account.group_account_manager')
-        if not self.step_can_migrate_fruit_bill:
-            raise UserError(_('Seleccione un borrador de fruta con OT que nunca se haya contabilizado.'))
-        orders = self.step_fruit_origin_order_ids
-        orders.check_access('read')
-        if orders.company_id != self.company_id or len({row.date.strftime('%Y-%m') for row in orders}) != 1:
-            raise UserError(_('Las OT deben corresponder al mismo mes y compañía.'))
-        return {'type': 'ir.actions.act_window', 'name': _('Revisar OT de fruta antes de la proforma'),
-                'res_model': orders._name, 'views': [(self.env.ref('step_cerro_qa_actions.order_list').id, 'list')],
-                'domain': [('id', 'in', orders.ids), ('company_id', '=', self.company_id.id)],
+    def action_view_documents_account_move(self):
+        guard(self, group='documents.group_documents_user')
+        attachments = self.env['ir.attachment']
+        attachments.check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': _('Documentos del asiento o factura'),
+                'res_model': 'ir.attachment', 'views': [(False, 'list'), (False, 'form')],
+                'domain': [('res_model', '=', self._name), ('res_id', '=', self.id),
+                           ('res_field', '=', False), ('company_id', 'in', [False, self.company_id.id])],
                 'context': {'create': False, 'edit': False, 'delete': False}}
+
+    def _open_yield(self, moves, title):
+        moves.check_access('read')
+        if not moves or moves.company_id != self.company_id or self in moves:
+            raise UserError(_('No hay una cesión vinculada y accesible en esta compañía.'))
+        action = {'type': 'ir.actions.act_window', 'name': title, 'res_model': 'account.move',
+                  'views': [(False, 'form')], 'domain': [('id', 'in', moves.ids)],
+                  'context': {'create': False, 'edit': False, 'delete': False}}
+        if len(moves) == 1:
+            action['res_id'] = moves.id
+        else:
+            action['views'].insert(0, (False, 'list'))
+        return action
+
+    def l10n_cl_button_yield_entry(self):
+        guard(self)
+        return self._open_yield(self.l10n_cl_aec_entry_ids, _('Asientos de cesión'))
+
+    def l10n_cl_yield_invoice(self):
+        guard(self)
+        return self._open_yield(self.l10n_cl_yielded_invoice_id, _('Factura cedida'))

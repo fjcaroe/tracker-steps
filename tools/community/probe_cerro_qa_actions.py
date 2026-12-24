@@ -11,17 +11,15 @@ ORIGINS = {
         'step_packing_reception_revision.process_reception_product_correction_form',
         'step_packing_reception_revision.view_process_receipt_reversal',
     ),
-    'account.move': ('step_dispatch_guide.view_move_form_dispatch_guides',
-                     'step_packing_fruit_proforma.fruit_legacy_bill_transfer_form'),
-    'hr.contract': ('step_hr_contract_lifecycle.view_hr_contract_form_lifecycle_inherit',
-                    'step_payroll_engine_transition.view_contract_review'),
-    'account.payment': ('step_treasury_invoice_payment.payment_invoices',),
+    'account.move': ('documents_account.account_move_view_form', 'l10n_cl_edi_factoring.account_view_invoice_form'),
+    'res.partner': ('step_inventory_packing.view_partner_form_container_location',),
+    'hr.contract': ('step_payroll_contract_cause.view_contract_expiry_button',),
 }
 FORMS = {
     'stock.picking': 'stock.view_picking_form',
     'account.move': 'account.view_move_form',
     'hr.contract': 'hr_contract.hr_contract_view_form',
-    'account.payment': 'account.view_account_payment_form',
+    'res.partner': 'base.view_partner_form',
 }
 
 
@@ -78,5 +76,5 @@ def inventory(env):
         env.cr.rollback()
 
 
-if __name__ == '__main__':
+if globals().get('__name__') == '__main__' or 'env' in globals():
     print('CERRO_QA_ACTIONS', json.dumps(inventory(env), sort_keys=True))

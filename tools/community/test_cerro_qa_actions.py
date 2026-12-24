@@ -20,7 +20,7 @@ class PolicyTests(unittest.TestCase):
     def test_environment_boundary(self):
         self.assertTrue(policy.isolated('qa_community', 'true', ''))
         self.assertTrue(policy.isolated('qa_community_rehearsal', 'true', ''))
-        for db in ('QA-CERROELPLOMO', 'CERRO_EL_PLOMO', 'Desarrollo', 'qa_community_extra', None):
+        for db in ('main', 'production', 'dev', 'qa_community_extra', None):
             self.assertFalse(policy.isolated(db, 'true', ''))
         for option in ('false', '1', True, None):
             self.assertFalse(policy.isolated('qa_community', option, ''))
@@ -114,6 +114,11 @@ class PackageTests(unittest.TestCase):
                 for button in record.findall(".//button[@type='object']"):
                     exposed.add((model, button.get('name')))
         self.assertEqual(sum(map(len, policy.CANDIDATES.values())), 18)
+        self.assertEqual(policy.OTHERS, {
+            'account.move': ('action_view_documents_account_move', 'l10n_cl_button_yield_entry', 'l10n_cl_yield_invoice'),
+            'res.partner': ('action_step_container_location',),
+            'hr.contract': ('action_request_expiry',),
+        })
         self.assertEqual(policy.compare_actions(policy.CANDIDATES, declared), [])
         self.assertEqual(policy.compare_actions(policy.CANDIDATES, exposed), [])
         self.assertFalse(exposed - declared)

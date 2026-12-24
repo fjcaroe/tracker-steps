@@ -78,12 +78,57 @@ def exercise(env):
         guide = actor['step.dispatch.guide'].browse(created['res_id'])
         verify(guide.picking_id == record and guide.state == 'draft' and guide.line_ids, 'Draft guide')
 
-    def window(method, expected):
-        def check(record):
-            action = getattr(record, method)()
-            verify(action['res_model'] == expected, method)
-            record.env[expected].get_views(action.get('views') or [(False, 'form')])
-        return check
+    def documents(record):
+        action = record.action_view_documents_account_move()
+        verify(action['res_model'] == 'ir.attachment', 'attachment action')
+        files = record.env['ir.attachment']
+        files.get_views(action['views'])
+        linked = files.search(action['domain'])
+        verify(all(f.res_model == record._name and f.res_id == record.id for f in linked), 'attachment scope')
+        if not linked:
+            raise UserError('No attached sample')
+
+    def yielding(record):
+        actor = record.env
+        entry = actor['account.move'].search([('company_id', '=', record.company_id.id), ('move_type', '=', 'entry'),
+                                               ('l10n_cl_yielded_invoice_id', '=', False)], limit=1)
+        if not entry:
+            raise UserError('No entry sample')
+        # Fixture only. The UI has no method to make, sign or submit a cession.
+        actor.cr.execute('UPDATE account_move SET l10n_cl_yielded_invoice_id=%s WHERE id=%s', [record.id, entry.id])
+        entry.invalidate_recordset(['l10n_cl_yielded_invoice_id'])
+        record.invalidate_recordset(['l10n_cl_aec_entry_ids'])
+        verify(record.l10n_cl_button_yield_entry()['res_id'] == entry.id, 'forward link')
+        verify(entry.l10n_cl_yield_invoice()['res_id'] == record.id, 'reverse link')
+        try:
+            entry.write({'l10n_cl_yielded_invoice_id': False})
+        except AccessError:
+            return
+        raise AssertionError('Mutable cession')
+
+    def containers(record):
+        action = record.action_step_container_location()
+        location = record.env['stock.location'].browse(action['res_id'])
+        verify(location.step_producer_id == record and location.company_id == record.env.company
+               and location.usage == 'internal', 'location')
+        verify(record.action_step_container_location()['res_id'] == location.id, 'duplicate location')
+
+    def expiry(record):
+        action = record.action_request_expiry()
+        cause = record.env['step.hr.termination.cause'].search([
+            ('active', '=', True), ('company_id', 'in', [False, record.company_id.id])], limit=1)
+        if not cause:
+            raise UserError('No active cause')
+        obj = record.env[action['res_model']].with_context(**action['context'])
+        obj.get_views(action['views'])
+        wizard = obj.create({'contract_id': record.id, 'cause_id': cause.id})
+        wizard.action_confirm()
+        verify(record.state == 'close' and record.termination_cause_id == cause, 'expiry')
+        try:
+            wizard.action_confirm()
+        except UserError:
+            return
+        raise AssertionError('Duplicate expiry')
 
     pending = [('state', 'not in', ['cancel', 'done']), ('check_ids', '=', False)]
     tests = {
@@ -95,16 +140,11 @@ def exercise(env):
                                               ('step_fruit_reversal_id', '=', False)], receipts),
         'quality_rejected': ('stock.picking', pending, inspect),
         'quality_passed': ('stock.picking', pending, approved),
-        'billed_guides': ('account.move', [('move_type', '=', 'out_invoice')],
-                          window('action_view_dispatch_guides', 'step.dispatch.guide')),
-        'proforma_review': ('account.move', [('state', '=', 'draft'), ('move_type', '=', 'in_invoice'),
-                                             ('step_fruit_origin_order_ids', '!=', False)],
-                            window('action_fruit_review_proforma', 'step.packing.production')),
-        'payment': ('account.payment', [('state', '=', 'draft'), ('partner_id', '!=', False)],
-                    window('action_step_select_invoices', 'step.treasury.payment.invoice.select')),
-        'contract_documents': ('hr.contract', [], window('action_view_documents', 'hr.labor.document')),
-        'contract_review': ('hr.contract', [('step_payroll_migration_review', '=', True)],
-                            lambda record: record.action_confirm_payroll_migration()),
+        'documents': ('account.move', [], documents),
+        'yield_both_directions': ('account.move', [('move_type', '=', 'out_invoice'),
+                                                   ('l10n_cl_aec_entry_ids', '=', False)], yielding),
+        'container_location': ('res.partner', [('is_productor', '=', True)], containers),
+        'contract_expiry': ('hr.contract', [('state', '=', 'open')], expiry),
     }
     try:
         for user in users:
@@ -116,18 +156,19 @@ def exercise(env):
                         allowed_company_ids=[company.id], tracking_disable=True, mail_notify_force_send=False)
                     try:
                         with env.cr.savepoint():
-                            sample = obj.search([('company_id', '=', company.id)] + domain, limit=5)
+                            companies = [company.id, False] if model == 'res.partner' else [company.id]
+                            sample = obj.search([('company_id', 'in', companies)] + domain, limit=25)
                     except AccessError:
                         continue
                     for record in sample:
                         try:
                             with env.cr.savepoint() as point:
                                 check(record)
-                                if name == 'contract_review':
-                                    verify(not record.step_payroll_migration_review, 'contract not confirmed')
+
                                 env.flush_all()
                                 point.rollback()
                             passed.add(name)
+                            print('PASS', name, flush=True)
                             break
                         except (AccessError, UserError) as exc:
                             errors.add((name, type(exc).__name__))
@@ -140,5 +181,5 @@ def exercise(env):
         env.cr.rollback()
 
 
-if __name__ == '__main__':
+if globals().get('__name__') == '__main__' or 'env' in globals():
     exercise(env)

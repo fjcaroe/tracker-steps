@@ -3,7 +3,7 @@ from decimal import Decimal
 import hashlib
 import json
 
-# The final five mappings are hypotheses until compared against the live QA inventory.
+# Object actions confirmed in the Community migration inventory.
 PICKING = (
     'action_create_dispatch_guide', 'create_delivery_guide', 'print_delivery_guide_pdf',
     'l10n_cl_set_delivery_guide_to_draft', 'l10n_cl_confirm_draft_delivery_guide',
@@ -13,9 +13,9 @@ PICKING = (
     'action_step_reverse_fruit_receipt',
 )
 OTHERS = {
-    'account.move': ('action_view_dispatch_guides', 'action_fruit_review_proforma'),
-    'account.payment': ('action_step_select_invoices',),
-    'hr.contract': ('action_view_documents', 'action_confirm_payroll_migration'),
+    'account.move': ('action_view_documents_account_move', 'l10n_cl_button_yield_entry', 'l10n_cl_yield_invoice'),
+    'res.partner': ('action_step_container_location',),
+    'hr.contract': ('action_request_expiry',),
 }
 CANDIDATES = {'stock.picking': PICKING, **OTHERS}
 

@@ -1,2 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 guide_setup,Preparar guía interna de QA,model_cerro_qa_guide,stock.group_stock_user,1,1,1,1
 check_setup,Registrar inspección en QA,model_cerro_qa_check,quality.group_quality_user,1,1,1,1
+expiry,Registrar causal de vencimiento,model_step_hr_contract_expiry,hr_contract.group_hr_contract_manager,1,1,1,1
+cause,Consultar causales,model_step_hr_termination_cause,hr_contract.group_hr_contract_manager,1,0,0,0

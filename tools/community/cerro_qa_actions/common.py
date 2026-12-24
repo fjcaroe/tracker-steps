@@ -18,13 +18,13 @@ def ensure_qa(env):
 def preflight(env):
     ensure_qa(env)
     conflicts = ['step_packing_reception_revision', 'quality_control', 'step_dispatch_guide',
-                 'l10n_cl_edi_stock', 'step_payroll_engine_transition', 'step_hr_contract_lifecycle',
-                 'step_treasury_invoice_payment', 'step_packing_fruit_proforma']
+                 'l10n_cl_edi_stock', 'step_hr_contract_lifecycle', 'step_payroll_contract_cause',
+                 'l10n_cl_edi_factoring', 'documents_account', 'step_inventory_packing']
     if env['ir.module.module'].search_count([('name', 'in', conflicts),
             ('state', 'in', ['installed', 'to install', 'to upgrade'])]):
         raise UserError(_('Hay un proveedor operativo en conflicto con las acciones de QA.'))
     for name in ('quality.alert.team', 'quality.point.test_type', 'step.dispatch.guide.line',
-                 'hr.labor.document', 'step.treasury.payment.invoice',
+                 'step.hr.termination.cause', 'step.hr.contract.expiry',
                  'step.reception.product.correction', 'step.fruit.receipt.reversal'):
         if name in env:
             raise UserError(_('Ya existe un proveedor de %s.', name))

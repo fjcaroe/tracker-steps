@@ -65,27 +65,6 @@ def adapt_return(src):
     return text
 
 
-def adapt_payments(src):
-    text = src('step_treasury_invoice_payment/models/payment.py')
-    text = once(text, 'import math', 'import math\nfrom .common import guard')
-    text = once(text, '    def action_step_select_invoices(self):',
-                "    def action_step_select_invoices(self):\n        guard(self, True, 'account.group_account_invoice')")
-    text = once(text, "        payment = self.payment_id\n        payment.check_access('write')",
-                "        self.check_access('write')\n        payment = self.payment_id\n        guard(payment, True, 'account.group_account_invoice')")
-    return once(text, "adjustments = payment.move_id.line_ids.filtered('is_operational_exchange_adjustment')",
-                "adjustments = (payment.move_id.line_ids.filtered('is_operational_exchange_adjustment')\n"
-                "                        if 'is_operational_exchange_adjustment' in payment.move_id.line_ids._fields\n"
-                "                        else self.env['account.move.line'])")
-
-
-def adapt_payroll(src):
-    text = src('step_payroll_engine_transition/models.py')
-    text = (text[:text.index('class LegacySnapshot')] + 'from .common import guard\n\n\n'
-            + section(text, 'class Contract(', 'class Payslip('))
-    return once(text, '    def action_confirm_payroll_migration(self):',
-                "    def action_confirm_payroll_migration(self):\n        guard(self, True, 'payroll.group_payroll_manager')")
-
-
 def adapt_permissions(original):
     # Keep the original interplant refusal, access checks, receipt scope and
     # stock validation. When the new provider is absent, fail closed as before.
@@ -111,13 +90,8 @@ def build(output, runtime=None, root=ROOT):
 
     payload = {p.name: p.read_text(encoding='utf-8') for p in SOURCE.iterdir()
                if p.is_file() and p.suffix in ('.py', '.xml', '.csv')}
-    payload.update({'correction.py': adapt_stock(src), 'reversal.py': adapt_return(src),
-                    'payment.py': adapt_payments(src), 'payroll.py': adapt_payroll(src)})
-    payment = 'step_treasury_invoice_payment/'
-    payload['payment.xml'] = src(payment + 'views/payment.xml')
-    payload['allocation.xml'] = src(payment + 'security/rules.xml')
-    payload['ir.model.access.csv'] = (src(payment + 'security/ir.model.access.csv').rstrip() + '\n'
-                                      + payload.pop('wizard.csv'))
+    payload.update({'correction.py': adapt_stock(src), 'reversal.py': adapt_return(src)})
+    payload['ir.model.access.csv'] = payload.pop('wizard.csv')
     for xml, name in [('product_correction', 'correction'), ('receipt_reversal', 'reversal')]:
         arch = ET.fromstring(src('step_packing_reception_revision/views/' + xml + '.xml'))
         # Only bring back the wizards. New picking buttons are scoped to the QA view.

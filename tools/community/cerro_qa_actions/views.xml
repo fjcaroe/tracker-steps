@@ -3,7 +3,22 @@
         <field name="name">stock.picking.cerro.qa.actions</field>
         <field name="model">stock.picking</field>
         <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="priority">999</field>
         <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_view_dispatch_guides']" position="replace"/>
+            <xpath expr="//button[@name='action_create_dispatch_guide']" position="replace"/>
+            <xpath expr="//button[@name='create_delivery_guide']" position="replace"/>
+            <xpath expr="//button[@name='print_delivery_guide_pdf']" position="replace"/>
+            <xpath expr="//button[@name='l10n_cl_set_delivery_guide_to_draft']" position="replace"/>
+            <xpath expr="//button[@name='l10n_cl_confirm_draft_delivery_guide']" position="replace"/>
+            <xpath expr="//button[@name='l10n_cl_send_dte_to_sii']" position="replace"/>
+            <xpath expr="//button[@name='l10n_cl_verify_dte_status']" position="replace"/>
+            <xpath expr="//button[@name='check_quality']" position="replace"/>
+            <xpath expr="//button[@name='button_quality_alert']" position="replace"/>
+            <xpath expr="//button[@name='open_quality_alert_picking']" position="replace"/>
+            <xpath expr="//button[@name='action_open_quality_check_picking']" position="replace"/>
+            <xpath expr="//button[@name='action_step_correct_c_product']" position="replace"/>
+            <xpath expr="//button[@name='action_step_reverse_fruit_receipt']" position="replace"/>
             <xpath expr="//sheet" position="inside">
                 <field name="step_fruit_reception_kind" invisible="1"/>
                 <field name="step_fruit_reversal_id" invisible="1"/>
@@ -110,46 +125,72 @@
         </field>
     </record>
     <record id="invoice_actions" model="ir.ui.view">
-        <field name="name">account.move.cerro.qa</field><field name="model">account.move</field>
+        <field name="name">account.move.cerro.qa</field>
+        <field name="model">account.move</field>
         <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="priority">999</field>
         <field name="arch" type="xml">
-            <xpath expr="//sheet" position="inside">
-                <group string="Documentos de fruta" groups="account.group_account_invoice">
-                    <button name="action_view_dispatch_guides" type="object" string="Guías facturadas"/>
-                    <field name="step_can_migrate_fruit_bill" invisible="1"/>
-                    <button name="action_fruit_review_proforma" type="object" string="Revisar OT de la proforma"
-                            groups="account.group_account_manager" invisible="not step_can_migrate_fruit_bill"/>
-                </group>
+            <xpath expr="//button[@name='action_view_documents_account_move']" position="replace">
+                <button class="oe_stat_button" name="action_view_documents_account_move" string="Adjuntos"
+                        type="object" icon="fa-paperclip" groups="documents.group_documents_user"/>
+            </xpath>
+            <xpath expr="//button[@name='l10n_cl_button_yield_entry']" position="replace">
+                <field name="l10n_cl_aec_entry_ids" invisible="1"/>
+                <button class="oe_stat_button" name="l10n_cl_button_yield_entry" type="object"
+                        icon="fa-share" string="Asientos de cesión" invisible="not l10n_cl_aec_entry_ids"/>
+            </xpath>
+            <xpath expr="//button[@name='l10n_cl_yield_invoice']" position="replace">
+                <field name="l10n_cl_yielded_invoice_id" invisible="1"/>
+                <button class="oe_stat_button" name="l10n_cl_yield_invoice" type="object"
+                        icon="fa-reply" string="Factura cedida" invisible="not l10n_cl_yielded_invoice_id"/>
             </xpath>
         </field>
     </record>
-    <record id="order_list" model="ir.ui.view">
-        <field name="name">cerro.production.list</field><field name="model">step.packing.production</field>
+    <record id="partner_actions" model="ir.ui.view">
+        <field name="name">res.partner.cerro.qa</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="priority">999</field>
         <field name="arch" type="xml">
-            <list create="0" edit="0" delete="0"><field name="name"/><field name="date"/>
-                <field name="company_id"/><field name="state"/><field name="step_packing_input_kg"/></list>
+            <xpath expr="//button[@name='action_step_container_location']" position="replace">
+                <button name="action_step_container_location" type="object" class="oe_stat_button" icon="fa-archive"
+                        groups="stock.group_stock_user" invisible="not is_productor" string="Ubicación de envases"/>
+            </xpath>
         </field>
     </record>
     <record id="contract_actions" model="ir.ui.view">
-        <field name="name">hr.contract.cerro.qa</field><field name="model">hr.contract</field>
+        <field name="name">hr.contract.cerro.qa</field>
+        <field name="model">hr.contract</field>
         <field name="inherit_id" ref="hr_contract.hr_contract_view_form"/>
+        <field name="priority">999</field>
         <field name="arch" type="xml">
+            <xpath expr="//button[@name='action_request_expiry']" position="replace">
+                <button name="action_request_expiry" type="object" string="Pasar a vencido"
+                        groups="hr_contract.group_hr_contract_manager" invisible="state != 'open'"/>
+            </xpath>
             <xpath expr="//sheet" position="inside">
-                <group string="Documentación y revisión">
-                    <button name="action_view_documents" type="object" string="Documentos del contrato"/>
-                    <field name="step_payroll_migration_review" invisible="1"/>
-                    <button name="action_confirm_payroll_migration" type="object" string="Confirmar revisión de nómina"
-                            invisible="not step_payroll_migration_review" groups="payroll.group_payroll_manager"/>
+                <group groups="hr_contract.group_hr_contract_manager" invisible="state != 'close'">
+                    <field name="termination_cause_id" string="Causal de finiquito" options="{'no_open': True}"/>
                 </group>
             </xpath>
         </field>
     </record>
-    <record id="document_list" model="ir.ui.view">
-        <field name="name">cerro.document.list</field><field name="model">hr.labor.document</field>
+    <record id="expiry_form" model="ir.ui.view">
+        <field name="name">step.hr.contract.expiry.qa</field>
+        <field name="model">step.hr.contract.expiry</field>
         <field name="arch" type="xml">
-            <list create="0" edit="0" delete="0"><field name="name" string="Documento"/>
-                <field name="generated_date" string="Fecha"/><field name="state" string="Estado"/>
-                <field name="pdf_attachment_id" string="Archivo"/></list>
+            <form>
+                <p>Se registrará el vencimiento solo en la copia de pruebas.</p>
+                <group>
+                    <field name="contract_id" string="Contrato"/>
+                    <field name="company_id" invisible="1"/>
+                    <field name="cause_id" string="Causal de finiquito"
+                           domain="[('active','=',True),('company_id','in',[False, company_id])]"
+                           options="{'no_create': True, 'no_open': True}"/>
+                </group>
+                <footer><button name="action_confirm" type="object" string="Confirmar en QA" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/></footer>
+            </form>
         </field>
     </record>
 </odoo>

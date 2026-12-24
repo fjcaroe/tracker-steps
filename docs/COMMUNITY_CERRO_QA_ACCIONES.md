@@ -1,24 +1,19 @@
 # Acciones del piloto de Cerro en QA
 
 Esta rama prepara un candidato para la copia Community neutralizada del 23 de diciembre de 2026.
-El servidor y el alcance actual deben verificarse antes de publicar. La base de capacitación
-QA-CERROELPLOMO, Desarrollo, producción y el piloto histórico del puerto 8156 quedan fuera.
+El alcance se limita a QA Community en el puerto 8157. Se excluyen las demás bases y servicios.
 
-## Alcance del candidato
-
-El formulario histórico de recepción tenía 21 de 34 acciones. Se recuperaron los nombres
-de las 13 restantes y se cotejaron otros cinco nombres de vistas de Contabilidad y Contratos
-con el respaldo local. Las cinco últimas asignaciones son provisionales. Comparar con el
-inventario de la conversión del día 23 antes de aceptar la cobertura.
+## Acciones verificadas en el inventario de migración
 
 | Área | Acciones | Comportamiento de la prueba |
 | --- | ---: | --- |
-| Despacho | 1 | Borrador interno sobre la operación de salida o traslado. Se conservan los documentos existentes. |
-| Guía electrónica | 6 | Crear, confirmar, reabrir, simular envío, verificar integridad local e imprimir PDF marcado. Sin conexión al SII, sin CAF y sin modificar estados fiscales. |
+| Despacho | 1 | Borrador interno sobre una salida o traslado. Se conservan los documentos existentes. |
+| Guía electrónica | 6 | Crear, confirmar, reabrir, simular envío, verificar integridad local e imprimir PDF marcado. Sin conexión al SII ni cambios de estado fiscal. |
 | Calidad | 4 | Control manual por operación, registro de alerta y consulta de controles y alertas. Los planes de muestreo, medición y controles específicos de producto siguen bloqueados. |
-| Fruta | 2 | Asistentes de reclasificación y devolución con la lógica de stock de Steps y controles sobre vínculos históricos. |
-| Facturación y pago | 3 | Guías por factura, revisión de las OT del borrador y selección de facturas pendientes de pago. La revisión no traslada saldos ni genera una proforma. |
-| Contratos | 2 | Consulta de documentos emitidos y confirmación de parámetros de nómina por el perfil responsable. |
+| Fruta | 2 | Asistentes de reclasificación y devolución con controles sobre vínculos históricos. |
+| Contabilidad | 3 | Adjuntos de la factura o asiento y navegación en ambos sentidos entre factura cedida y asiento de cesión. Solo se muestran enlaces existentes. No se emiten cesiones. |
+| Contactos | 1 | Abrir o crear la ubicación interna de envases para el productor de la compañía activa. |
+| Contratos | 1 | Pasar a vencido o completar una causal pendiente mediante el asistente para responsables de contratos. |
 
 ## Preparación
 
@@ -40,8 +35,7 @@ python tools/community/test_cerro_qa_actions.py
 python tools/community/build_cerro_qa_actions.py --runtime "$COPIA_ADDONS" --output "$OVERLAY_NUEVO"
 ```
 
-El paquete combina las fuentes libres de Steps de corrección, reversión, pagos y revisión
-de nómina con las adaptaciones de esta rama. Conserva los permisos, los identificadores
+El paquete combina las fuentes libres de Steps de corrección y reversión con las adaptaciones de esta rama. Conserva los permisos, los identificadores
 privados de escritura de Recepción y los controles de inventario existentes. Verificar los
 archivos de `qa-package.json` antes y después de trasladarlo. La extensión de Recepción
 solo permite validar con Calidad si el proveedor está presente y los controles requeridos
@@ -65,9 +59,8 @@ Ejecutar en la consola de esa derivada los dos programas siguientes por separado
   de PostgreSQL pueden avanzar incluso con rollback, de ahí el uso de la derivada desechable.
 
 Completar en la derivada la reclasificación de una tarja intacta, la devolución con
-borrador, las negativas por usos posteriores, la impresión PDF y la selección de saldos
-con un pago de prueba. Cotejar existencias, lotes, propietario, históricos y restricciones
-entre compañías. El ensayo automático solo abre los dos asistentes de fruta.
+borrador, las negativas por usos posteriores, la impresión PDF y la consulta de documentos. Cotejar existencias, lotes, propietario, históricos y restricciones
+entre compañías. Para fruta, el ensayo automático abre ambos asistentes. La prueba de cesión prepara un vínculo transitorio en la copia y lo revierte.
 Conservar la evidencia en privado.
 
 Publicar el mismo paquete en `qa_community` únicamente tras validar el alcance y los
