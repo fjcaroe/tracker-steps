@@ -65,3 +65,14 @@ def form(record, title, xml, picking):
     return {'type': 'ir.actions.act_window', 'name': title, 'res_model': record,
             'target': 'new', 'views': [(picking.env.ref('step_cerro_qa_actions.' + xml).id, 'form')],
             'context': {'default_picking_id': picking.id}}
+
+
+def qa_form(result):
+    # Legacy extensions are applied only after installation. Keep the scoped QA
+    # controls instead of exposing a second set of unlabelled fiscal actions.
+    arch, view = result
+    marked = {node.get('name') for node in arch.xpath(".//button[@data-cerro-qa='1']")}
+    for node in arch.xpath(".//button[@type='object'][not(@data-cerro-qa)]"):
+        if node.get('name') in marked and not node.xpath('ancestor::field'):
+            node.getparent().remove(node)
+    return arch, view

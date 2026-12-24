@@ -63,7 +63,13 @@ def inventory(env):
                         try:
                             with env.cr.savepoint():
                                 info = obj.get_views([(view_id, 'form')], options={'toolbar': True})
-                                visible = buttons(info['views']['form']['arch'])
+                                xml = info['views']['form']['arch']
+                                visible = buttons(xml)
+                                if model != 'hr.contract':
+                                    rendered = etree.fromstring(xml.encode()).xpath(
+                                        ".//button[@type='object' and not(ancestor::field)]/@name")
+                                    if any(rendered.count(name) > 1 for name in names):
+                                        raise ValueError('Duplicate QA action')
                                 for name in names:
                                     if name in visible and callable(getattr(obj, name, None)):
                                         seen[name] += 1
@@ -77,4 +83,10 @@ def inventory(env):
 
 
 if globals().get('__name__') == '__main__' or 'env' in globals():
-    print('CERRO_QA_ACTIONS', json.dumps(inventory(env), sort_keys=True))
+    result = inventory(env)
+    print('CERRO_QA_ACTIONS', json.dumps(result, sort_keys=True))
+    if result['installed']:
+        coverage = [count for methods in result['coverage'].values() for count in methods.values()]
+        if (result['missing_origins'] or result['view_errors'] or any(result['unresolved'].values())
+                or len(coverage) != 18 or not all(coverage)):
+            raise RuntimeError('Incomplete role or view coverage')

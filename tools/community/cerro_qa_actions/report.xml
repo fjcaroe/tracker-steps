@@ -19,8 +19,8 @@
                         <table class="table table-sm">
                             <thead><tr><th>Producto</th><th>Lote</th><th>Cantidad</th><th>Unidad</th></tr></thead>
                             <tbody><tr t-foreach="o.move_line_ids" t-as="line" t-if="line.state == 'done' and line.quantity">
-                                <td t-field="line.product_id"/><td t-field="line.lot_id"/>
-                                <td t-field="line.quantity"/><td t-field="line.product_uom_id"/>
+                                <td><span t-field="line.product_id"/></td><td><span t-field="line.lot_id"/></td>
+                                <td><span t-field="line.quantity"/></td><td><span t-field="line.product_uom_id"/></td>
                             </tr></tbody>
                         </table>
                     </div>

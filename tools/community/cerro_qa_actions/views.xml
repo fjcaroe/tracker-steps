@@ -5,50 +5,36 @@
         <field name="inherit_id" ref="stock.view_picking_form"/>
         <field name="priority">999</field>
         <field name="arch" type="xml">
-            <xpath expr="//button[@name='action_view_dispatch_guides']" position="replace"/>
-            <xpath expr="//button[@name='action_create_dispatch_guide']" position="replace"/>
-            <xpath expr="//button[@name='create_delivery_guide']" position="replace"/>
-            <xpath expr="//button[@name='print_delivery_guide_pdf']" position="replace"/>
-            <xpath expr="//button[@name='l10n_cl_set_delivery_guide_to_draft']" position="replace"/>
-            <xpath expr="//button[@name='l10n_cl_confirm_draft_delivery_guide']" position="replace"/>
-            <xpath expr="//button[@name='l10n_cl_send_dte_to_sii']" position="replace"/>
-            <xpath expr="//button[@name='l10n_cl_verify_dte_status']" position="replace"/>
-            <xpath expr="//button[@name='check_quality']" position="replace"/>
-            <xpath expr="//button[@name='button_quality_alert']" position="replace"/>
-            <xpath expr="//button[@name='open_quality_alert_picking']" position="replace"/>
-            <xpath expr="//button[@name='action_open_quality_check_picking']" position="replace"/>
-            <xpath expr="//button[@name='action_step_correct_c_product']" position="replace"/>
-            <xpath expr="//button[@name='action_step_reverse_fruit_receipt']" position="replace"/>
             <xpath expr="//sheet" position="inside">
                 <field name="step_fruit_reception_kind" invisible="1"/>
                 <field name="step_fruit_reversal_id" invisible="1"/>
                 <field name="picking_type_code" invisible="1"/>
                 <group string="Correcciones de fruta" groups="stock.group_stock_manager"
                        invisible="state != 'done' or picking_type_code != 'incoming' or step_fruit_reception_kind != 'process' or step_fruit_reversal_id">
-                    <button name="action_step_correct_c_product" type="object" string="Corregir producto de tarjas C"/>
-                    <button name="action_step_reverse_fruit_receipt" type="object" string="Revertir y preparar corrección"/>
+                    <button data-cerro-qa="1" name="action_step_correct_c_product" type="object" string="Corregir producto de tarjas C"/>
+                    <button data-cerro-qa="1" name="action_step_reverse_fruit_receipt" type="object" string="Revertir y preparar corrección"/>
                 </group>
                 <group string="Calidad" groups="quality.group_quality_user">
                     <field name="quality_check_fail" invisible="1"/>
-                    <button name="check_quality" type="object" string="Registrar control" invisible="state in ('done', 'cancel')"/>
-                    <button name="action_open_quality_check_picking" type="object" string="Ver controles"/>
-                    <button name="button_quality_alert" type="object" string="Crear alerta por rechazo" invisible="not quality_check_fail"/>
-                    <button name="open_quality_alert_picking" type="object" string="Ver alertas"/>
+                    <button data-cerro-qa="1" name="check_quality" type="object" string="Registrar control" invisible="state in ('done', 'cancel')"/>
+                    <button data-cerro-qa="1" name="action_open_quality_check_picking" type="object" string="Ver controles"/>
+                    <button data-cerro-qa="1" name="button_quality_alert" type="object" string="Crear alerta por rechazo" invisible="not quality_check_fail"/>
+                    <button data-cerro-qa="1" name="open_quality_alert_picking" type="object" string="Ver alertas"/>
                 </group>
                 <group string="Despacho interno" groups="stock.group_stock_user" invisible="picking_type_code not in ('internal','outgoing') or state == 'cancel'">
-                    <button name="action_create_dispatch_guide" type="object" string="Preparar guía interna"/>
-                    <button name="action_view_dispatch_guides" type="object" string="Ver guías"/>
+                    <button data-cerro-qa="1" name="action_create_dispatch_guide" type="object" string="Preparar guía interna"/>
+                    <button data-cerro-qa="1" name="action_view_dispatch_guides" type="object" string="Ver guías"/>
                 </group>
                 <group string="Guía de prueba · sin conexión al SII" groups="stock.group_stock_user"
                        invisible="picking_type_code != 'outgoing' or state != 'done'">
                     <field name="cerro_qa_reference" string="Referencia QA"/>
                     <field name="cerro_qa_state" string="Estado local"/>
-                    <button name="create_delivery_guide" type="object" string="Crear borrador QA" invisible="cerro_qa_state"/>
-                    <button name="l10n_cl_confirm_draft_delivery_guide" type="object" string="Confirmar borrador QA" invisible="cerro_qa_state != 'draft'"/>
-                    <button name="l10n_cl_set_delivery_guide_to_draft" type="object" string="Volver a borrador" invisible="cerro_qa_state != 'confirmed'"/>
-                    <button name="l10n_cl_send_dte_to_sii" type="object" string="Simular envío" invisible="cerro_qa_state != 'confirmed'"/>
-                    <button name="l10n_cl_verify_dte_status" type="object" string="Verificar integridad local" invisible="cerro_qa_state != 'queued'"/>
-                    <button name="print_delivery_guide_pdf" type="object" string="Imprimir muestra de QA" invisible="not cerro_qa_state"/>
+                    <button data-cerro-qa="1" name="create_delivery_guide" type="object" string="Crear borrador QA" invisible="cerro_qa_state"/>
+                    <button data-cerro-qa="1" name="l10n_cl_confirm_draft_delivery_guide" type="object" string="Confirmar borrador QA" invisible="cerro_qa_state != 'draft'"/>
+                    <button data-cerro-qa="1" name="l10n_cl_set_delivery_guide_to_draft" type="object" string="Volver a borrador" invisible="cerro_qa_state != 'confirmed'"/>
+                    <button data-cerro-qa="1" name="l10n_cl_send_dte_to_sii" type="object" string="Simular envío" invisible="cerro_qa_state != 'confirmed'"/>
+                    <button data-cerro-qa="1" name="l10n_cl_verify_dte_status" type="object" string="Verificar integridad local" invisible="cerro_qa_state != 'queued'"/>
+                    <button data-cerro-qa="1" name="print_delivery_guide_pdf" type="object" string="Imprimir muestra de QA" invisible="not cerro_qa_state"/>
                 </group>
             </xpath>
         </field>
@@ -66,7 +52,7 @@
                     <field name="origin_address" string="Origen"/>
                     <field name="destination_address" string="Destino"/>
                 </group>
-                <footer><button name="action_apply" type="object" string="Crear borrador" class="btn-primary"/>
+                <footer><button data-cerro-qa="1" name="action_apply" type="object" string="Crear borrador" class="btn-primary"/>
                     <button special="cancel" string="Cancelar"/></footer>
             </form>
         </field>
@@ -103,7 +89,7 @@
                     <field name="result" string="Resultado" widget="radio"/>
                     <field name="note" string="Observaciones" required="result == 'fail'"/>
                 </group>
-                <footer><button name="action_apply" type="object" string="Registrar" class="btn-primary"/>
+                <footer><button data-cerro-qa="1" name="action_apply" type="object" string="Registrar" class="btn-primary"/>
                     <button special="cancel" string="Cancelar"/></footer>
             </form>
         </field>
@@ -130,18 +116,14 @@
         <field name="inherit_id" ref="account.view_move_form"/>
         <field name="priority">999</field>
         <field name="arch" type="xml">
-            <xpath expr="//button[@name='action_view_documents_account_move']" position="replace">
-                <button class="oe_stat_button" name="action_view_documents_account_move" string="Adjuntos"
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button data-cerro-qa="1" class="oe_stat_button" name="action_view_documents_account_move" string="Adjuntos"
                         type="object" icon="fa-paperclip" groups="documents.group_documents_user"/>
-            </xpath>
-            <xpath expr="//button[@name='l10n_cl_button_yield_entry']" position="replace">
                 <field name="l10n_cl_aec_entry_ids" invisible="1"/>
-                <button class="oe_stat_button" name="l10n_cl_button_yield_entry" type="object"
+                <button data-cerro-qa="1" class="oe_stat_button" name="l10n_cl_button_yield_entry" type="object"
                         icon="fa-share" string="Asientos de cesión" invisible="not l10n_cl_aec_entry_ids"/>
-            </xpath>
-            <xpath expr="//button[@name='l10n_cl_yield_invoice']" position="replace">
                 <field name="l10n_cl_yielded_invoice_id" invisible="1"/>
-                <button class="oe_stat_button" name="l10n_cl_yield_invoice" type="object"
+                <button data-cerro-qa="1" class="oe_stat_button" name="l10n_cl_yield_invoice" type="object"
                         icon="fa-reply" string="Factura cedida" invisible="not l10n_cl_yielded_invoice_id"/>
             </xpath>
         </field>
@@ -152,8 +134,8 @@
         <field name="inherit_id" ref="base.view_partner_form"/>
         <field name="priority">999</field>
         <field name="arch" type="xml">
-            <xpath expr="//button[@name='action_step_container_location']" position="replace">
-                <button name="action_step_container_location" type="object" class="oe_stat_button" icon="fa-archive"
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button data-cerro-qa="1" name="action_step_container_location" type="object" class="oe_stat_button" icon="fa-archive"
                         groups="stock.group_stock_user" invisible="not is_productor" string="Ubicación de envases"/>
             </xpath>
         </field>
@@ -164,10 +146,6 @@
         <field name="inherit_id" ref="hr_contract.hr_contract_view_form"/>
         <field name="priority">999</field>
         <field name="arch" type="xml">
-            <xpath expr="//button[@name='action_request_expiry']" position="replace">
-                <button name="action_request_expiry" type="object" string="Pasar a vencido"
-                        groups="hr_contract.group_hr_contract_manager" invisible="state != 'open'"/>
-            </xpath>
             <xpath expr="//sheet" position="inside">
                 <group groups="hr_contract.group_hr_contract_manager" invisible="state != 'close'">
                     <field name="termination_cause_id" string="Causal de finiquito" options="{'no_open': True}"/>
@@ -188,7 +166,7 @@
                            domain="[('active','=',True),('company_id','in',[False, company_id])]"
                            options="{'no_create': True, 'no_open': True}"/>
                 </group>
-                <footer><button name="action_confirm" type="object" string="Confirmar en QA" class="btn-primary"/>
+                <footer><button data-cerro-qa="1" name="action_confirm" type="object" string="Confirmar en QA" class="btn-primary"/>
                     <button special="cancel" string="Cancelar"/></footer>
             </form>
         </field>

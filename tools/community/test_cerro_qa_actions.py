@@ -9,7 +9,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from build_cerro_qa_actions import ADDON, FLOW, HERE, SOURCE, build
-from probe_cerro_qa_actions import buttons
+from probe_cerro_qa_actions import buttons, ORIGINS
 
 spec = importlib.util.spec_from_file_location('cerro_policy', SOURCE / 'policy.py')
 policy = importlib.util.module_from_spec(spec)
@@ -120,7 +120,13 @@ class PackageTests(unittest.TestCase):
             'hr.contract': ('action_request_expiry',),
         })
         self.assertEqual(policy.compare_actions(policy.CANDIDATES, declared), [])
-        self.assertEqual(policy.compare_actions(policy.CANDIDATES, exposed), [])
+        # The two original expiry buttons share one method. They are checked
+        # against the compiled contract form by the online probe.
+        self.assertEqual(ORIGINS['hr.contract'], ('step_payroll_contract_cause.view_contract_expiry_button',))
+        self.assertEqual(policy.compare_actions(policy.CANDIDATES, exposed),
+                         [('hr.contract', 'action_request_expiry')])
+        self.assertIn(('step.hr.contract.expiry', 'action_confirm'), declared)
+        self.assertIsNone(ET.parse(self.module / 'report.xml').find('.//td[@t-field]'))
         self.assertFalse(exposed - declared)
         self.assertIn(('step.reception.product.correction', 'action_apply'), declared)
         self.assertIn(('step.fruit.receipt.reversal', 'action_apply'), declared)

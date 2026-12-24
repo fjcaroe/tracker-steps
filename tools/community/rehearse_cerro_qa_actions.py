@@ -29,6 +29,9 @@ def exercise(env):
         record.l10n_cl_verify_dte_status()
         verify(record.cerro_qa_state == 'checked', 'dispatch state')
         verify(record.print_delivery_guide_pdf()['type'] == 'ir.actions.report', 'report')
+        report = record.env['ir.actions.report']
+        pdf, ext = report._render_qweb_pdf('step_cerro_qa_actions.print_guide', res_ids=record.ids)
+        verify(ext == 'pdf' and pdf.startswith(b'%PDF'), 'PDF output')
         verify(record.read(list(fiscal), load=None) == before, 'fiscal fields changed')
         try:
             record.write({'cerro_qa_state': 'draft'})
@@ -83,7 +86,10 @@ def exercise(env):
         verify(action['res_model'] == 'ir.attachment', 'attachment action')
         files = record.env['ir.attachment']
         files.get_views(action['views'])
+        sample = files.create({'name': 'QA-attachment.txt', 'raw': b'QA', 'res_model': record._name,
+                               'res_id': record.id, 'company_id': record.company_id.id})
         linked = files.search(action['domain'])
+        verify(sample in linked, 'missing test attachment')
         verify(all(f.res_model == record._name and f.res_id == record.id for f in linked), 'attachment scope')
         if not linked:
             raise UserError('No attached sample')

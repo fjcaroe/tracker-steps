@@ -3,7 +3,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.addons.step_cerro_pack_reports.models import HistoricalRecord
 
-from .common import ensure_qa, guard, scoped, trusted
+from .common import qa_form, ensure_qa, guard, scoped, trusted
 
 MANAGER = 'hr_contract.group_hr_contract_manager'
 
@@ -32,6 +32,12 @@ class Location(models.Model):
 
 class Partner(models.Model):
     _inherit = 'res.partner'
+
+    @api.model
+    def _get_view(self, view_id=None, view_type='form', **options):
+        result = super()._get_view(view_id, view_type, **options)
+        return qa_form(result) if view_type == 'form' else result
+
 
     def action_step_container_location(self):
         self.ensure_one()
@@ -134,6 +140,12 @@ class Expiry(models.TransientModel):
 
 class Move(models.Model):
     _inherit = 'account.move'
+
+    @api.model
+    def _get_view(self, view_id=None, view_type='form', **options):
+        result = super()._get_view(view_id, view_type, **options)
+        return qa_form(result) if view_type == 'form' else result
+
 
     # Preserve original links, including when duplicating or reversing a move.
     l10n_cl_yielded_invoice_id = fields.Many2one('account.move', readonly=True, copy=False)

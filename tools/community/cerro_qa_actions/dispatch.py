@@ -2,15 +2,16 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.addons.step_cerro_pack_reports.models import HistoricalRecord
+from odoo.addons.step_cerro_receipt_form.models import ReceiptArchive
 
-from .common import form, guard, lock, scoped, trusted
+from .common import qa_form, form, guard, lock, scoped, trusted
 from .policy import fingerprint, transition
 
 STOCK = 'stock.group_stock_user'
 PROTECTED = {'cerro_qa_state', 'cerro_qa_fingerprint', 'cerro_qa_reference'}
 
 
-class Guide(models.Model):
+class Guide(ReceiptArchive, models.Model):
     _inherit = 'step.dispatch.guide'
 
     partner_id = fields.Many2one('res.partner', readonly=True)
@@ -64,6 +65,12 @@ def guides(record, field):
 
 class Picking(models.Model):
     _inherit = 'stock.picking'
+
+    @api.model
+    def _get_view(self, view_id=None, view_type='form', **options):
+        result = super()._get_view(view_id, view_type, **options)
+        return qa_form(result) if view_type == 'form' else result
+
 
     cerro_qa_state = fields.Selection([
         ('draft', 'Borrador de prueba'), ('confirmed', 'Confirmada en QA'),

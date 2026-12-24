@@ -3,6 +3,7 @@ from markupsafe import escape
 from odoo import _, fields, models
 from odoo.exceptions import UserError
 from odoo.addons.step_cerro_pack_reports.models import HistoricalRecord
+from odoo.addons.step_cerro_receipt_form.models import ReceiptArchive
 
 from .common import form, guard, lock, scoped, trusted, ensure_qa
 from .policy import quality_complete
@@ -34,7 +35,7 @@ class TestType(HistoricalRecord, models.Model):
         return None
 
 
-class Check(models.Model):
+class Check(ReceiptArchive, models.Model):
     _inherit = 'quality.check'
     team_id = fields.Many2one('quality.alert.team', readonly=True)
     test_type_id = fields.Many2one('quality.point.test_type', readonly=True)
@@ -48,7 +49,7 @@ class Check(models.Model):
         return trusted(self)
 
 
-class Alert(models.Model):
+class Alert(ReceiptArchive, models.Model):
     _inherit = 'quality.alert'
     team_id = fields.Many2one('quality.alert.team', readonly=True)
     check_id = fields.Many2one('quality.check', readonly=True)
@@ -168,7 +169,7 @@ class Picking(models.Model):
 
     def check_quality(self):
         guard(self, True, QUALITY)
-        pending, point, _, _ = self._qa_pending()
+        pending, point, _team, _kind = self._qa_pending()
         action = form('cerro.qa.check', _('Registrar inspección'), 'new_check', self)
         action['context'].update(default_check_id=pending.id, default_point_id=point)
         return action
