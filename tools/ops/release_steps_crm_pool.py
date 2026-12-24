@@ -68,6 +68,17 @@ def capacity():
     return {'max': max_conn, 'reserved': reserved, 'current': current}
 
 
+def assert_idle():
+    for entry in Path('/proc').glob('[0-9]*/cmdline'):
+        try:
+            args = entry.read_bytes().decode(errors='replace').split('\0')
+        except OSError:
+            continue
+        if any(Path(arg).name == 'odoo-bin' for arg in args):
+            assert not any(arg in ('-u', '-i', '--update', '--init') or
+                           arg.startswith(('--update=', '--init=')) for arg in args), 'Concurrent Odoo upgrade'
+
+
 def backup(db, target):
     with target.open('xb') as stream:
         target.chmod(0o600)
@@ -79,32 +90,35 @@ def backup(db, target):
 PROBE = r'''
 import concurrent.futures
 import json
-import threading
 from odoo import api, http, release
 from odoo.tools import config
 from psycopg2.pool import PoolError
 
 assert config['db_maxconn'] == EXPECTED_POOL
-crm = env['crm.lead']
-sales = env.ref('sales_team.group_sale_salesman')
-users = env['res.users'].search([('active', '=', True), ('share', '=', False), ('groups_id', 'in', sales.id)])
+crm_module = env['ir.module.module'].search([('name', '=', 'crm')])
+is_crm = crm_module.state == 'installed'
+assert is_crm or (env.cr.dbname == 'T380_POOL_DEVELOPMENT' and MODE == 'certify')
+model_name = 'crm.lead' if is_crm else 'res.partner'
+group = env.ref('sales_team.group_sale_salesman' if is_crm else 'base.group_user')
+users = env['res.users'].search([('active', '=', True), ('share', '=', False), ('groups_id', 'in', group.id)])
 assert users
 actor = users.filtered(lambda u: u.partner_id.id == 3)[:1] or users[:1]
 context = dict(actor.with_user(actor).context_get(), allowed_company_ids=[actor.company_id.id])
-leads = crm.with_user(actor).with_context(context)
-menu = leads.env.ref('crm.menu_crm_opportunities')
+leads = env[model_name].with_user(actor).with_context(context)
+menu = leads.env.ref('crm.menu_crm_opportunities' if is_crm else 'contacts.res_partner_menu_contacts')
 assert menu.id in leads.env['ir.ui.menu']._visible_menu_ids()
-action = menu.action.with_user(actor).with_context(context).run()
-assert action['res_model'] == 'crm.lead'
+menu_action = menu.action.with_user(actor).with_context(context)
+action = menu_action.run() if is_crm else menu_action.read()[0]
+assert action['res_model'] == model_name
 form = leads.get_view(view_type='form')
-assert form['arch'] and 'stage_id' in form['arch']
-fields = {name: {} for name in ('id', 'name', 'stage_id', 'partner_id')}
+assert form['arch'] and ('stage_id' if is_crm else 'name') in form['arch']
+fields = {name: {} for name in (('id', 'name', 'stage_id', 'partner_id') if is_crm else ('id', 'name'))}
 sample = leads.search([], limit=1)
 if sample:
     assert sample.web_read(fields)[0]['id'] == sample.id
 
-proof = {'database': env.cr.dbname, 'odoo': release.version,
-         'crm': env['ir.module.module'].search([('name', '=', 'crm')]).latest_version,
+proof = {'database': env.cr.dbname, 'odoo': release.version, 'model': model_name,
+         'crm': crm_module.latest_version,
          'uid': actor.id, 'menu': menu.id, 'action': action['id'], 'form': form['id'],
          'sample_read': bool(sample), 'pool': EXPECTED_POOL}
 if MODE == 'baseline':
@@ -124,12 +138,12 @@ elif MODE == 'certify':
         for index in range(BURST):
             cursors.append(env.registry.cursor())
         def read(cursor):
-            model = api.Environment(cursor, actor.id, context)['crm.lead']
+            model = api.Environment(cursor, actor.id, context)[model_name]
             result = model.web_search_read([], fields, limit=1)
             return isinstance(result['records'], list)
         with concurrent.futures.ThreadPoolExecutor(max_workers=BURST) as executor:
             assert all(executor.map(read, cursors))
-        proof['simultaneous_crm_reads'] = BURST
+        proof['simultaneous_reads'] = BURST
     finally:
         for cursor in cursors:
             cursor.close()
@@ -248,7 +262,8 @@ def publish(stage, proof):
     assert_target(STEPS)
     db, path, service, _ = STEPS
     assert proof['script_sha256'] == sha(Path(__file__)) and proof['pool'] == POOL
-    assert all(proof[name]['candidate']['simultaneous_crm_reads'] == BURST for name in ('development', 'steps'))
+    assert all(proof[name]['candidate']['simultaneous_reads'] == BURST for name in ('development', 'steps'))
+    assert proof['steps']['candidate']['model'] == 'crm.lead'
     assert proof['steps']['source_config'] == sha(path)
     original = path.read_bytes()
     updated, count = re.subn(rb'(?m)^db_maxconn\s*=\s*10[ \t]*$', b'db_maxconn = 24', original)
@@ -293,6 +308,7 @@ def main():
     stage = Path('/opt/steps-validation') / ('t380-pool-' + args.commit[:12])
     with open(LOCK, 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        assert_idle()
         capacity()
         if args.action == 'qa':
             stage.mkdir(mode=0o750)
