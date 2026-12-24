@@ -1,0 +1,155 @@
+<odoo>
+    <record id="picking_actions" model="ir.ui.view">
+        <field name="name">stock.picking.cerro.qa.actions</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <field name="step_fruit_reception_kind" invisible="1"/>
+                <field name="step_fruit_reversal_id" invisible="1"/>
+                <field name="picking_type_code" invisible="1"/>
+                <group string="Correcciones de fruta" groups="stock.group_stock_manager"
+                       invisible="state != 'done' or picking_type_code != 'incoming' or step_fruit_reception_kind != 'process' or step_fruit_reversal_id">
+                    <button name="action_step_correct_c_product" type="object" string="Corregir producto de tarjas C"/>
+                    <button name="action_step_reverse_fruit_receipt" type="object" string="Revertir y preparar corrección"/>
+                </group>
+                <group string="Calidad" groups="quality.group_quality_user">
+                    <field name="quality_check_fail" invisible="1"/>
+                    <button name="check_quality" type="object" string="Registrar control" invisible="state in ('done', 'cancel')"/>
+                    <button name="action_open_quality_check_picking" type="object" string="Ver controles"/>
+                    <button name="button_quality_alert" type="object" string="Crear alerta por rechazo" invisible="not quality_check_fail"/>
+                    <button name="open_quality_alert_picking" type="object" string="Ver alertas"/>
+                </group>
+                <group string="Despacho interno" groups="stock.group_stock_user" invisible="picking_type_code not in ('internal','outgoing') or state == 'cancel'">
+                    <button name="action_create_dispatch_guide" type="object" string="Preparar guía interna"/>
+                    <button name="action_view_dispatch_guides" type="object" string="Ver guías"/>
+                </group>
+                <group string="Guía de prueba · sin conexión al SII" groups="stock.group_stock_user"
+                       invisible="picking_type_code != 'outgoing' or state != 'done'">
+                    <field name="cerro_qa_reference" string="Referencia QA"/>
+                    <field name="cerro_qa_state" string="Estado local"/>
+                    <button name="create_delivery_guide" type="object" string="Crear borrador QA" invisible="cerro_qa_state"/>
+                    <button name="l10n_cl_confirm_draft_delivery_guide" type="object" string="Confirmar borrador QA" invisible="cerro_qa_state != 'draft'"/>
+                    <button name="l10n_cl_set_delivery_guide_to_draft" type="object" string="Volver a borrador" invisible="cerro_qa_state != 'confirmed'"/>
+                    <button name="l10n_cl_send_dte_to_sii" type="object" string="Simular envío" invisible="cerro_qa_state != 'confirmed'"/>
+                    <button name="l10n_cl_verify_dte_status" type="object" string="Verificar integridad local" invisible="cerro_qa_state != 'queued'"/>
+                    <button name="print_delivery_guide_pdf" type="object" string="Imprimir muestra de QA" invisible="not cerro_qa_state"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="new_guide" model="ir.ui.view">
+        <field name="name">cerro.qa.guide.form</field>
+        <field name="model">cerro.qa.guide</field>
+        <field name="arch" type="xml">
+            <form>
+                <p>Se creará una guía interna en borrador con los productos del traslado. No tiene validez tributaria.</p>
+                <group>
+                    <field name="picking_id" string="Traslado"/>
+                    <field name="carrier_id" string="Transportista" options="{'no_create': True}"/>
+                    <field name="truck_plate" string="Patente"/>
+                    <field name="origin_address" string="Origen"/>
+                    <field name="destination_address" string="Destino"/>
+                </group>
+                <footer><button name="action_apply" type="object" string="Crear borrador" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/></footer>
+            </form>
+        </field>
+    </record>
+    <record id="guide_list" model="ir.ui.view">
+        <field name="name">cerro.guide.list</field><field name="model">step.dispatch.guide</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"><field name="date"/><field name="name"/>
+                <field name="partner_id" string="Destinatario"/><field name="state" string="Estado"/></list>
+        </field>
+    </record>
+    <record id="guide_form" model="ir.ui.view">
+        <field name="name">cerro.guide.form</field><field name="model">step.dispatch.guide</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0"><sheet>
+                <group><field name="name"/><field name="date"/><field name="state" string="Estado"/>
+                    <field name="partner_id" string="Destinatario"/><field name="carrier_id" string="Transportista"/>
+                    <field name="truck_plate" string="Patente"/><field name="origin_address" string="Origen"/>
+                    <field name="destination_address" string="Destino"/></group>
+                <field name="line_ids"><list create="0" edit="0" delete="0">
+                    <field name="product_id" string="Producto"/><field name="quantity" string="Cantidad"/>
+                    <field name="product_uom_id" string="Unidad"/><field name="lot_id" string="Lote"/>
+                </list></field>
+            </sheet></form>
+        </field>
+    </record>
+    <record id="new_check" model="ir.ui.view">
+        <field name="name">cerro.qa.check.form</field><field name="model">cerro.qa.check</field>
+        <field name="arch" type="xml">
+            <form>
+                <group>
+                    <field name="picking_id" string="Traslado"/><field name="check_id" invisible="1"/>
+                    <field name="point_id" string="Punto de control" invisible="not point_id"/>
+                    <field name="result" string="Resultado" widget="radio"/>
+                    <field name="note" string="Observaciones" required="result == 'fail'"/>
+                </group>
+                <footer><button name="action_apply" type="object" string="Registrar" class="btn-primary"/>
+                    <button special="cancel" string="Cancelar"/></footer>
+            </form>
+        </field>
+    </record>
+    <record id="check_list" model="ir.ui.view">
+        <field name="name">cerro.check.list</field><field name="model">quality.check</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="quality_state == 'fail'">
+                <field name="name"/><field name="control_date" string="Fecha"/><field name="quality_state" string="Resultado"/>
+                <field name="user_id" string="Responsable"/><field name="additional_note" string="Observaciones"/>
+            </list>
+        </field>
+    </record>
+    <record id="alert_list" model="ir.ui.view">
+        <field name="name">cerro.alert.list</field><field name="model">quality.alert</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"><field name="name"/><field name="check_id" string="Control"/>
+                <field name="user_id" string="Responsable"/><field name="description" string="Detalle"/></list>
+        </field>
+    </record>
+    <record id="invoice_actions" model="ir.ui.view">
+        <field name="name">account.move.cerro.qa</field><field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="Documentos de fruta" groups="account.group_account_invoice">
+                    <button name="action_view_dispatch_guides" type="object" string="Guías facturadas"/>
+                    <field name="step_can_migrate_fruit_bill" invisible="1"/>
+                    <button name="action_fruit_review_proforma" type="object" string="Revisar OT de la proforma"
+                            groups="account.group_account_manager" invisible="not step_can_migrate_fruit_bill"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="order_list" model="ir.ui.view">
+        <field name="name">cerro.production.list</field><field name="model">step.packing.production</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"><field name="name"/><field name="date"/>
+                <field name="company_id"/><field name="state"/><field name="step_packing_input_kg"/></list>
+        </field>
+    </record>
+    <record id="contract_actions" model="ir.ui.view">
+        <field name="name">hr.contract.cerro.qa</field><field name="model">hr.contract</field>
+        <field name="inherit_id" ref="hr_contract.hr_contract_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="Documentación y revisión">
+                    <button name="action_view_documents" type="object" string="Documentos del contrato"/>
+                    <field name="step_payroll_migration_review" invisible="1"/>
+                    <button name="action_confirm_payroll_migration" type="object" string="Confirmar revisión de nómina"
+                            invisible="not step_payroll_migration_review" groups="payroll.group_payroll_manager"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="document_list" model="ir.ui.view">
+        <field name="name">cerro.document.list</field><field name="model">hr.labor.document</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"><field name="name" string="Documento"/>
+                <field name="generated_date" string="Fecha"/><field name="state" string="Estado"/>
+                <field name="pdf_attachment_id" string="Archivo"/></list>
+        </field>
+    </record>
+</odoo>

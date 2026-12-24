@@ -1,0 +1,31 @@
+<odoo>
+    <record id="print_guide" model="ir.actions.report">
+        <field name="name">Muestra de guía QA</field>
+        <field name="model">stock.picking</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">step_cerro_qa_actions.guide_pdf</field>
+        <field name="groups_id" eval="[(4, ref('stock.group_stock_user'))]"/>
+    </record>
+    <template id="guide_pdf">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page" t-if="o.cerro_qa_state">
+                        <h2>Prueba de despacho · Sin validez tributaria</h2>
+                        <p>Simulación local. No se ha enviado al SII.</p>
+                        <p><strong t-field="o.cerro_qa_reference"/> · <span t-field="o.cerro_qa_state"/></p>
+                        <p>Traslado <span t-field="o.name"/> · <span t-field="o.date_done"/></p>
+                        <p>Destinatario <span t-field="o.partner_id"/></p>
+                        <table class="table table-sm">
+                            <thead><tr><th>Producto</th><th>Lote</th><th>Cantidad</th><th>Unidad</th></tr></thead>
+                            <tbody><tr t-foreach="o.move_line_ids" t-as="line" t-if="line.state == 'done' and line.quantity">
+                                <td t-field="line.product_id"/><td t-field="line.lot_id"/>
+                                <td t-field="line.quantity"/><td t-field="line.product_uom_id"/>
+                            </tr></tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

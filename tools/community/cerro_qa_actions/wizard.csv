@@ -1,0 +1,2 @@
+guide_setup,Preparar guía interna de QA,model_cerro_qa_guide,stock.group_stock_user,1,1,1,1
+check_setup,Registrar inspección en QA,model_cerro_qa_check,quality.group_quality_user,1,1,1,1
