@@ -1,5 +1,22 @@
 # Operación y publicación de Odoo
 
+### T380 — Acceso al CRM de Steps
+
+El servicio `odoo18.service` de Steps agotaba sus 10 conexiones Odoo durante
+la carga concurrente del CRM. Se aumentó `db_maxconn` a 24 únicamente en
+`/etc/odoo18.conf`; PostgreSQL conserva su configuración. El publicador
+`tools/ops/release_steps_crm_pool.py` verifica el margen de conexiones,
+usa el bloqueo compartido y restaura copias privadas frescas para certificar
+el ajuste. Desarrollo no tiene CRM instalado: se ensayó Contactos con 18
+lecturas concurrentes. La copia de Steps reprodujo el agotamiento con 10
+y completó 18 lecturas con 24, abriendo el menú y formulario nativos del CRM.
+
+Publicado el 24-12-2026 en Steps (karo_consultorias), CRM 18.0.1.8, mediante
+el paquete `d1b14e6b81a86a6bd9263c67521922047eab18a1`. Se preservó un
+respaldo de configuración y de base. Se comprobaron menú 340, acción 505,
+formulario 1484, lectura de una oportunidad real y 18 consultas HTTPS
+concurrentes. Evidencia privada bajo `/opt/steps-validation/t380-pool-d1b14e6b81a8`.
+
 ### T379 — Coexistencia de anticipos y facturación de fruta
 
 Las proformas de anticipo y mensuales conservan sus vínculos sobre las mismas
