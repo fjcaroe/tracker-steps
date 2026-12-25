@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="web_enterprise.EnterpriseNavBar" t-inherit-mode="extension">
+        <xpath expr="//a[@t-ref='menuApps'][@t-if='!isScopedApp']" position="before">
+            <div t-if="stepsNavigationEnabled and !isScopedApp" class="o_steps_erp_navbar_apps d-flex flex-shrink-0 align-items-center">
+                <Dropdown>
+                    <button type="button" class="o_steps_erp_navbar_button btn border-0 text-reset" title="Menú ERP" aria-label="Menú ERP">
+                        <i class="oi oi-apps" aria-hidden="true"/>
+                        <span class="ms-2 d-none d-lg-inline">Menú</span>
+                    </button>
+                    <t t-set-slot="content">
+                        <div class="o_steps_erp_navbar_list" aria-label="Aplicaciones ERP">
+                            <DropdownItem class="'o_steps_erp_navbar_home'" onSelected="() => this.hm.toggle(true)">Inicio ERP</DropdownItem>
+                            <t t-foreach="stepsNavigationGroups" t-as="group" t-key="group.label">
+                                <div class="o_steps_erp_navbar_group" t-esc="group.label"/>
+                                <t t-foreach="group.modules" t-as="module" t-key="module.apps[0].id">
+                                    <DropdownItem class="{'o_steps_erp_navbar_item': true, 'focus': currentApp?.id === module.apps[0].id}"
+                                                  onSelected="() => this.menuService.selectMenu(module.apps[0].id)"
+                                                  attrs="{href: getMenuItemHref(module.apps[0]), 'data-menu-xmlid': module.apps[0].xmlid, 'data-section': module.apps[0].id}"
+                                                  t-esc="module.name"/>
+                                    <DropdownItem t-foreach="module.apps.slice(1)" t-as="app" t-key="app.id"
+                                                  class="{'o_steps_erp_navbar_item': true, 'o_steps_erp_navbar_related': true, 'focus': currentApp?.id === app.id}"
+                                                  onSelected="() => this.menuService.selectMenu(app.id)"
+                                                  attrs="{href: getMenuItemHref(app), 'data-menu-xmlid': app.xmlid, 'data-section': app.id}"
+                                                  t-esc="app.label"/>
+                                </t>
+                            </t>
+                        </div>
+                    </t>
+                </Dropdown>
+            </div>
+        </xpath>
+        <xpath expr="//a[@t-ref='menuApps'][@t-if='!isScopedApp']" position="attributes">
+            <attribute name="t-att-class">{'hasImage': currentApp?.webIconData, 'o_steps_erp_native_home': stepsNavigationEnabled and !env.isSmall}</attribute>
+        </xpath>
+    </t>
+</templates>

@@ -23,10 +23,11 @@ import test_nursery_development as qa
 MODULE = "step_erp_navigation"
 DATABASE = "LAB_TAREAS"
 PORTAL = "https://desarrollo.stepsapp.cl"
-VERSION = "18.0.1.0.0"
+OLD_VERSION = "18.0.1.0.0"
+VERSION = "18.0.1.1.0"
 ROOT = Path("/srv/odoo-data/managed-ticket-artifacts/t382-erp-navigation")
 PROFILES = {1: "agriculture", 527: "greenhouse"}
-CHECKS = {"agriculture", "greenhouse", "export", "native_menu", "responsive", "company_form"}
+CHECKS = {"agriculture", "greenhouse", "export", "native_menu", "responsive", "company_form", "persistent_switcher"}
 
 
 def configure(conf, db, user, stage):
@@ -116,7 +117,7 @@ def publish(stage, commit):
     previous = modules(DATABASE)
     assert proof["commit"] == commit and proof["test_count"] >= 2
     assert CHECKS <= set(proof["browser"]["passed"])
-    assert previous == proof["browser"]["source_modules"] and MODULE not in previous
+    assert previous == proof["browser"]["source_modules"] and previous.get(MODULE) == OLD_VERSION
     assert proof["browser"]["release_tool"] == file_hash(Path(__file__))
     assert file_hash(original) == proof["config_sha256"]
     assert not query(DATABASE, "SELECT name FROM ir_module_module WHERE state IN ('to install','to upgrade','to remove')")
@@ -140,12 +141,11 @@ def publish(stage, commit):
         historical, audit = qa.historical_audit(DATABASE, rows)
         put_overlay(cfg, release)
         write_config(cfg, original)
-        odoo(original, DATABASE, user, qa.ODOO, backup / "install.log",
-             args=("-i", MODULE, "--stop-after-init"))
+        odoo(original, DATABASE, user, qa.ODOO, backup / "upgrade.log",
+             args=("-u", MODULE, "--stop-after-init"))
         assert modules(DATABASE) == dict(previous, **{MODULE: VERSION})
         qa.restore_historical_audit(DATABASE, historical, audit)
         preserve(DATABASE, rows, passwords, mail)
-        configure(original, DATABASE, user, backup)
         preserve(DATABASE, rows, passwords, mail)
     except Exception:
         if modules(DATABASE) == previous:
@@ -172,7 +172,7 @@ def main():
         assert_idle()
         if args.action == "qa":
             initial = modules(DATABASE)
-            assert MODULE not in initial and "web_enterprise" in initial
+            assert initial.get(MODULE) == OLD_VERSION and "web_enterprise" in initial
             qa.MODULE = MODULE
             ROOT.mkdir(mode=0o751, exist_ok=True)
 
@@ -181,7 +181,8 @@ def main():
                 assert modules(DATABASE) == initial
                 return dict(proof, source_modules=initial, release_tool=file_hash(Path(__file__)))
 
-            qa.check(token, commit=args.commit, review=review, validation_root=ROOT)
+            qa.check(token, commit=args.commit, review=review, validation_root=ROOT,
+                     upgrade_modules=(MODULE,))
         elif args.action == "publish":
             publish(stage, args.commit)
         else:

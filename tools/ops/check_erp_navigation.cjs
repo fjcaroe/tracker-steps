@@ -38,6 +38,16 @@ async function main() {
         await page.locator(selector).waitFor({timeout: 90000});
         assert.equal(await page.locator(".o_error_dialog").count(), 0);
     };
+    const switchModule = async (name, selector) => {
+        await page.getByRole("button", {name: "Menú ERP", exact: true}).click();
+        const menu = page.locator(".o_steps_erp_navbar_list");
+        await menu.waitFor();
+        assert(await menu.locator(".o_steps_erp_navbar_group").count() >= 2);
+        await menu.getByText(name, {exact: true}).click();
+        await page.locator(selector).waitFor({timeout: 90000});
+        await menu.waitFor({state: "hidden"});
+        assert.equal(await page.locator(".o_error_dialog").count(), 0);
+    };
     const rpc = (model, method, args, kwargs) => page.evaluate(async ({model, method, args, kwargs}) => {
         const response = await fetch(`/web/dataset/call_kw/${model}/${method}`, {
             method: "POST", headers: {"Content-Type": "application/json"},
@@ -70,6 +80,13 @@ async function main() {
         await shot("agriculture");
         await openModule("Gestión y costos", ".o_mgmt_hero");
         passed.push("agriculture", "native_menu");
+        await switchModule("Inventario", ".o_stock_kanban");
+        await page.getByRole("button", {name: "Menú ERP", exact: true}).click();
+        await page.locator(".o_steps_erp_navbar_list").waitFor();
+        await shot("navbar-switcher");
+        await page.locator(".o_steps_erp_navbar_list").getByText("Gestión y costos", {exact: true}).click();
+        await page.locator(".o_mgmt_hero").waitFor({timeout: 90000});
+        passed.push("persistent_switcher");
         await open(527, "Gestión de invernadero");
         await shot("greenhouse");
         await openModule("Invernadero", ".o_ecoplantas_dashboard");
@@ -90,6 +107,11 @@ async function main() {
         await page.setViewportSize({width: 390, height: 844});
         assert(await home.evaluate(el => el.scrollWidth <= el.clientWidth + 2));
         await shot("mobile");
+        await page.getByRole("button", {name: "Menú ERP", exact: true}).click();
+        const mobileMenu = page.locator(".o_steps_erp_navbar_list");
+        await mobileMenu.waitFor();
+        assert(await mobileMenu.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth + 2));
+        await shot("navbar-mobile");
         passed.push("responsive");
         assert.deepEqual(errors, []);
         const proof = {target: request.target, passed};

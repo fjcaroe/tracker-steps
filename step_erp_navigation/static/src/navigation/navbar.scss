@@ -1,0 +1,30 @@
+.o_steps_erp_navbar_apps {
+    .o_steps_erp_navbar_button {
+        border-radius: .25rem;
+        padding: .4rem .7rem;
+    }
+    .o_steps_erp_navbar_button:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+    }
+}
+
+.o_steps_erp_navbar_list {
+    width: 19rem;
+    max-width: 92vw;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding-block: .3rem;
+    .o_steps_erp_navbar_group {
+        font-size: .75rem;
+        font-weight: 700;
+        padding: .65rem 1rem .2rem;
+        color: var(--bs-secondary-color);
+        border-top: 1px solid var(--bs-border-color);
+        margin-top: .3rem;
+    }
+    .o_steps_erp_navbar_related { padding-inline-start: 1.8rem; }
+    .o_steps_erp_navbar_item { white-space: normal; }
+}
+
+.o_steps_erp_native_home .o_menu_toggle_icon { display: none; }
