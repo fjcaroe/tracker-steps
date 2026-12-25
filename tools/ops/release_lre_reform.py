@@ -1,14 +1,20 @@
 """Certify the LRE reform in isolated copies of its three requested targets."""
 import argparse
+from datetime import datetime, timezone
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 
 from deploy_ecoplantas_pilot import assert_idle
-from manage_ecoplantas_greenhouse import TABLES
-from move_ecoplantas_to_development import REGISTRY, file_hash, modules, odoo, package_hash
+from manage_ecoplantas_greenhouse import TABLES, credentials, deliveries, preserve, snapshot
+from move_ecoplantas_to_development import (
+    REGISTRY, config, dump, file_hash, get_user, modules, odoo, package_hash,
+    put_overlay, query, run, store_copy, write_config,
+)
 import test_nursery_development as qa
 from verify_lre_reform_http import exercise
 
@@ -19,7 +25,7 @@ PREFIX = {"development": "ds", "sys": "sy", "cerro": "ce"}
 PROTECTED = TABLES + ("hr_contract", "hr_employee", "hr_payslip", "hr_payslip_line", "hr_payslip_run")
 
 
-def review(conf, db, user, stage, port):
+def verify_form_and_menus(conf, db, user, stage):
     script = """
 from lxml import etree
 from odoo.addons.step_hr_lre_reform.tools.lre import reform_row
@@ -51,15 +57,81 @@ print('LRE_FORM_MENU_SOURCE_OK')
     log = stage / "lre-functional-review.log"
     odoo(conf, db, user, qa.ODOO, log, script)
     assert "LRE_FORM_MENU_SOURCE_OK" in log.read_text()
-    download = exercise(conf, db, user, stage, port)
-    return {"passed": ["contract_form", "contract_menu", "book_menu", "book_form", "source", "medical_formula", "http_download"],
-            "log_sha256": file_hash(log), "download": download}
+    return {"passed": ["contract_form", "contract_menu", "book_menu", "book_form", "source", "medical_formula"],
+            "log_sha256": file_hash(log)}
+
+
+def review(conf, db, user, stage, port):
+    proof = verify_form_and_menus(conf, db, user, stage)
+    proof["download"] = exercise(conf, db, user, stage, port)
+    proof["passed"].append("http_download")
+    return proof
+
+
+def stage_for(environment, commit):
+    return ROOT / ("nursery-dev_" + PREFIX[environment] + commit[:8])
+
+
+def publish(environment, commit, target):
+    stage = stage_for(environment, commit)
+    proof = json.loads((stage / "result.json").read_text())
+    sources = qa.HERE.parents[1] / MODULE
+    package = package_hash(sources)
+    for name in PREFIX:
+        certified = json.loads((stage_for(name, commit) / "result.json").read_text())
+        assert certified["commit"] == commit and certified["package_sha256"] == package
+        assert certified["browser"]["download"]["download_verified"] and certified["test_count"] >= 4
+        assert certified["browser"]["tool_sha256"] == file_hash(Path(__file__))
+    assert any(json.loads((stage_for(name, commit) / "result.json").read_text())["browser"]["download"]["medical_rows"] > 0 for name in PREFIX)
+    database, service = target["database"], target["service"]
+    original = Path(target["config"])
+    previous = modules(database)
+    assert previous == proof["browser"]["source_modules"] and MODULE not in previous
+    assert file_hash(original) == proof["config_sha256"]
+    assert not query(database, "SELECT name FROM ir_module_module WHERE state IN ('to install','to upgrade','to remove')")
+    assert package == package_hash(stage / "addons" / MODULE)
+    release = Path("/opt/steps-managed/releases") / environment / (commit + "-lre-reform")
+    shutil.copytree(stage / "addons", release, ignore=shutil.ignore_patterns("__pycache__"))
+    assert package_hash(release / MODULE) == package
+    backup = stage / datetime.now(timezone.utc).strftime("publish-%Y%m%dT%H%M%SZ")
+    backup.mkdir(mode=0o700)
+    shutil.copy2(original, backup / "odoo.conf")
+    cfg = config(original)
+    user = get_user(service)
+    run("systemctl", "stop", service)
+    try:
+        dump(database, backup / "original.dump")
+        run("pg_restore", "--file=/dev/null", backup / "original.dump")
+        store_copy(cfg, database, backup / "filestore")
+        rows = snapshot(database, tables=PROTECTED)
+        passwords, mail = credentials(database), deliveries(database)
+        historical, audit = qa.historical_audit(database, rows)
+        put_overlay(cfg, release)
+        write_config(cfg, original)
+        odoo(original, database, user, qa.ODOO, backup / "install.log",
+             args=("-i", MODULE, "--stop-after-init"))
+        assert modules(database) == dict(previous, **{MODULE: VERSION})
+        qa.restore_historical_audit(database, historical, audit)
+        preserve(database, rows, passwords, mail, tables=PROTECTED)
+        live = verify_form_and_menus(original, database, user, backup)
+    except Exception:
+        if modules(database) == previous:
+            original.write_bytes((backup / "odoo.conf").read_bytes())
+        raise
+    finally:
+        run("systemctl", "start", service)
+    assert subprocess.check_output(["systemctl", "is-active", service], text=True).strip() == "active"
+    result = {"commit": commit, "version": VERSION, "package_sha256": package,
+              "backup": str(backup), "live": live}
+    (stage / "published.json").write_text(json.dumps(result))
+    print("LRE_PUBLISHED", environment, VERSION, package, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("environment", choices=tuple(PREFIX))
     parser.add_argument("commit")
+    parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     target = REGISTRY["environments"][args.environment]
@@ -67,6 +139,9 @@ def main():
     with open("/run/lock/steps-environments.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         assert_idle()
+        if args.publish:
+            publish(args.environment, args.commit, target)
+            return
         previous = modules(target["database"])
         assert MODULE not in previous
         qa.MODULE = MODULE
