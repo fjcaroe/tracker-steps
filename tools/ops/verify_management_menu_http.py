@@ -51,9 +51,9 @@ current = http.root.session_store.new()
 current.update({{'db': env.cr.dbname, 'uid': reviewer.id, 'login': reviewer.login,
                 'context': dict(reviewer.with_user(reviewer).context_get(), allowed_company_ids=[reviewer.company_id.id]),
                 'session_token': reviewer._compute_session_token(current.sid)}})
-http.root.session_store.save(current)
 file.write_text(json.dumps({{'session_id': current.sid, 'company_id': reviewer.company_id.id, 'expected': expected,
                              'user_id': reviewer.id, 'actions': {{str(menu.id): menu.action.id for menu in menus}}}}))
+http.root.session_store.save(current)
 env.cr.rollback()
 """
     server = None

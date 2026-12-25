@@ -36,6 +36,16 @@ las acciones y los formularios mediante sesión de revisión existente. El addon
 consolida la disposición de los módulos instalados sin actualizarlos; incluirlo
 en las actualizaciones posteriores de esos módulos para reaplicar el diseño.
 
+Publicado el 25-12-2026 en ambos destinos, versión **18.0.1.0.0**. Mismo
+paquete del commit `37818b39b620de127eaaf4b6b9474078663ad84e`, SHA-256
+`4023d7d6d1de2a6ff7e3999ecd8069fb48f8e1de37716469677fad4d41261e4d`.
+Cada copia pasó dos pruebas nativas, nueve grupos de menú y diez acciones
+con vistas efectivas. Ambos servicios activos repitieron las comprobaciones
+HTTP de menús, formularios y búsqueda de labores con el perfil existente.
+Resguardos y certificados en `/srv/odoo-data/managed-ticket-artifacts/t383-management-menu`
+(`nursery-dev_md37818b39` y `nursery-dev_mc37818b39`). La revisión activa
+usa un directorio privado separado del respaldo y revoca sus sesiones.
+
 ### T382 — Portada y grupos de navegación del ERP
 
 `step_erp_navigation` 18.0.1.0.0 incorpora los perfiles Agrícola, Invernadero y

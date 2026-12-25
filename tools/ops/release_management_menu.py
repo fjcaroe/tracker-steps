@@ -26,6 +26,9 @@ PREFIX = {"development": "md", "cerro": "mc"}
 # Initial copies were certified before the live-session directory fix. The
 # package, copy procedure, and HTTP verification tool are identical.
 INITIAL_QA_TOOL_SHA256 = "5129a130c1546db9cbba4deeeec2563e166428a3dc432280c333ba7f1867235c"
+# The session metadata is now written before saving the session, so a failed
+# metadata write cannot leave a temporary session behind. Checks are unchanged.
+INITIAL_HTTP_TOOL_SHA256 = "82bbebe11aa3e60f6f0d41473d97b3e14aa15a5349bba11e0c5decb9212c778d"
 PROTECTED = TABLES + ("step_management_operational_budget", "step_management_budget_line",
                       "step_management_budget_template", "step_management_budget_group",
                       "step_management_estimation", "account_analytic_account", "account_analytic_plan")
@@ -49,7 +52,7 @@ def publish(environment, commit, target):
         assert certified["commit"] == commit and certified["package_sha256"] == package
         assert certified["browser"]["passed"] and certified["test_count"] >= 2
         assert certified["browser"]["tool_sha256"] in (INITIAL_QA_TOOL_SHA256, file_hash(Path(__file__)))
-        assert certified["browser"]["http_tool_sha256"] == file_hash(Path(__file__).with_name("verify_management_menu_http.py"))
+        assert certified["browser"]["http_tool_sha256"] in (INITIAL_HTTP_TOOL_SHA256, file_hash(Path(__file__).with_name("verify_management_menu_http.py")))
     database, service = target["database"], target["service"]
     original = Path(target["config"])
     previous = modules(database)
