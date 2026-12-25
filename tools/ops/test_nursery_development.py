@@ -67,16 +67,18 @@ def restore_historical_audit(database, business, audit):
 
 
 def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), review=None,
-          protected_tables=TABLES, validation_root=Path("/opt/steps-validation"), expected_snapshot=None):
+          protected_tables=TABLES, validation_root=Path("/opt/steps-validation"), expected_snapshot=None, target=None):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
-    assert TARGET["database"] == "LAB_TAREAS" and TARGET["role"] == "qa"
-    assert not query("LAB_TAREAS", "SELECT name FROM ir_module_module WHERE state IN ('to install','to remove','to upgrade')")
+    target = target or TARGET
+    assert (target["database"], target["role"]) in (
+        ("LAB_TAREAS", "qa"), ("SyS", "production"), ("CERRO_EL_PLOMO", "production"))
+    assert not query(target["database"], "SELECT name FROM ir_module_module WHERE state IN ('to install','to remove','to upgrade')")
     repo = HERE.parents[1]
     stage = validation_root / ("nursery-dev_" + run_id)
     db = "ECOPLANTAS_DEV_QA_" + run_id
     assert not query("postgres", "SELECT 1 FROM pg_database WHERE datname=%s" % ("'" + db + "'"))
-    os_user = get_user(TARGET["service"])
+    os_user = get_user(target["service"])
     user = pwd.getpwnam(os_user)
     stage.mkdir(mode=0o750)
     os.chown(stage, 0, user.pw_gid)
@@ -87,13 +89,13 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     for name, digest in identities.items():
         shutil.copytree(repo / name, stage_addons / name, ignore=shutil.ignore_patterns("__pycache__"))
         assert package_hash(stage_addons / name) == digest
-    source_config = Path(TARGET["config"])
+    source_config = Path(target["config"])
     source_hash = file_hash(source_config)
     cfg = config(source_config)
     data = stage / "data"
     data.mkdir(mode=0o700)
     from move_ecoplantas_to_development import store_copy
-    store_copy(cfg, TARGET["database"], data / "filestore" / db)
+    store_copy(cfg, target["database"], data / "filestore" / db)
     for path in (data, *data.rglob("*")):
         os.chown(path, user.pw_uid, user.pw_gid)
     role = cfg["options"]["db_user"]
@@ -109,7 +111,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     write_config(cfg, conf)
     os.chown(conf, 0, user.pw_gid)
     conf.chmod(0o640)
-    dump(TARGET["database"], stage / "development.dump")
+    dump(target["database"], stage / "development.dump")
     copy_passed = False
     with private_db(db, role, stage):
         run("sudo", "-u", "postgres", "createdb", "-O", role, db)
@@ -122,7 +124,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             _neutralize(conf, db, os_user, stage)
             query(db, "UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;")
             uuid = "SELECT value FROM ir_config_parameter WHERE key='database.uuid'"
-            assert query(db, uuid) != query(TARGET["database"], uuid)
+            assert query(db, uuid) != query(target["database"], uuid)
             rows, passwords, mail = snapshot(db, tables=protected_tables), credentials(db), deliveries(db)
             business, audit = historical_audit(db, rows)
             if expected_snapshot:
@@ -151,7 +153,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             else:
                 print(f"NURSERY_DIAGNOSTIC_COPY_RETAINED {db}", flush=True)
     assert file_hash(source_config) == source_hash
-    proof = {"package_sha256": identity, "test_count": int(result.group(1)), "database": "development copy"}
+    proof = {"package_sha256": identity, "test_count": int(result.group(1)), "database": "development copy" if target == TARGET else target["database"] + " copy"}
     if pilot_file or review:
         assert commit and re.fullmatch("[a-f0-9]{40}", commit) and run_id[2:] == commit[:8]
         proof.update(config_sha256=source_hash, commit=commit)
