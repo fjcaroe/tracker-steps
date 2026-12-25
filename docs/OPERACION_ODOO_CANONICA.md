@@ -1,5 +1,30 @@
 # Operación y publicación de Odoo
 
+### T382 — Portada y grupos de navegación del ERP
+
+`step_erp_navigation` 18.0.1.0.0 incorpora los perfiles Agrícola, Invernadero y
+Exportadora y agrícola. En el formulario de empresa, un administrador selecciona
+la portada. Los menús provienen de los menús raíz nativos visibles al usuario;
+las aplicaciones adicionales quedan disponibles en Otras aplicaciones. Al
+seleccionar una aplicación se conserva la acción inicial y su navegación interna.
+
+Publicado en Desarrollo el 25-12-2026, con los perfiles agrícola e invernadero
+activados en las empresas de revisión correspondientes. El perfil exportador se
+certificó en una copia y está disponible en el selector. No se determinó aún la
+activación por empresa en los ambientes productivos. El candidato certificado
+`fe709ee3532e378a557418dc2eb671ecc6a2dfd4` tiene hash de paquete
+`2f70044bb2410d0db892e0d8c283faea0ca5e86fdd76bef9ca4974687b0f5178`.
+Tres pruebas de agrupación, dos pruebas Odoo y seis comprobaciones en navegador
+aprobaron en copia fresca; se verificaron versión, formulario, portada, módulos
+nativos y móvil en Desarrollo. Se subsanó un error Sass de la primera copia
+antes de publicar. Respaldo y certificación privada bajo
+`/srv/odoo-data/managed-ticket-artifacts/t382-erp-navigation/nursery-dev_erfe709ee3`.
+El gestor `tools/ops/release_erp_navigation.py` conserva el mismo paquete
+certificado, usa copia neutralizada, overlay privado, respaldo, control de
+versiones y bloqueo compartido. Para promoverlo a un destino productivo,
+certificar el mismo paquete contra una copia fresca del destino solicitado.
+
+
 ### T380 — Acceso al CRM de Steps
 
 El servicio `odoo18.service` de Steps agotaba sus 10 conexiones Odoo durante
