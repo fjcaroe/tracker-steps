@@ -45,6 +45,19 @@ certificado, usa copia neutralizada, overlay privado, respaldo, control de
 versiones y bloqueo compartido. Para promoverlo a un destino productivo,
 certificar el mismo paquete contra una copia fresca del destino solicitado.
 
+Segunda entrega T382 (respuesta 11965), publicada el 25-12-2026 en Desarrollo:
+`step_erp_navigation` 18.0.1.1.0. El botón Menú de la barra superior mantiene
+el selector agrupado visible en las aplicaciones y permite abrir directamente
+otra aplicación o regresar a Inicio ERP. Paquete `a80739a4`, SHA-256
+`f915ad8611b44660a416df76f87ce64ef6545dcfd6d9f6ea0118e7893cd45741`.
+Tres pruebas JS, dos Odoo, formulario de empresa efectivo y cinco
+comprobaciones en navegador en copia fresca: portada, menú nativo, cambio
+Gestión y Costos → Inventario → Gestión y Costos, menú móvil y retorno al
+inicio. Las cinco comprobaciones se repitieron en Desarrollo publicado.
+Respaldo y recibos en `nursery-dev_era80739a4/publish-20261225T210900Z`
+bajo la misma ruta privada T382. Sigue pendiente confirmar la asignación de
+perfiles por empresa y destinos productivos.
+
 
 ### T380 — Acceso al CRM de Steps
 
