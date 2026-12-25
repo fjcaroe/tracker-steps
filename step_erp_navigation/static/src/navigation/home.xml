@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-inherit="web_enterprise.HomeMenu" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_home_menu')]/div[hasclass('container')]" position="attributes">
+            <attribute name="t-att-class">{'o_steps_erp_container': stepsProfileDetails}</attribute>
+        </xpath>
         <xpath expr="//div[hasclass('o_apps')]" position="before">
             <section t-if="stepsProfileDetails" class="o_steps_erp_home">
                 <nav class="o_steps_erp_sidebar" aria-label="Menú ERP">

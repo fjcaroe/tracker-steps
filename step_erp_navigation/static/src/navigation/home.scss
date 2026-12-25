@@ -1,3 +1,9 @@
+.o_home_menu .o_steps_erp_container {
+    width: 100%;
+    max-width: 1440px;
+    padding-inline: clamp(.8rem, 2.5vw, 2.4rem);
+}
+
 .o_steps_erp_home {
     display: grid;
     grid-template-columns: minmax(15rem, 23%) 1fr;

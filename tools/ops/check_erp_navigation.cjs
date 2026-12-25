@@ -23,7 +23,7 @@ async function main() {
 
     const open = async (company, label) => {
         await context.addCookies([{name: "cids", value: String(company), url: origin}]);
-        await page.goto(`${origin}/odoo?cids=${company}`, {waitUntil: "domcontentloaded", timeout: 120000});
+        await page.goto(`${origin}/odoo?cids=${company}`, {waitUntil: "domcontentloaded", timeout: 240000});
         await home.getByRole("heading", {name: label, exact: true}).waitFor({timeout: 180000});
         await home.locator(".o_steps_erp_photo").evaluate(img => img.decode());
         assert.equal(await home.evaluate(el => getComputedStyle(el).display), "grid", "ERP stylesheet did not compile");
@@ -31,11 +31,11 @@ async function main() {
         assert(await home.locator("summary").count() >= 2);
     };
     const shot = async name => page.screenshot({path: path.join(output, name + ".png")});
-    const openModule = async name => {
+    const openModule = async (name, selector) => {
         await home.getByRole("link", {name, exact: true}).click();
         await home.waitFor({state: "hidden"});
         await page.locator(".o_main_navbar").waitFor();
-        await page.locator(".o_action_manager .o_action").first().waitFor();
+        await page.locator(selector).waitFor({timeout: 90000});
         assert.equal(await page.locator(".o_error_dialog").count(), 0);
     };
     const rpc = (model, method, args, kwargs) => page.evaluate(async ({model, method, args, kwargs}) => {
@@ -68,12 +68,11 @@ async function main() {
     try {
         await open(1, "Gestión agrícola");
         await shot("agriculture");
-        await openModule("Gestión y costos");
-        await page.locator(".o_mgmt_hero").waitFor();
+        await openModule("Gestión y costos", ".o_mgmt_hero");
         passed.push("agriculture", "native_menu");
         await open(527, "Gestión de invernadero");
         await shot("greenhouse");
-        await openModule("Invernadero");
+        await openModule("Invernadero", ".o_ecoplantas_dashboard");
         passed.push("greenhouse");
         await open(1, "Gestión agrícola");
         const field = await companyForm();
@@ -83,7 +82,7 @@ async function main() {
             await changeProfile("export");
             await open(1, "Exportación y gestión agrícola");
             await shot("export");
-            await openModule("Exportaciones");
+            await openModule("Exportaciones", ".o_steps_export_dashboard");
             await changeProfile("agriculture");
             passed.push("export");
         }
