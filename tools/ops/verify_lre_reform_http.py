@@ -34,6 +34,43 @@ env.cr.execute("""
 """)
 candidates = sorted(env.cr.fetchall(), key=lambda item: (not bool(item[2]), item[3], -item[1].toordinal()))
 users = env['res.users'].search([('active','=',True),('share','=',False),('id','!=',1)])
+synthetic = not candidates
+if synthetic:
+    assert env.cr.dbname.startswith('ECOPLANTAS_DEV_QA_')
+    manager = users.filtered(lambda u: u.has_group('step_hr_remuneration_book.group_remuneration_book_full'))[:1]
+    assert manager
+    company = manager.company_id
+    fixture = env(context=dict(env.context, allowed_company_ids=[company.id], tracking_disable=True,
+                               mail_create_nosubscribe=True, mail_create_nolog=True))
+    structure = fixture.ref('l10n_cl_simpledigital_payroll.structure_chile')
+    # Use a synthetic, unique RUT and the installed engine's real salary rules.
+    for number in range(99999999, 99999000, -1):
+        check = 11 - sum(int(digit) * (2 + i % 6) for i, digit in enumerate(reversed(str(number)))) % 11
+        rut = str(number) + '-' + ('0' if check == 11 else 'K' if check == 10 else str(check))
+        if not fixture['hr.employee'].search_count([('identification_id','=',rut)]):
+            break
+    employee = fixture['hr.employee'].create({'name':'T335 prueba sintética', 'identification_id':rut,
+                                              'company_id':company.id, 'birthday':date(1980,1,1)})
+    contract = fixture['hr.contract'].create({'name':'T335 contrato sintético', 'employee_id':employee.id,
+        'company_id':company.id, 'structure_type_id':structure.type_id.id, 'date_start':date(2026,10,1),
+        'wage':1000000, 'income_tax_type':'1', 'pension_option':'afp', 'afp_option':'33 - 31',
+        'step_ssp':'yes', 'step_ssp_date':date(2026,10,1)})
+    slip = fixture['hr.payslip'].create({'name':'T335 liquidación sintética', 'employee_id':employee.id,
+        'contract_id':contract.id, 'struct_id':structure.id, 'company_id':company.id,
+        'date_from':date(2026,10,1), 'date_to':date(2026,10,31)})
+    slip.worked_days_line_ids.unlink()
+    attendance = fixture['hr.work.entry.type'].search([('code','=','WORK100')], limit=1)
+    assert attendance
+    fixture['hr.payslip.worked_days'].create({'payslip_id':slip.id, 'name':'30 días sintéticos',
+        'work_entry_type_id':attendance.id, 'number_of_days':30, 'number_of_hours':240})
+    for code, amount in {'GROSS':1000000, 'SIS':17800, 'RENT_PROT':9000, 'EXP_VIDA':7200, 'AFP_EMP':1000}.items():
+        rule = structure.rule_ids.filtered(lambda r: r.code == code)
+        assert len(rule) == 1, 'Missing unique native payroll rule ' + code
+        fixture['hr.payslip.line'].create({'slip_id':slip.id, 'salary_rule_id':rule.id, 'code':code,
+            'category_id':rule.category_id.id, 'name':rule.name, 'sequence':rule.sequence,
+            'quantity':1.0, 'rate':100.0, 'amount':amount, 'total':amount})
+    slip.state = 'done'
+    candidates = [(company.id, date(2026,10,1), 0, 1)]
 for company_id, period, license_count, _ in candidates:
     company = env['res.company'].browse(company_id)
     for manager in users:
@@ -67,7 +104,7 @@ current.update({'db':env.cr.dbname, 'uid':manager.id, 'login':manager.login,
 http.root.session_store.save(current)
 secret = Path(SECRET)
 secret.write_text(json.dumps({'session_id':current.sid,'target':env.cr.dbname,'url':action['url'],
-                              'company_id':company_id,'rows':len(slips),'license_count':license_count}))
+                              'company_id':company_id,'rows':len(slips),'license_count':license_count,'synthetic':synthetic}))
 env.cr.commit()
 '''
 
@@ -114,7 +151,7 @@ def exercise(conf, db, user, stage, port):
             if session["license_count"]:
                 assert medical, "No medical base was produced for the certified period"
             result = {"rows": len(rows) - 1, "columns": len(expected), "medical_rows": medical,
-                      "download_verified": True}
+                      "download_verified": True, "synthetic_fixture": session["synthetic"]}
             (stage / "lre-http-proof.json").write_text(json.dumps(result))
             return result
         finally:
