@@ -50,3 +50,40 @@ identifica el catálogo del 1123 como Si/No.
 Se cuenta con la plantilla. Sigue pendiente identificar la fuente de la
 condición y fecha original de incorporación previsional por trabajador para
 1123/1124. No se ha publicado un exportador nuevo ni certificado su cálculo.
+
+## Implementación del 25 de diciembre de 2026
+
+La respuesta 11963 y los adjuntos 3990 y 3991 definen la hoja SSP del
+contrato. En Nómina → Contratos → SSP, seleccionar SI o NO. Si corresponde
+SI, Fecha SSP propone la fecha original ya registrada para el trabajador en
+la empresa, o la fecha de inicio del contrato con mínimo 01-08-2025. Debe
+contrastarse con el antecedente original. La fecha es obligatoria al marcar
+SI. Los contratos existentes conservan su condición pendiente de registrar
+hasta que Nómina complete el dato respaldado.
+
+El acceso habitual Libro de Remuneraciones y el de Steps utilizan el mismo
+asistente de exportación corporativa. El CSV pasa a 153 columnas con los
+encabezados literales de la plantilla 3985. Se separan las reglas originales
+SIS, RENT_PROT, EXP_VIDA y AFP_EMP de los agregados históricos del proveedor
+y se recalcula 5410 sin duplicaciones. La base RIMA proviene de Previred,
+con distribución proporcional del tope imponible en licencia médica. El
+asistente exige la condición SSP y la fecha original cuando proceden.
+
+Paquete `step_hr_lre_reform` 18.0.1.0.0 de `496ccca3` (SHA-256
+`e48013c84b663724d6c5e566eab4383d001bdd182679916490cd625c4ff63d7a`).
+Herramientas de certificación `8365e588`, mismo addon. Cuatro pruebas Odoo
+por copia, verificación de ambos menús, formulario de contrato, formulario
+del libro y descarga HTTP del CSV real. Desarrollo exportó dos registros
+(153 columnas), SyS uno con licencia médica y Cerro uno de un fixture
+sintético privado, porque no hay liquidaciones cerradas desde agosto de
+2025 en esa base. La primera prueba de SyS aprobó las cuatro pruebas pero
+mantuvo el archivo de bitácora de origen; se repitió con una copia y
+bitácora nuevas.
+
+Publicado el 25-12-2026 en Desarrollo, SyS y Cerro El Plomo con los respaldos
+y controles del mismo paquete certificado. Recibos privados debajo de
+`/srv/odoo-data/managed-ticket-artifacts/t335-lre-reform/`: `nursery-dev_ds496ccca3`,
+`nursery-dev_sy496ccca3` y `nursery-dev_ce496ccca3`. Servicios activos y versión,
+menús y formularios verificados en los tres destinos. Para emitir una
+declaración de un período real, completar los antecedentes SSP originales
+de los contratos elegibles.

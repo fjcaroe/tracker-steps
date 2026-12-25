@@ -1,5 +1,26 @@
 # Operación y publicación de Odoo
 
+### T335 — Reforma previsional del Libro de Remuneraciones Electrónico
+
+`step_hr_lre_reform` 18.0.1.0.0 añade la hoja SSP en el contrato nativo y
+actualiza los dos accesos habituales al libro corporativo. La condición y
+fecha original de incorporación se registran en Nómina → Contratos → SSP.
+Los contratos existentes necesitan completar este antecedente respaldado.
+El archivo de 153 encabezados utiliza el CSV efectivo y los aportes separados
+de las reglas originales Simple Digital; la base de licencia proviene de
+Previred, con tope imponible proporcional.
+
+Publicado el 25-12-2026 en Desarrollo, SyS y Cerro El Plomo. El mismo addon
+`496ccca39600a4c49c0c7235d348eb8394c8a73d` (SHA-256
+`e48013c84b663724d6c5e566eab4383d001bdd182679916490cd625c4ff63d7a`)
+aprobó cuatro pruebas por copia, comprobación de menú y formulario y la
+descarga HTTP de la plantilla en los tres destinos. SyS incluyó una licencia
+médica real de la copia; Cerro usó un registro sintético al no existir
+liquidaciones cerradas del período. El gestor `release_lre_reform.py` conserva
+respaldo, bloqueo, bitácora privada y recibos bajo
+`/srv/odoo-data/managed-ticket-artifacts/t335-lre-reform`. Ver
+`docs/T335_LRE_REFORMA.md`.
+
 ### T382 — Portada y grupos de navegación del ERP
 
 `step_erp_navigation` 18.0.1.0.0 incorpora los perfiles Agrícola, Invernadero y
