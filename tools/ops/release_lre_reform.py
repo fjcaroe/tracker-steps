@@ -10,6 +10,7 @@ from deploy_ecoplantas_pilot import assert_idle
 from manage_ecoplantas_greenhouse import TABLES
 from move_ecoplantas_to_development import REGISTRY, file_hash, modules, odoo, package_hash
 import test_nursery_development as qa
+from verify_lre_reform_http import exercise
 
 MODULE = "step_hr_lre_reform"
 VERSION = "18.0.1.0.0"
@@ -18,7 +19,7 @@ PREFIX = {"development": "ds", "sys": "sy", "cerro": "ce"}
 PROTECTED = TABLES + ("hr_contract", "hr_employee", "hr_payslip", "hr_payslip_line", "hr_payslip_run")
 
 
-def review(conf, db, user, stage, _port):
+def review(conf, db, user, stage, port):
     script = """
 from lxml import etree
 from odoo.addons.step_hr_lre_reform.tools.lre import reform_row
@@ -48,8 +49,9 @@ print('LRE_FORM_MENU_SOURCE_OK')
     log = stage / "lre-functional-review.log"
     odoo(conf, db, user, qa.ODOO, log, script)
     assert "LRE_FORM_MENU_SOURCE_OK" in log.read_text()
-    return {"passed": ["contract_form", "contract_menu", "book_menu", "book_form", "source", "medical_formula"],
-            "log_sha256": file_hash(log)}
+    download = exercise(conf, db, user, stage, port)
+    return {"passed": ["contract_form", "contract_menu", "book_menu", "book_form", "source", "medical_formula", "http_download"],
+            "log_sha256": file_hash(log), "download": download}
 
 
 def main():
