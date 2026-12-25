@@ -95,6 +95,9 @@ async function main() {
         const proof = {target: request.target, passed};
         fs.writeFileSync(path.join(output, "browser-proof.json"), JSON.stringify(proof));
         console.log(JSON.stringify(proof));
+    } catch (error) {
+        await shot("failure").catch(() => {});
+        throw error;
     } finally {
         await browser.close();
     }
