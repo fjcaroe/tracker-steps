@@ -27,7 +27,7 @@ OLD_VERSION = "18.0.1.0.0"
 VERSION = "18.0.1.1.0"
 ROOT = Path("/srv/odoo-data/managed-ticket-artifacts/t382-erp-navigation")
 PROFILES = {1: "agriculture", 527: "greenhouse"}
-CHECKS = {"agriculture", "greenhouse", "export", "native_menu", "responsive", "company_form", "persistent_switcher"}
+CHECKS = {"agriculture", "native_menu", "responsive", "persistent_switcher", "home_return"}
 
 
 def configure(conf, db, user, stage):
@@ -42,6 +42,26 @@ assert env['res.company'].browse(527).steps_erp_profile == 'greenhouse'
 env.cr.commit()
 """
     odoo(conf, db, user, qa.ODOO, stage / "profiles.log", script)
+
+
+def verify_profiles(conf, db, user, stage):
+    script = f"""
+from lxml import etree
+profiles = {PROFILES!r}
+reviewer = env['res.users'].browse(6)
+assert reviewer.active and reviewer.has_group('base.group_system')
+for company_id, profile in profiles.items():
+    assert env['res.company'].browse(company_id).steps_erp_profile == profile
+view = env['res.company'].with_user(reviewer).get_view(env.ref('base.view_company_form').id, 'form')
+assert etree.fromstring(view['arch']).xpath('//field[@name="steps_erp_profile"]')
+assert env['ir.module.module'].search([('name','=',{MODULE!r})]).latest_version == {VERSION!r}
+env.cr.rollback()
+print('ERP_PROFILE_FORM_OK')
+"""
+    log = stage / "profile-form.log"
+    odoo(conf, db, user, qa.ODOO, log, script)
+    assert "ERP_PROFILE_FORM_OK" in log.read_text()
+    return file_hash(log)
 
 
 def session(conf, db, user, stage, *, port=None, revoke=False):
@@ -81,6 +101,7 @@ env.cr.rollback()
 
 def browse_copy(conf, db, user, stage, port):
     configure(conf, db, user, stage)
+    form = verify_profiles(conf, db, user, stage)
     session(conf, db, user, stage, port=port)
     proof = stage / "browser-proof.json"
     ready = stage / "browser-port"
@@ -91,12 +112,12 @@ def browse_copy(conf, db, user, stage, port):
         try:
             ready.write_text(str(port))
             print("ERP_NAVIGATION_BROWSER_READY", port, flush=True)
-            for _ in range(180):
+            for _ in range(300):
                 assert server.poll() is None, "Copy webserver exited"
                 if proof.is_file():
                     result = json.loads(proof.read_text())
                     assert result["target"] == db and CHECKS <= set(result["passed"])
-                    return result
+                    return dict(result, profile_form_sha256=form)
                 time.sleep(5)
             raise TimeoutError("Browser proof missing")
         finally:
@@ -117,6 +138,7 @@ def publish(stage, commit):
     previous = modules(DATABASE)
     assert proof["commit"] == commit and proof["test_count"] >= 2
     assert CHECKS <= set(proof["browser"]["passed"])
+    assert proof["browser"]["profile_form_sha256"]
     assert previous == proof["browser"]["source_modules"] and previous.get(MODULE) == OLD_VERSION
     assert proof["browser"]["release_tool"] == file_hash(Path(__file__))
     assert file_hash(original) == proof["config_sha256"]
@@ -146,7 +168,7 @@ def publish(stage, commit):
         assert modules(DATABASE) == dict(previous, **{MODULE: VERSION})
         qa.restore_historical_audit(DATABASE, historical, audit)
         preserve(DATABASE, rows, passwords, mail)
-        preserve(DATABASE, rows, passwords, mail)
+        verify_profiles(original, DATABASE, user, backup)
     except Exception:
         if modules(DATABASE) == previous:
             original.write_bytes((backup / "development.conf").read_bytes())

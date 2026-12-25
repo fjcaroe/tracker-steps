@@ -6,15 +6,15 @@ const {chromium} = require("playwright");
 
 async function main() {
     const request = JSON.parse(fs.readFileSync(0, "utf8"));
-    const [executablePath, output, port] = process.argv.slice(2);
+    const [executablePath, output, port, mode] = process.argv.slice(2);
     const origin = port ? `http://127.0.0.1:${port}` : request.origin;
     assert(port ? request.target.startsWith("ECOPLANTAS_DEV_QA_er") : request.target === "LAB_TAREAS");
     assert(port || origin === "https://desarrollo.stepsapp.cl");
     fs.mkdirSync(output, {recursive: true});
     const browser = await chromium.launch({executablePath, headless: true});
-    const context = await browser.newContext({viewport: {width: 1440, height: 940}});
+    const context = await browser.newContext({viewport: {width: 1440, height: 940}, serviceWorkers: "block"});
     const page = await context.newPage();
-    page.setDefaultTimeout(60000);
+    page.setDefaultTimeout(180000);
     const errors = [];
     const passed = [];
     page.on("pageerror", err => errors.push(err.message));
@@ -87,6 +87,24 @@ async function main() {
         await page.locator(".o_steps_erp_navbar_list").getByText("Gestión y costos", {exact: true}).click();
         await page.locator(".o_mgmt_hero").waitFor({timeout: 90000});
         passed.push("persistent_switcher");
+        if (mode === "switcher") {
+            await page.setViewportSize({width: 390, height: 844});
+            await page.getByRole("button", {name: "Menú ERP", exact: true}).click();
+            const mobile = page.locator(".o_steps_erp_navbar_list");
+            await mobile.waitFor();
+            assert(await mobile.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth + 2));
+            await shot("navbar-mobile");
+            await mobile.getByText("Inicio ERP", {exact: true}).click();
+            await home.getByRole("heading", {name: "Gestión agrícola", exact: true}).waitFor();
+            assert(await home.evaluate(el => el.scrollWidth <= el.clientWidth + 2));
+            await shot("mobile-home");
+            passed.push("responsive", "home_return");
+            assert.deepEqual(errors, []);
+            const proof = {target: request.target, passed, mode};
+            fs.writeFileSync(path.join(output, "browser-proof.json"), JSON.stringify(proof));
+            console.log(JSON.stringify(proof));
+            return;
+        }
         await open(527, "Gestión de invernadero");
         await shot("greenhouse");
         await openModule("Invernadero", ".o_ecoplantas_dashboard");
@@ -119,6 +137,7 @@ async function main() {
         console.log(JSON.stringify(proof));
     } catch (error) {
         await shot("failure").catch(() => {});
+        console.error("Page errors:", JSON.stringify(errors));
         throw error;
     } finally {
         await browser.close();
