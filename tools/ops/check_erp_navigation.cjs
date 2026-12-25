@@ -57,9 +57,11 @@ async function main() {
     };
     const changeProfile = async profile => {
         const field = await companyForm();
-        await field.selectOption(profile);
+        await field.selectOption(JSON.stringify(profile));
+        const save = page.waitForResponse(response => response.url().includes("/web/dataset/call_kw/res.company/web_save"));
         await page.locator(".o_form_button_save").click();
-        await page.waitForFunction(() => !document.querySelector(".o_form_button_save")?.offsetParent);
+        const result = await (await save).json();
+        assert(!result.error);
     };
     try {
         await open(1, "Gestión agrícola");
@@ -73,7 +75,7 @@ async function main() {
         passed.push("greenhouse");
         await open(1, "Gestión agrícola");
         const field = await companyForm();
-        assert.equal(await field.inputValue(), "agriculture");
+        assert.equal(JSON.parse(await field.inputValue()), "agriculture");
         passed.push("company_form");
         if (port) {
             await changeProfile("export");
