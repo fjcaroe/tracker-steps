@@ -25,6 +25,8 @@ from lxml import etree
 from odoo.addons.step_hr_lre_reform.tools.lre import reform_row
 assert env['ir.module.module'].search([('name','=','step_hr_lre_reform')]).latest_version == '18.0.1.0.0'
 menu = env.ref('step_hr_remuneration_book.menu_hr_payroll_libro_remuneraciones_steps')
+native = env.ref('l10n_cl_simpledigital_payroll.menu_hr_payroll_libro_remuneraciones')
+assert native.action == menu.action and native.groups_id == menu.groups_id
 users = env['res.users'].search([('active','=',True),('share','=',False),('id','!=',1)])
 for manager in users:
     if not manager.has_group('step_hr_remuneration_book.group_remuneration_book_full'):

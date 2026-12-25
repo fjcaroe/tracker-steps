@@ -11,7 +11,7 @@ class HrContract(models.Model):
     _inherit = "hr.contract"
 
     step_ssp = fields.Selection(
-        [("yes", "Si"), ("no", "No")], string="SSP", tracking=True,
+        [("yes", "SI"), ("no", "NO")], string="SSP", tracking=True,
         help="Condición de incorporación al Seguro Social Previsional. "
              "Registre el antecedente previsional del trabajador.",
     )
@@ -21,7 +21,7 @@ class HrContract(models.Model):
              "previsional si el trabajador estuvo incorporado antes de este contrato.",
     )
 
-    @api.onchange("step_ssp", "employee_id")
+    @api.onchange("step_ssp")
     def _onchange_step_ssp(self):
         if self.step_ssp != "yes":
             self.step_ssp_date = False

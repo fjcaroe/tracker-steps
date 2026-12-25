@@ -5,5 +5,6 @@
     "license": "LGPL-3",
     "depends": ["step_hr_remuneration_book", "step_hr_previred_simpledigital"],
     "data": ["views/hr_contract.xml"],
+    "post_init_hook": "post_init_hook",
     "installable": True,
 }
