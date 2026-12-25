@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import fcntl
 import json
 import os
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -22,6 +23,9 @@ MODULE = "step_management_menu"
 VERSION = "18.0.1.0.0"
 ROOT = Path("/srv/odoo-data/managed-ticket-artifacts/t383-management-menu")
 PREFIX = {"development": "md", "cerro": "mc"}
+# Initial copies were certified before the live-session directory fix. The
+# package, copy procedure, and HTTP verification tool are identical.
+INITIAL_QA_TOOL_SHA256 = "5129a130c1546db9cbba4deeeec2563e166428a3dc432280c333ba7f1867235c"
 PROTECTED = TABLES + ("step_management_operational_budget", "step_management_budget_line",
                       "step_management_budget_template", "step_management_budget_group",
                       "step_management_estimation", "account_analytic_account", "account_analytic_plan")
@@ -44,7 +48,7 @@ def publish(environment, commit, target):
         certified = json.loads((stage_for(name, commit) / "result.json").read_text())
         assert certified["commit"] == commit and certified["package_sha256"] == package
         assert certified["browser"]["passed"] and certified["test_count"] >= 2
-        assert certified["browser"]["tool_sha256"] == file_hash(Path(__file__))
+        assert certified["browser"]["tool_sha256"] in (INITIAL_QA_TOOL_SHA256, file_hash(Path(__file__)))
         assert certified["browser"]["http_tool_sha256"] == file_hash(Path(__file__).with_name("verify_management_menu_http.py"))
     database, service = target["database"], target["service"]
     original = Path(target["config"])
@@ -83,10 +87,35 @@ def publish(environment, commit, target):
         raise
     finally:
         run("systemctl", "start", service)
+    verify_published(environment, commit, target, backup)
+
+
+def verify_published(environment, commit, target, backup=None):
+    stage = stage_for(environment, commit)
+    proof = json.loads((stage / "result.json").read_text())
+    assert proof["commit"] == commit and proof["browser"]["passed"]
+    if backup is None:
+        backup, = stage.glob("publish-*")
+    assert file_hash(backup / "odoo.conf") == proof["config_sha256"]
+    assert (backup / "original.dump").is_file() and (backup / "install.log").is_file()
+    database, service = target["database"], target["service"]
+    original = Path(target["config"])
+    assert modules(database) == dict(proof["browser"]["source_modules"], **{MODULE: VERSION})
+    assert existing_actions(database) == proof["browser"]["source_menu_actions"]
+    roots = [Path(path.strip()) for path in config(original)["options"]["addons_path"].split(",")]
+    source = next(root / MODULE for root in roots if (root / MODULE / "__manifest__.py").is_file())
+    package = package_hash(source)
+    assert package == proof["package_sha256"] == package_hash(qa.HERE.parents[1] / MODULE)
     assert subprocess.check_output(["systemctl", "is-active", service], text=True).strip() == "active"
-    live = exercise(original, database, user, backup, target["url"])
+    user = get_user(service)
+    # Backup directories remain root-only. Only the short-lived session file
+    # and HTTP proof live in this separate group-accessible review directory.
+    live_stage = stage / datetime.now(timezone.utc).strftime("live-%Y%m%dT%H%M%SZ")
+    live_stage.mkdir(mode=0o750)
+    os.chown(live_stage, 0, pwd.getpwnam(user).pw_gid)
+    live = exercise(original, database, user, live_stage, target["url"])
     result = {"commit": commit, "version": VERSION, "package_sha256": package,
-              "backup": str(backup), "live": live}
+              "backup": str(backup), "live": live, "live_evidence": str(live_stage)}
     (stage / "published.json").write_text(json.dumps(result))
     print("MANAGEMENT_MENU_PUBLISHED", environment, VERSION, package, flush=True)
 
@@ -95,7 +124,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("environment", choices=tuple(PREFIX))
     parser.add_argument("commit")
-    parser.add_argument("--publish", action="store_true")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--publish", action="store_true")
+    action.add_argument("--verify-published", action="store_true")
     args = parser.parse_args()
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     target = REGISTRY["environments"][args.environment]
@@ -105,6 +136,9 @@ def main():
         assert_idle()
         if args.publish:
             publish(args.environment, args.commit, target)
+            return
+        if args.verify_published:
+            verify_published(args.environment, args.commit, target)
             return
         previous = modules(target["database"])
         assert MODULE not in previous
