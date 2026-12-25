@@ -35,3 +35,18 @@ Queda pendiente incorporar la plantilla efectiva y los antecedentes de
 afiliación, implementar el adaptador y certificar casos con y sin licencia en
 los tres destinos. El ticket permanece abierto. Las liquidaciones y los
 exportadores activos se conservan.
+
+## Plantilla efectiva recibida el 25 de diciembre de 2026
+
+Adjunto 3985 y mensaje 11956. El archivo contiene 153 encabezados, con los seis
+campos nuevos en las posiciones 42–44 y 136–138 (numeración desde uno). Incluye
+una fila de ejemplo con cero en esos seis campos y las restantes celdas vacías.
+El verificador reconoce únicamente esa fila de plantilla y compara el orden
+literal de los encabezados. `--template` sin `--export` valida el formato de
+referencia; con `--export` valida los registros producidos. El cero de ejemplo
+no constituye condición de afiliación de un trabajador. El suplemento de la DT
+identifica el catálogo del 1123 como Si/No.
+
+Se cuenta con la plantilla. Sigue pendiente identificar la fuente de la
+condición y fecha original de incorporación previsional por trabajador para
+1123/1124. No se ha publicado un exportador nuevo ni certificado su cálculo.

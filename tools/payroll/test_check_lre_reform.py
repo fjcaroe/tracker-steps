@@ -1,6 +1,6 @@
 import unittest
 
-from check_lre_reform import check
+from check_lre_reform import check, validate_template
 
 
 class LreReformCheck(unittest.TestCase):
@@ -24,6 +24,21 @@ class LreReformCheck(unittest.TestCase):
         missing = list(self.row)
         missing[2] = ""
         self.assertEqual(check([self.header], [self.header, missing])["issues"][0]["code"], "1124")
+
+    def test_official_placeholder_row_is_template_metadata_only(self):
+        placeholder = ["0", "0", "0", "", "0", "0", "0", ""]
+        self.assertEqual(validate_template([self.header, placeholder])[1], self.columns)
+        self.assertTrue(check([self.header, placeholder], [self.header, self.row])["passed"])
+        self.assertFalse(check([self.header, placeholder], [self.header, placeholder])["passed"])
+        with self.assertRaises(ValueError):
+            validate_template([self.header, self.row])
+
+    def test_affiliation_condition_cannot_be_template_placeholder(self):
+        for condition in ("0", "1", "", "desconocido"):
+            row = list(self.row)
+            row[1] = condition
+            self.assertIn({"row": 2, "code": "1123", "problem": "invalid_affiliation_condition"},
+                          check([self.header], [self.header, row])["issues"])
 
     def test_ten_digit_amount_and_malformed_template(self):
         large = list(self.row)

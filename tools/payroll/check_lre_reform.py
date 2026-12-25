@@ -37,16 +37,27 @@ def codes(headers):
     return result
 
 
-def check(template_rows, export_rows):
-    if not template_rows or not export_rows:
-        raise ValueError("La plantilla y el archivo exportado deben incluir encabezados.")
-    if any(any(value.strip() for value in row) for row in template_rows[1:]):
-        raise ValueError("Use una plantilla de referencia que contenga solo los encabezados.")
+def validate_template(template_rows):
+    if not template_rows:
+        raise ValueError("La plantilla debe incluir encabezados.")
     headers = template_rows[0]
     columns = codes(headers)
     missing = (NEW_CODES | {"5410"}) - set(columns)
     if missing:
         raise ValueError("La plantilla aún no contiene los campos de reforma: " + ", ".join(sorted(missing)))
+    # The real December template has an illustrative row with zeros in the
+    # six new columns and empty cells everywhere else. Never use it as data.
+    placeholders = ["0" if code in NEW_CODES else "" for code in columns]
+    nonempty = [row for row in template_rows[1:] if any(value.strip() for value in row)]
+    if nonempty and nonempty != [placeholders]:
+        raise ValueError("La plantilla de referencia contiene filas de datos.")
+    return headers, columns
+
+
+def check(template_rows, export_rows):
+    headers, columns = validate_template(template_rows)
+    if not export_rows:
+        raise ValueError("El archivo exportado debe incluir encabezados.")
     if export_rows[0] != headers:
         raise ValueError("Los encabezados o su orden difieren de la plantilla de Mi DT.")
     issues = []
@@ -67,14 +78,15 @@ def check(template_rows, export_rows):
                 issues.append({"row": number, "code": code, "problem": "integer_10_digits"})
             else:
                 amounts[code] = int(value)
-        if not values["1123"].strip():
-            issues.append({"row": number, "code": "1123", "problem": "missing_affiliation_condition"})
+        condition = values["1123"].strip().casefold()
+        if condition not in ("si", "sí", "no"):
+            issues.append({"row": number, "code": "1123", "problem": "invalid_affiliation_condition"})
         if values["1124"].strip():
             try:
                 datetime.strptime(values["1124"].strip(), "%d/%m/%Y")
             except ValueError:
                 issues.append({"row": number, "code": "1124", "problem": "invalid_date"})
-        elif values["1123"].strip().casefold() in ("si", "sí", "1"):
+        elif condition in ("si", "sí"):
             issues.append({"row": number, "code": "1124", "problem": "missing_original_affiliation_date"})
         expected_codes = EMPLOYER_CODES & set(columns)
         if expected_codes <= amounts.keys() and "5410" in amounts:
@@ -87,10 +99,16 @@ def check(template_rows, export_rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--template", type=Path, required=True)
-    parser.add_argument("--export", type=Path, required=True)
+    parser.add_argument("--export", type=Path)
     args = parser.parse_args()
     try:
-        report = check(read_csv(args.template), read_csv(args.export))
+        template = read_csv(args.template)
+        if args.export:
+            report = check(template, read_csv(args.export))
+        else:
+            _, columns = validate_template(template)
+            report = {"passed": True, "columns": len(columns), "reform_codes": sorted(NEW_CODES),
+                      "scope": "template only; no export checked"}
     except ValueError as error:
         report = {"passed": False, "problem": str(error)}
     print(json.dumps(report, ensure_ascii=False))
