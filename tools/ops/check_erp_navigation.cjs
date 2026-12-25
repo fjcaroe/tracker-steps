@@ -26,6 +26,8 @@ async function main() {
         await page.goto(`${origin}/odoo?cids=${company}`, {waitUntil: "domcontentloaded", timeout: 120000});
         await home.getByRole("heading", {name: label, exact: true}).waitFor({timeout: 180000});
         await home.locator(".o_steps_erp_photo").evaluate(img => img.decode());
+        assert.equal(await home.evaluate(el => getComputedStyle(el).display), "grid", "ERP stylesheet did not compile");
+        assert(!(await page.getByText("Error de estilo", {exact: true}).isVisible()));
         assert(await home.locator("summary").count() >= 2);
     };
     const shot = async name => page.screenshot({path: path.join(output, name + ".png")});
