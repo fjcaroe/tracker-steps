@@ -21,6 +21,21 @@ respaldo, bloqueo, bitácora privada y recibos bajo
 `/srv/odoo-data/managed-ticket-artifacts/t335-lre-reform`. Ver
 `docs/T335_LRE_REFORMA.md`.
 
+### T383 — Menú de Gestión y Costos
+
+El addon `step_management_menu` reorganiza los menús nativos de Presupuesto
+Operacional, Maestros y Configuración en Desarrollo y Cerro El Plomo. Conserva
+los identificadores y acciones existentes, y agrega una entrada al maestro de
+productos filtrada por tipo Servicio e `is_labor`. Las nuevas entradas reutilizan
+los permisos de los menús originales y las reglas nativas de los modelos.
+
+Certificar el mismo commit con `tools/ops/release_management_menu.py development`
+y `tools/ops/release_management_menu.py cerro`. El publicador exige ambos
+certificados, respaldo y bloqueo compartido. Verificar las nueve agrupaciones,
+las acciones y los formularios mediante sesión de revisión existente. El addon
+consolida la disposición de los módulos instalados sin actualizarlos; incluirlo
+en las actualizaciones posteriores de esos módulos para reaplicar el diseño.
+
 ### T382 — Portada y grupos de navegación del ERP
 
 `step_erp_navigation` 18.0.1.0.0 incorpora los perfiles Agrícola, Invernadero y

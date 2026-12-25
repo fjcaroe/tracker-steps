@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- T383: preserve the existing action and menu identities. -->
+    <menuitem id="budget_templates" name="Plantillas" parent="step_management_costs.menu_management_budget" sequence="10"/>
+    <menuitem id="budgets" name="Presupuesto" parent="step_management_costs.menu_management_budget" sequence="20"/>
+    <menuitem id="budget_reports" name="Informe de presupuestos" parent="step_management_costs.menu_management_budget" sequence="30"/>
+    <menuitem id="configuration_general" name="Generales" parent="step_management_costs.menu_management_configuration" sequence="10"/>
+    <menuitem id="configuration_budget" name="Presupuesto" parent="step_management_costs.menu_management_configuration" sequence="20"/>
+    <menuitem id="configuration_estimation" name="Estimación" parent="step_management_costs.menu_management_configuration" sequence="30"
+              groups="step_agricultural_access.group_management_masters"/>
+
+    <record id="step_management_costs.menu_budget_template" model="ir.ui.menu">
+        <field name="name">Plantillas</field>
+        <field name="parent_id" ref="step_management_menu.budget_templates"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="step_budget_design.template_import_menu" model="ir.ui.menu">
+        <field name="name">Cargar plantillas Excel</field>
+        <field name="parent_id" ref="step_management_menu.budget_templates"/>
+        <field name="sequence">20</field>
+    </record>
+    <record id="step_management_costs.menu_operational_budget_create" model="ir.ui.menu">
+        <field name="name">Crear desde Plantilla</field>
+        <field name="parent_id" ref="step_management_menu.budgets"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="step_management_costs.menu_budget_import" model="ir.ui.menu">
+        <field name="name">Carga desde Excel</field>
+        <field name="parent_id" ref="step_management_menu.budgets"/>
+        <field name="sequence">20</field>
+    </record>
+    <record id="step_management_costs.menu_operational_budget" model="ir.ui.menu">
+        <field name="name">Presupuesto agrícola</field>
+        <field name="parent_id" ref="step_management_menu.budgets"/>
+        <field name="sequence">30</field>
+    </record>
+    <record id="step_management_costs.menu_operational_budget_general" model="ir.ui.menu">
+        <field name="name">Presupuesto general</field>
+        <field name="parent_id" ref="step_management_menu.budgets"/>
+        <field name="sequence">40</field>
+    </record>
+    <record id="step_budget_design.machinery_menu" model="ir.ui.menu">
+        <field name="name">Presupuesto maquinaria</field>
+        <field name="parent_id" ref="step_management_menu.budgets"/>
+        <field name="sequence">50</field>
+    </record>
+    <record id="step_management_costs.menu_budget_analysis" model="ir.ui.menu">
+        <field name="name">Análisis por indicador</field>
+        <field name="parent_id" ref="step_management_menu.budget_reports"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="step_management_costs.menu_budget_month_analysis" model="ir.ui.menu">
+        <field name="name">Distribución mensual</field>
+        <field name="parent_id" ref="step_management_menu.budget_reports"/>
+        <field name="sequence">20</field>
+    </record>
+    <record id="step_budget_design.data_menu" model="ir.ui.menu">
+        <field name="name">Data presupuesto</field>
+        <field name="parent_id" ref="step_management_menu.budget_reports"/>
+        <field name="sequence">30</field>
+    </record>
+    <record id="step_budget_design.summary_menu" model="ir.ui.menu">
+        <field name="name">Resumen presupuesto</field>
+        <field name="parent_id" ref="step_management_menu.budget_reports"/>
+        <field name="sequence">40</field>
+    </record>
+    <record id="step_budget_design.days_menu" model="ir.ui.menu">
+        <field name="name">Jornadas estimadas</field>
+        <field name="parent_id" ref="step_management_menu.budget_reports"/>
+        <field name="sequence">50</field>
+    </record>
+    <record id="step_budget_design.center_menu" model="ir.ui.menu">
+        <field name="name">Presupuesto CCosto</field>
+        <field name="parent_id" ref="step_management_menu.budget_reports"/>
+        <field name="sequence">60</field>
+    </record>
+    <record id="step_budget_design.labor_menu" model="ir.ui.menu">
+        <field name="name">Presupuesto labor</field>
+        <field name="parent_id" ref="step_management_menu.budget_reports"/>
+        <field name="sequence">70</field>
+    </record>
+    <record id="step_management_costs.menu_exchange_rate" model="ir.ui.menu">
+        <field name="name">Tipos de cambio estimados</field>
+        <field name="parent_id" ref="step_management_costs.menu_management_masters"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="step_management_costs.menu_historical_template_version" model="ir.ui.menu">
+        <field name="name">Planillas de carga histórica</field>
+        <field name="parent_id" ref="step_management_costs.menu_management_masters"/>
+        <field name="sequence">20</field>
+    </record>
+    <record id="step_budget_design.activity_catalog_menu" model="ir.ui.menu">
+        <field name="name">Actividades</field>
+        <field name="parent_id" ref="step_management_costs.menu_management_masters"/>
+        <field name="sequence">30</field>
+    </record>
+    <record id="step_management_costs_agriculture.menu_config_season" model="ir.ui.menu">
+        <field name="name">Temporadas</field>
+        <field name="parent_id" ref="step_management_menu.configuration_general"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="step_management_costs_agriculture.menu_config_species" model="ir.ui.menu">
+        <field name="name">Especies</field>
+        <field name="parent_id" ref="step_management_menu.configuration_general"/>
+        <field name="sequence">20</field>
+    </record>
+    <record id="step_management_costs_agriculture.menu_config_variety_group" model="ir.ui.menu">
+        <field name="name">Grupos de variedad</field>
+        <field name="parent_id" ref="step_management_menu.configuration_general"/>
+        <field name="sequence">30</field>
+    </record>
+    <record id="step_management_costs_agriculture.menu_config_variety" model="ir.ui.menu">
+        <field name="name">Variedades</field>
+        <field name="parent_id" ref="step_management_menu.configuration_general"/>
+        <field name="sequence">40</field>
+    </record>
+    <record id="step_management_costs_agriculture.menu_config_farm" model="ir.ui.menu">
+        <field name="name">Fundos</field>
+        <field name="parent_id" ref="step_management_menu.configuration_general"/>
+        <field name="sequence">50</field>
+    </record>
+    <record id="step_management_costs_agriculture.menu_config_sector" model="ir.ui.menu">
+        <field name="name">Sectores</field>
+        <field name="parent_id" ref="step_management_menu.configuration_general"/>
+        <field name="sequence">60</field>
+    </record>
+    <record id="step_budget_design.actual_costs_plans_menu" model="ir.ui.menu">
+        <field name="name">Planes de costos reales</field>
+        <field name="parent_id" ref="step_management_menu.configuration_budget"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="step_management_costs.menu_budget_group" model="ir.ui.menu">
+        <field name="name">Grupos de presupuestos</field>
+        <field name="parent_id" ref="step_management_menu.configuration_budget"/>
+        <field name="sequence">20</field>
+        <field name="groups_id" eval="[(4, ref('step_agricultural_access.group_management_masters'))]"/>
+    </record>
+    <record id="step_budget_design.origin_menu" model="ir.ui.menu">
+        <field name="name">Origen de presupuesto</field>
+        <field name="parent_id" ref="step_management_menu.configuration_budget"/>
+        <field name="sequence">30</field>
+        <field name="groups_id" eval="[(4, ref('step_agricultural_access.group_management_masters'))]"/>
+    </record>
+    <record id="step_budget_design.version_menu" model="ir.ui.menu">
+        <field name="name">Versión de presupuesto</field>
+        <field name="parent_id" ref="step_management_menu.configuration_budget"/>
+        <field name="sequence">40</field>
+        <field name="groups_id" eval="[(4, ref('step_agricultural_access.group_management_masters'))]"/>
+    </record>
+    <record id="step_budget_design.calculation_menu" model="ir.ui.menu">
+        <field name="name">UdM cálculo presupuesto</field>
+        <field name="parent_id" ref="step_management_menu.configuration_budget"/>
+        <field name="sequence">50</field>
+        <field name="groups_id" eval="[(4, ref('step_agricultural_access.group_management_masters'))]"/>
+    </record>
+    <record id="step_management_costs.menu_estimation_version" model="ir.ui.menu">
+        <field name="name">Versiones de estimación</field>
+        <field name="parent_id" ref="step_management_menu.configuration_estimation"/>
+        <field name="sequence">10</field>
+    </record>
+    <record id="step_management_costs.menu_estimation_unit" model="ir.ui.menu">
+        <field name="name">Unidades de estimación</field>
+        <field name="parent_id" ref="step_management_menu.configuration_estimation"/>
+        <field name="sequence">20</field>
+    </record>
+    <record id="step_management_costs.menu_fruit_category" model="ir.ui.menu">
+        <field name="name">Categoría de fruta</field>
+        <field name="parent_id" ref="step_management_menu.configuration_estimation"/>
+        <field name="sequence">30</field>
+    </record>
+    <record id="step_management_costs.menu_fruit_class" model="ir.ui.menu">
+        <field name="name">Clase de fruta</field>
+        <field name="parent_id" ref="step_management_menu.configuration_estimation"/>
+        <field name="sequence">40</field>
+    </record>
+    <record id="step_management_costs.menu_caliber_group" model="ir.ui.menu">
+        <field name="name">Grupos de calibres</field>
+        <field name="parent_id" ref="step_management_menu.configuration_estimation"/>
+        <field name="sequence">50</field>
+    </record>
+    <record id="step_management_costs.menu_fruit_caliber" model="ir.ui.menu">
+        <field name="name">Calibres de fruta</field>
+        <field name="parent_id" ref="step_management_menu.configuration_estimation"/>
+        <field name="sequence">60</field>
+    </record>
+    <record id="step_inventory_fruit_tag.menu_fruit_quality" model="ir.ui.menu">
+        <field name="name">Calidades de fruta</field>
+        <field name="parent_id" ref="step_management_menu.configuration_estimation"/>
+        <field name="sequence">70</field>
+    </record>
+
+    <!-- Labores are existing native product templates, restricted to services. -->
+    <record id="action_agricultural_labor" model="ir.actions.act_window">
+        <field name="name">Labores agrícolas</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('type', '=', 'service'), ('is_labor', '=', True)]</field>
+        <field name="context">{'default_type': 'service', 'default_is_labor': True}</field>
+    </record>
+    <menuitem id="agricultural_labor" name="Labores agrícolas" parent="step_management_costs.menu_management_masters"
+              action="action_agricultural_labor" sequence="40"/>
+</odoo>
