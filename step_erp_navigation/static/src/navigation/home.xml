@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="web_enterprise.HomeMenu" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_apps')]" position="before">
+            <section t-if="stepsProfileDetails" class="o_steps_erp_home">
+                <nav class="o_steps_erp_sidebar" aria-label="Menú ERP">
+                    <div class="o_steps_erp_brand">Steps ERP</div>
+                    <t t-foreach="stepsGroups" t-as="group" t-key="group.label">
+                        <details class="o_steps_erp_group" t-att-open="group_first ? true : undefined">
+                            <summary t-esc="group.label"/>
+                            <div class="o_steps_erp_modules">
+                                <t t-foreach="group.modules" t-as="module" t-key="module.apps[0].id">
+                                    <div class="o_steps_erp_module">
+                                        <a t-att-href="module.apps[0].href" t-on-click.prevent="() => this._onAppClick(module.apps[0])" t-esc="module.name"/>
+                                        <a t-foreach="module.apps.slice(1)" t-as="app" t-key="app.id" t-att-href="app.href" class="o_steps_erp_related" t-on-click.prevent="() => this._onAppClick(app)" t-esc="app.label"/>
+                                    </div>
+                                </t>
+                            </div>
+                        </details>
+                    </t>
+                </nav>
+                <main class="o_steps_erp_cover">
+                    <img class="o_steps_erp_photo" t-att-src="'/step_erp_navigation/static/src/img/' + stepsProfileDetails.image" alt=""/>
+                    <div class="o_steps_erp_cover_content">
+                        <p class="o_steps_erp_company" t-esc="stepsCompany.currentCompany.name"/>
+                        <h1 t-esc="stepsProfileDetails.label"/>
+                        <p>Selecciona un módulo en el menú para comenzar.</p>
+                    </div>
+                </main>
+            </section>
+        </xpath>
+        <xpath expr="//input[@t-ref='input']" position="attributes">
+            <attribute name="t-if">!stepsProfileDetails</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('o_apps')]" position="attributes">
+            <attribute name="t-if" add="!stepsProfileDetails" separator=" and "/>
+        </xpath>
+        <xpath expr="//div[hasclass('o_no_result')]" position="attributes">
+            <attribute name="t-elif" add="!stepsProfileDetails" separator=" and "/>
+        </xpath>
+    </t>
+</templates>
