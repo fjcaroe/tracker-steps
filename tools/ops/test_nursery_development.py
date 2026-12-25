@@ -92,6 +92,8 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     source_config = Path(target["config"])
     source_hash = file_hash(source_config)
     cfg = config(source_config)
+    # A private copy must send logs to its own captured command output.
+    cfg["options"].pop("logfile", None)
     data = stage / "data"
     data.mkdir(mode=0o700)
     from move_ecoplantas_to_development import store_copy
