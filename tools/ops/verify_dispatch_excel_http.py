@@ -42,7 +42,7 @@ scoped = scoped_business_environment(env)
 menu = scoped.ref('step_packing_interplant.dispatch_excel_menu')
 assert menu.id in scoped['ir.ui.menu']._visible_menu_ids()
 assert scoped.user.has_group('stock.group_stock_user')
-assert env['ir.module.module'].search([('name','=','step_packing_interplant')]).latest_version == '18.0.1.0.10'
+assert env['ir.module.module'].search([('name','=','step_packing_interplant')]).latest_version == '18.0.1.0.11'
 session = http.root.session_store.new()
 session.update({{'db':env.cr.dbname,'uid':scoped.user.id,'login':scoped.user.login,
  'context':dict(scoped.user.context_get(), allowed_company_ids=scoped.company.ids),
@@ -99,10 +99,17 @@ env.cr.rollback()
             assert form.find(f".//field[@name='{field}']") is not None
         for button in ('action_preview', 'action_import'):
             assert form.find(f".//button[@name='{button}']") is not None
+        tags_model = 'stock.quant.package'
+        tag_views = request(f'/web/dataset/call_kw/{tags_model}/get_views', {
+            'model': tags_model, 'method': 'get_views', 'args': [],
+            'kwargs': {'views': [[False, 'form']], 'options': {}, 'context': context}})
+        tag_form = ElementTree.fromstring(tag_views['views']['form']['arch'])
+        season_field = tag_form.find(".//field[@name='step_export_season_id']")
+        assert season_field is not None and season_field.get('invisible') not in ('1', 'True')
         defaults = call('default_get', [['company_id', 'preview']], {})
         assert defaults['company_id'] == session['company']
-        proof = {'environment': args.environment, 'version': '18.0.1.0.10', 'menu': session['menu'],
-                 'action': session['action'], 'form': True, 'company_defaults': True}
+        proof = {'environment': args.environment, 'version': '18.0.1.0.11', 'menu': session['menu'],
+                 'action': session['action'], 'form': True, 'tag_season_form': True, 'company_defaults': True}
         (stage / 'http-proof.json').write_text(json.dumps(proof))
         print('DISPATCH_EXCEL_HTTP_OK', json.dumps(proof))
     finally:

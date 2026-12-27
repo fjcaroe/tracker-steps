@@ -242,6 +242,13 @@ def snapshot(database):
                 # Normalize only NULL -> existing company on fruit tags; preserve
                 # every non-null conflict, all other columns and every stock row.
                 row = "(" + row + " || jsonb_build_object('step_packing_company_id', CASE WHEN t.is_fruit_tag AND t.step_packing_company_id IS NULL AND t.company_id IS NOT NULL THEN t.company_id ELSE t.step_packing_company_id END))"
+            if ('step_packing_interplant' in MODULES and table == 'stock_quant_package'
+                    and (database == 'CERRO_EL_PLOMO' or database.startswith('MANAGEMENT_QA_CERRO_'))):
+                # T384: normalize just the authorized missing-to-T2627 backfill.
+                row = ("(" + row + " || jsonb_build_object('step_export_season_id', "
+                       "CASE WHEN t.is_fruit_tag AND t.step_export_season_id IS NULL "
+                       "THEN (SELECT id FROM step_temporada WHERE name='T2627' AND code='2627') "
+                       "ELSE t.step_export_season_id END))")
             if TICKET_REVISION == 'packaging-master' and table == 'product_category':
                 from packing_material_hierarchy_setup import snapshot_row
                 row = snapshot_row(row, MATERIAL_HIERARCHY_PLAN)

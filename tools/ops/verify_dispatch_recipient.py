@@ -34,6 +34,15 @@ excel_view = etree.fromstring(scoped[excel_menu.action.res_model].get_view(view_
 assert excel_view.xpath("//field[@name='file']")
 assert excel_view.xpath("//button[@name='action_preview']")
 assert excel_view.xpath("//button[@name='action_import']")
+if tuple(map(int, module.latest_version.split('.'))) >= (18, 0, 1, 0, 11):
+    tag_arch = etree.fromstring(scoped['stock.quant.package'].get_view(view_type='form')['arch'])
+    fields = tag_arch.xpath("//field[@name='step_export_season_id']")
+    assert fields and all(f.get('invisible') not in ('1', 'True') for f in fields)
+    if env.cr.dbname == 'CERRO_EL_PLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_'):
+        tags = env['stock.quant.package'].sudo().search([('is_fruit_tag', '=', True)])
+        season = env['step.temporada'].sudo().search([('name', '=', 'T2627'), ('code', '=', '2627')])
+        assert len(season) == 1 and tags and not tags.filtered(lambda tag: not tag.step_export_season_id)
+        print('T384_SEASON_BACKFILL_OK', len(tags), len(tags.filtered(lambda tag: tag.step_export_season_id == season)))
 env.cr.rollback()
 print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'version': module.latest_version, 'packing_menu': True,
     'excel_import_form': True, 'recipient_lookup': True, 'existing_filter_preserved': True}))
