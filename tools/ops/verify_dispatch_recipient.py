@@ -27,6 +27,13 @@ customer_filter = [('customer_rank', '>', 0)]
 assert safe_eval(expression, {'step_recipient_domain': customer_filter}) == customer_filter
 partners = scoped['res.partner']
 assert partners.name_search('', args=safe_eval(expression, {'step_recipient_domain': False}), limit=1)
+excel_menu = scoped.ref('step_packing_interplant.dispatch_excel_menu')
+assert excel_menu.id in scoped['ir.ui.menu']._visible_menu_ids()
+assert excel_menu.action.res_model == 'step.packing.dispatch.excel'
+excel_view = etree.fromstring(scoped[excel_menu.action.res_model].get_view(view_type='form')['arch'])
+assert excel_view.xpath("//field[@name='file']")
+assert excel_view.xpath("//button[@name='action_preview']")
+assert excel_view.xpath("//button[@name='action_import']")
 env.cr.rollback()
 print('MANAGEMENT_REGISTRY_OK ' + json.dumps({'version': module.latest_version, 'packing_menu': True,
-    'recipient_lookup': True, 'existing_filter_preserved': True}))
+    'excel_import_form': True, 'recipient_lookup': True, 'existing_filter_preserved': True}))

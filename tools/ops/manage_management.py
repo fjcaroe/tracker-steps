@@ -1361,6 +1361,8 @@ def main():
                     'test_recipient_domains_and_native_views',
                     'test_select_recipient_in_untyped_dispatch',
                 ))
+                tags += ',/step_packing_interplant:DispatchExcelCase.test_excel_new_matrix_shipment_branch_dispatch_and_retry'
+                tags += ',/step_packing_interplant:DispatchExcelCase.test_excel_checks_rows_before_moving_stock'
             if args.kind == 'producer-advances' and args.with_monthly_product_exclusions:
                 # These tests assert direct invoice creation in a stack without
                 # proformas. Here that entry point prepares proformas instead.
