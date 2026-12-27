@@ -35,6 +35,35 @@ Respaldos `/opt/steps_backups/management_development_20261227T011806Z` y
 
 
 
+Segunda entrega T385 (mensaje humano 11996), publicada el 27-12-2026 en
+Desarrollo y Cerro El Plomo: `step_packing_producer_change` **18.0.1.4.0**.
+La planilla admite salidas parciales y repetidas en uno o varios folios;
+las cajas, kilos y cantidades de inventario se distribuyen proporcionalmente
+según los detalles de origen y su unidad. El asistente muestra el saldo
+previsto. La tarja original conserva su folio y estado Validada mientras tenga
+saldo; se rebajan sus detalles, cajas y stock, conservando las cantidades
+originales para la OT de origen. Al agotar el saldo la tarja queda Repaletizada.
+Los bloqueos del documento, paquete y quant impiden sobreconsumos concurrentes;
+se comprueba el saldo nuevamente al validar. El histórico importado conserva
+el documento original y los movimientos de cada repaletizado.
+
+Paquete certificado `d1acc30b69a9a101540c74d21c222b44479f77e4`, SHA-256
+`10bdf611c787cb5ff6c31ad9ae417087de68b0f0b0475a8314d7fa938de1c109`.
+Las copias `MANAGEMENT_QA_DEVELOPMENT_t385p_d1acc30b` y
+`MANAGEMENT_QA_CERRO_t385p_d1acc30b` aprobaron 25 pruebas cada una. En Cerro el
+folio original ya estaba validado por el usuario; el verificador certificado
+ensayó su tarja resultante real (384 cajas, 960 kg), una salida de 192 cajas y
+480 kg, el saldo de 192 cajas y 480 kg con el mismo folio, la segunda salida
+hasta agotarlo y el rechazo de sobreconsumo. Todas las pruebas se revirtieron
+en la copia. `verify_repack_excel_http.py` comprobó versión, menú, acción,
+formulario y empresa activa en los dos destinos publicados (Desarrollo 2079 /
+2407, Cerro 1416 / 1664). Respaldos
+`/opt/steps_backups/management_development_20261227T143130Z` y
+`/opt/steps_backups/management_cerro_20261227T143515Z`. Evidencia privada en
+`/opt/steps-validation/management_{development,cerro}_t385p_d1acc30b` y
+`/opt/steps-validation/t385-partial-5fcdf821`.
+
+
 ### T384 — Carga Excel de embarques y despachos de Packing
 
 Packing → Despacho → Importar despachos por Excel recibe la plantilla con
