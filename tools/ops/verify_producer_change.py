@@ -79,6 +79,47 @@ try:
                 assert draft.step_fruit_state == 'draft' and not draft.invoice_ids
                 print('PACKED_RECEPTION_DRAFT_REGENERATED')
             print('PACKED_RECEPTION_FORM_OK')
+    if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 3, 0):
+        from lxml import etree
+        from native_business_profile import scoped_business_environment
+        review = scoped_business_environment(env)
+        menu = review.ref('step_packing_producer_change.menu_repack_excel')
+        assert menu.id in review['ir.ui.menu']._visible_menu_ids()
+        assert menu.action.res_model == 'step.packing.repack.excel'
+        view = etree.fromstring(review['step.packing.repack.excel'].get_view(view_type='form')['arch'])
+        assert view.xpath('//button[@name="action_preview"]') and view.xpath('//button[@name="action_import"]')
+        form = etree.fromstring(review['step.packing.repack'].get_view(view_type='form')['arch'])
+        assert form.xpath('//field[@name="excel_folio"]') and form.xpath('//field[@name="excel_target_product_id"]')
+        if env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_t385'):
+            import base64
+            from odoo.addons.step_packing_producer_change.models.repack_excel_reader import read_groups
+            case_path = Path('/opt/steps-validation/private-cases/t385')
+            case_data = json.loads((case_path / 'case.json').read_text())
+            contents = (case_path / 'plan.xlsx').read_bytes()
+            company = env['res.company'].browse(case_data['company'])
+            scoped = scoped_business_environment(env, company=company)
+            # A correction type listed in the customer workbook does not
+            # exist in the branch yet. Simulate the explicit master selection
+            # in this isolated copy only, using the existing line and partner.
+            process = scoped['step.packing.process.type'].create({
+                'name': case_data['test_process'], 'step_category': 'correction',
+                'company_id': company.id})
+            wizard = scoped['step.packing.repack.excel'].create({
+                'file': base64.b64encode(contents), 'filename': 'case.xlsx',
+                'process_type_id': process.id, 'packing_partner_id': case_data['partner'],
+                'packing_line_id': case_data['line']})
+            groups = read_groups(contents)
+            expected = sum(tag['attributes'][19] for group in groups.values() for tag in group['targets'].values())
+            wizard.action_preview()
+            imported = scoped['step.packing.repack'].browse(wizard.action_import()['res_id'])
+            source_kg = sum(imported.source_tag_ids.mapped('step_actual_kg'))
+            imported.action_validate()
+            assert imported.state == 'done' and sum(imported.target_tag_ids.mapped('step_actual_boxes')) == expected
+            assert sum(imported.target_tag_ids.mapped('step_actual_kg')) == source_kg
+            assert all(tag.step_tag_state == 'repalletized' for tag in imported.source_tag_ids)
+            assert wizard.action_import()['res_id'] == imported.id
+            print('T385_REAL_WORKBOOK_OK', len(imported.source_tag_ids), expected, source_kg)
+        print('T385_REPACK_EXCEL_FORM_OK', menu.id, menu.action.id)
     if '/steps-validation/' in ROOT:
         # The private test HTTP service has stopped before this rollback probe.
         # Serve static report assets/barcodes from the existing local destination.
