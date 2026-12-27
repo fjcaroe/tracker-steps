@@ -53,11 +53,11 @@ try:
     # the same real workbook can exercise the confirmed guide and stock flow.
     template = shipment.env['step.export.sales.program'].search([
         ('company_id', '=', matrix.id), ('state', '=', 'current'),
-        ('season_id', '=', tags.step_export_season_id.id), ('species_id', '=', tags.especie_id.id),
-        ('product_id', '=', tags.step_tag_line_ids.product_id.id)], limit=1)
+        ('season_id', '=', tags.step_export_season_id.id), ('species_id', '=', tags.especie_id.id)], limit=1)
     assert template
     test_program = template.copy({'name': 'QA T384 temporary program', 'partner_id': document['receiver'].id,
-        'state': 'current'})
+        'state': 'current', 'product_id': tags.step_tag_line_ids.product_id.id,
+        'packaging_id': tags.step_packaging_id.id})
     shipment.write({'sales_program_id': test_program.id, 'origin_port_id': document['origin'].id,
         'destination_port_id': document['destination'].id})
     shipment.action_validate_shipment()
