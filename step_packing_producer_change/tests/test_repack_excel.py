@@ -179,7 +179,7 @@ class RepackExcelCase(TransactionCase):
         with self.assertRaises(UserError), self.cr.savepoint():
             excessive.action_preview()
 
-    def test_partial_conversion_and_original_order_balance(self):
+    def test_partial_conversion(self):
         source = self._source('T385-PARTIAL-BULK', 'C', self.bulk, 100, 10)
         wizard = self._wizard([self._partial_row(source, 'T385-PARTIAL-EXPORT', 4, 40, folio=11,
             kind='E', boxes=16, kilos=40, product=self.product.default_code, package=self.packaging.name)])
@@ -192,12 +192,21 @@ class RepackExcelCase(TransactionCase):
         self.assertEqual(repack.target_tag_ids.step_actual_kg, 40)
         moves = (repack.picking_id | repack.excel_conversion_picking_ids).move_ids
         self.assertTrue(self.company.currency_id.is_zero(sum(moves.stock_valuation_layer_ids.mapped('value'))))
-        order = self.env['step.packing.production'].create({'step_packing_output_tag_ids': [(6, 0, repack.target_tag_ids.ids)]})
+    def test_partial_preserves_original_order_balance(self):
+        order = self.env['step.packing.production'].create({'fruit_grower_id': self.producer.id,
+            'fruit_species_id': self.species.id, 'fruit_variety_id': self.variety.id})
+        source = TestPackingOperations._tag(self, 'T385-OT-E', 'E', self.product, 40, 16, 'export')
+        source.step_packing_production_id = order
+        source.action_step_validate_tag()
+        self.env['stock.quant']._update_available_quantity(self.product, self.location, 16, package_id=source,
+            lot_id=source.step_tag_line_ids.lot_id)
         self.assertEqual(order.step_packing_export_kg, 40)
-        second = self._wizard([self._partial_row(repack.target_tag_ids, 'T385-PARTIAL-EXPORT-2', 4, 10, folio=12)])
+        second = self._wizard([self._partial_row(source, 'T385-OT-REPACK', 4, 10, folio=12)])
         self.env['step.packing.repack'].browse(second.action_import()['res_id']).action_validate()
-        self.assertEqual(repack.target_tag_ids.step_actual_kg, 30)
+        self.assertEqual(source.step_actual_kg, 30)
         self.assertEqual(order.step_packing_export_kg, 40)
+        self.assertEqual(source.excel_original_boxes, 16)
+        self.assertEqual(source.excel_original_kilos, 40)
 
     def test_effective_menu_and_form(self):
         menu = self.env.ref('step_packing_producer_change.menu_repack_excel')

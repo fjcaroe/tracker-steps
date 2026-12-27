@@ -266,7 +266,7 @@ class RepackExcel(models.TransientModel):
             for existing, values, targets in documents)
         by_source = {}
         for existing, values, targets in documents:
-            for _, lines in targets:
+            for tag_values, lines in targets:
                 for row in lines:
                     amounts = by_source.setdefault(row['source_package_id'], [0.0, 0.0])
                     amounts[0] += row['boxes']
