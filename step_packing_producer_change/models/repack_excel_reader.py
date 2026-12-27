@@ -1,4 +1,4 @@
-"""Workbook layout for repalletizing entire source tags into output pallets."""
+"""Workbook layout for repalletizing source tags into output pallets."""
 from datetime import date, datetime
 from io import BytesIO
 import math
@@ -99,8 +99,8 @@ def read_groups(data):
                         raise ValueError(f'Fila {row}: {HEADERS[index]} cambia dentro de la tarja {target}.')
                     destination['attributes'][index] = value
             source = text(cells[5])
-            if not source or source in used_sources:
-                raise ValueError(f'Fila {row}: indique una tarja que sale única y completa.')
+            if not source:
+                raise ValueError(f'Fila {row}: indique una tarja que sale.')
             used_sources.add(source)
             attributes = {index: text(cells[index]) for index in range(6, 11)}
             attributes.update({index: number(cells[index], row, HEADERS[index]) for index in (11, 12)})

@@ -12,7 +12,7 @@
                     <field name="packing_partner_id" options="{'no_create': True}"/>
                     <field name="packing_line_id" options="{'no_quick_create': True}" context="{'default_company_id': company_id}"/>
                 </group>
-                <p>Revise las tarjas que salen y los pallets de destino. Los campos alternativos permiten resolver nombres de maestros que no coinciden. Se conservan los kilos de origen.</p>
+                <p>Revise las tarjas que salen y los pallets de destino. Los campos alternativos permiten resolver nombres de maestros que no coinciden. Indique las cajas y kilos que salen de cada tarja. Si la salida es parcial, se conserva el saldo proporcional en el folio original. Se conservan los kilos de origen.</p>
                 <field name="preview" readonly="1" nolabel="1"/>
                 <footer>
                     <button name="action_preview" type="object" string="Revisar Excel" class="btn-primary"/>
@@ -50,4 +50,36 @@
             </xpath>
         </field>
     </record>
+    <record id="view_repack_original_tag_form" model="ir.ui.view">
+        <field name="name">stock.quant.package.repack.original</field>
+        <field name="model">stock.quant.package</field>
+        <field name="inherit_id" ref="step_inventory_packing.view_quant_package_form_steps_fruit"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='step_tag_line_ids']/list/field[@name='kilos']" position="after">
+                <field name="excel_initial_boxes" optional="hide"/>
+                <field name="excel_initial_kilos" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_repack_original_ot_form" model="ir.ui.view">
+        <field name="name">step.packing.production.repack.original</field>
+        <field name="model">step.packing.production</field>
+        <field name="inherit_id" ref="step_packing_operations.view_packing_production_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='step_packing_output_tag_ids']/list/field[@name='step_actual_boxes']" position="replace">
+                <field name="excel_original_boxes" string="Cajas producidas" sum="Cajas"/>
+            </xpath>
+            <xpath expr="//field[@name='step_packing_output_tag_ids']/list/field[@name='step_actual_kg']" position="replace">
+                <field name="excel_original_kilos" string="Kilos producidos" sum="Kilos"/>
+            </xpath>
+        </field>
+    </record>
+    <template id="report_repack_original_ot" inherit_id="step_packing_operations.report_packing_process">
+        <xpath expr="//tr[@t-foreach='doc.step_packing_output_tag_ids']//span[@t-field='tag.step_actual_boxes']" position="attributes">
+            <attribute name="t-field">tag.excel_original_boxes</attribute>
+        </xpath>
+        <xpath expr="//tr[@t-foreach='doc.step_packing_output_tag_ids']//span[@t-field='tag.step_actual_kg']" position="attributes">
+            <attribute name="t-field">tag.excel_original_kilos</attribute>
+        </xpath>
+    </template>
 </odoo>

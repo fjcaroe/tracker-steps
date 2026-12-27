@@ -111,6 +111,94 @@ class RepackExcelCase(TransactionCase):
         with self.assertRaises(UserError), self.cr.savepoint():
             duplicate.action_preview()
 
+    def _partial_row(self, source, target, source_boxes, source_kilos=None, **kwargs):
+        row = self._row(source, target, **kwargs)
+        row[11] = source_boxes
+        row[12] = source_kilos
+        return row
+
+    def test_partial_successive_balance_and_overdraw(self):
+        source = self._source('T385-PARTIAL', 'E', self.product, 250, 100)
+        detail = source.step_tag_line_ids
+        wizard = self._wizard([self._partial_row(source, 'T385-PARTIAL-A', 25, 62.5)])
+        first = self.env['step.packing.repack'].browse(wizard.action_import()['res_id'])
+        first.action_validate()
+        self.assertEqual(source.name, 'T385-PARTIAL')
+        self.assertEqual(source.step_tag_state, 'validated')
+        self.assertEqual(source.step_actual_boxes, 75)
+        self.assertEqual(source.box_count, 75)
+        self.assertAlmostEqual(source.step_actual_kg, 187.5)
+        self.assertEqual(detail.quantity, 75)
+        self.assertEqual(detail.excel_initial_boxes, 100)
+        self.assertEqual(detail.excel_initial_kilos, 250)
+        self.assertEqual(sum(source.quant_ids.mapped('quantity')), 75)
+        self.assertEqual(first.target_tag_ids.step_actual_boxes, 25)
+        self.assertEqual(first.target_tag_ids.step_actual_kg, 62.5)
+        self.assertEqual(wizard.action_import()['res_id'], first.id)
+        for boxes, kilos in ((76, None), (10, 30)):
+            bad = self._wizard([self._partial_row(source, 'T385-PARTIAL-BAD', boxes, kilos, folio=3)])
+            with self.assertRaises(UserError), self.cr.savepoint():
+                bad.action_import()
+        second = self._wizard([self._partial_row(source, 'T385-PARTIAL-B', 35, 87.5, folio=4)])
+        self.env['step.packing.repack'].browse(second.action_import()['res_id']).action_validate()
+        self.assertEqual(source.step_actual_boxes, 40)
+        self.assertEqual(source.step_actual_kg, 100)
+        self.assertEqual(detail.excel_initial_quantity, 100)
+        final = self._wizard([self._partial_row(source, 'T385-PARTIAL-C', 40, 100, folio=5)])
+        self.env['step.packing.repack'].browse(final.action_import()['res_id']).action_validate()
+        self.assertEqual(source.step_tag_state, 'repalletized')
+        self.assertEqual(sum(source.quant_ids.mapped('quantity')), 0)
+        self.assertEqual(source.excel_original_kilos, 250)
+
+    def test_multiple_allocations_and_stale_draft(self):
+        source = self._source('T385-MANY', 'E', self.product, 100, 40)
+        stale = self._wizard([self._partial_row(source, 'T385-STALE', 30, folio=6)])
+        stale_repack = self.env['step.packing.repack'].browse(stale.action_import()['res_id'])
+        wizard = self._wizard([
+            self._partial_row(source, 'T385-MANY-A', 10, 25, folio=7),
+            self._partial_row(source, 'T385-MANY-B', 10, 25, folio=7),
+            self._partial_row(source, 'T385-MANY-C', 5, 12.5, folio=8),
+        ])
+        action = wizard.action_import()
+        repacks = self.env['step.packing.repack'].search(action['domain'], order='id')
+        self.assertEqual(len(repacks), 2)
+        repacks.action_validate()
+        self.assertEqual(source.step_tag_state, 'validated')
+        self.assertEqual(source.step_actual_boxes, 15)
+        self.assertEqual(source.step_actual_kg, 37.5)
+        self.assertEqual(sum(repacks.target_tag_ids.mapped('step_actual_kg')), 62.5)
+        self.assertEqual(sum(source.quant_ids.mapped('quantity')), 15)
+        with self.assertRaises(ValidationError), self.cr.savepoint():
+            stale_repack.action_validate()
+        self.assertEqual(stale_repack.state, 'draft')
+        self.assertEqual(source.step_actual_boxes, 15)
+        excessive = self._wizard([
+            self._partial_row(source, 'T385-OVER-A', 10, folio=9),
+            self._partial_row(source, 'T385-OVER-B', 10, folio=10),
+        ])
+        with self.assertRaises(UserError), self.cr.savepoint():
+            excessive.action_preview()
+
+    def test_partial_conversion_and_original_order_balance(self):
+        source = self._source('T385-PARTIAL-BULK', 'C', self.bulk, 100, 10)
+        wizard = self._wizard([self._partial_row(source, 'T385-PARTIAL-EXPORT', 4, 40, folio=11,
+            kind='E', boxes=16, kilos=40, product=self.product.default_code, package=self.packaging.name)])
+        repack = self.env['step.packing.repack'].browse(wizard.action_import()['res_id'])
+        repack.action_validate()
+        self.assertEqual(source.step_actual_boxes, 6)
+        self.assertEqual(source.step_actual_kg, 60)
+        self.assertEqual(sum(source.quant_ids.mapped('quantity')), 6)
+        self.assertEqual(repack.target_tag_ids.step_actual_boxes, 16)
+        self.assertEqual(repack.target_tag_ids.step_actual_kg, 40)
+        moves = (repack.picking_id | repack.excel_conversion_picking_ids).move_ids
+        self.assertTrue(self.company.currency_id.is_zero(sum(moves.stock_valuation_layer_ids.mapped('value'))))
+        order = self.env['step.packing.production'].create({'step_packing_output_tag_ids': [(6, 0, repack.target_tag_ids.ids)]})
+        self.assertEqual(order.step_packing_export_kg, 40)
+        second = self._wizard([self._partial_row(repack.target_tag_ids, 'T385-PARTIAL-EXPORT-2', 4, 10, folio=12)])
+        self.env['step.packing.repack'].browse(second.action_import()['res_id']).action_validate()
+        self.assertEqual(repack.target_tag_ids.step_actual_kg, 30)
+        self.assertEqual(order.step_packing_export_kg, 40)
+
     def test_effective_menu_and_form(self):
         menu = self.env.ref('step_packing_producer_change.menu_repack_excel')
         self.assertEqual(menu.action.res_model,'step.packing.repack.excel')

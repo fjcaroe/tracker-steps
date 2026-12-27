@@ -42,7 +42,7 @@ scoped = scoped_business_environment(env)
 menu = scoped.ref('step_packing_producer_change.menu_repack_excel')
 assert menu.id in scoped['ir.ui.menu']._visible_menu_ids()
 assert scoped.user.has_group('stock.group_stock_user')
-assert env['ir.module.module'].search([('name','=','step_packing_producer_change')]).latest_version == '18.0.1.3.0'
+assert env['ir.module.module'].search([('name','=','step_packing_producer_change')]).latest_version == '18.0.1.4.0'
 session = http.root.session_store.new()
 session.update({{'db':env.cr.dbname,'uid':scoped.user.id,'login':scoped.user.login,
  'context':dict(scoped.user.context_get(), allowed_company_ids=scoped.company.ids),
@@ -101,7 +101,7 @@ env.cr.rollback()
             assert form.find(f".//button[@name='{button}']") is not None
         defaults = call('default_get', [['company_id', 'preview']], {})
         assert defaults['company_id'] == session['company']
-        proof = {'environment': args.environment, 'version': '18.0.1.3.0', 'menu': session['menu'],
+        proof = {'environment': args.environment, 'version': '18.0.1.4.0', 'menu': session['menu'],
                  'action': session['action'], 'form': True, 'company_defaults': True}
         (stage / 'http-proof.json').write_text(json.dumps(proof))
         print('REPACK_EXCEL_HTTP_OK', json.dumps(proof))

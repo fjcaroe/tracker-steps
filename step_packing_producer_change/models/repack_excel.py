@@ -1,9 +1,11 @@
 """Native stock distribution and value-preserving relabeling on imported repalletizations."""
 from collections import defaultdict
+from markupsafe import escape
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError, ValidationError
-from odoo.tools.float_utils import float_compare
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.addons.step_inventory_packing.models.fruit_package import StockQuantPackage, StepFruitPackageLine
+from odoo.tools.float_utils import float_compare, float_round
 
 IMPORT = object()
 
@@ -49,6 +51,7 @@ class Repack(models.Model):
         self.env.cr.execute('SELECT id FROM stock_quant WHERE package_id=ANY(%s) ORDER BY id FOR UPDATE', [packages.ids])
         packages.invalidate_recordset()
         packages.quant_ids.invalidate_recordset()
+        packages.step_tag_line_ids.invalidate_recordset()
         if sources & targets or any(not p.is_fruit_tag for p in packages):
             raise ValidationError(_('Las tarjas de entrada y salida deben ser distintas y de fruta.'))
         if any(p.company_id != self.company_id or p.step_tag_state != 'validated' or p.step_reserved_ids
@@ -69,31 +72,57 @@ class Repack(models.Model):
             raise ValidationError(_('El tipo de proceso debe pertenecer a la empresa activa.'))
         if self.packing_line_id.company_id and self.packing_line_id.company_id != self.company_id:
             raise ValidationError(_('La línea debe pertenecer a la empresa activa.'))
-        if set(lines.excel_source_detail_id.ids) != set(sources.step_tag_line_ids.ids) or len(lines) != len(lines.excel_source_detail_id):
-            raise ValidationError(_('Distribuya íntegramente cada detalle de tarja de origen.'))
+        if set(lines.excel_source_detail_id.ids) != set(sources.step_tag_line_ids.ids):
+            raise ValidationError(_('Distribuya proporcionalmente cada detalle de tarja de origen.'))
         quants = sources.quant_ids.filtered(lambda q: q.quantity or q.reserved_quantity)
         locations = quants.location_id
         if len(locations) != 1 or locations.usage != 'internal' or any(q.reserved_quantity or q.quantity <= 0
                 or q.company_id != self.company_id for q in quants):
             raise ValidationError(_('El stock de las tarjas debe estar íntegro y libre en una sola ubicación interna.'))
-        used = self.env['stock.quant']
+        box_digits = self.env['decimal.precision'].precision_get('Product Unit of Measure')
+        kg_digits = self.env['decimal.precision'].precision_get('Stock Weight')
+        quant_totals = defaultdict(float)
+        detail_quants = {}
+        for detail in sources.step_tag_line_ids:
+            matching = quants.filtered(lambda q: q.package_id == detail.package_id
+                and q.product_id == detail.product_id and q.lot_id == detail.lot_id)
+            if len(matching) != 1:
+                raise ValidationError(_('La tarja %s no conserva un stock único por producto y lote.') % detail.package_id.name)
+            detail_quants[detail.id] = matching
+            quant_totals[matching] += detail.quantity
+        if set(quant_totals) != set(quants) or any(float_compare(q.quantity, amount,
+                precision_rounding=q.product_id.uom_id.rounding) for q, amount in quant_totals.items()):
+            raise ValidationError(_('Las existencias no coinciden con el saldo de los detalles.'))
+        remaining = {}
+        for detail in sources.step_tag_line_ids:
+            assigned = lines.filtered(lambda line: line.excel_source_detail_id == detail)
+            amounts = tuple(sum(assigned.mapped(key)) for key in ('quantity', 'boxes', 'kilos'))
+            if min(amounts) <= 0 or min(detail.quantity, detail.boxes, detail.kilos) <= 0:
+                raise ValidationError(_('La distribución y el saldo deben tener cantidades positivas.'))
+            precisions = (box_digits, box_digits, kg_digits)
+            available = (detail.quantity, detail.boxes, detail.kilos)
+            if any(float_compare(amount, balance, precision_digits=digits) > 0
+                   for amount, balance, digits in zip(amounts, available, precisions)):
+                raise ValidationError(_('La salida supera el saldo disponible de la tarja %s.') % detail.package_id.name)
+            rest = tuple(float_round(balance - amount, precision_digits=digits)
+                         for amount, balance, digits in zip(amounts, available, precisions))
+            if any(rest) and min(rest) <= 0:
+                raise ValidationError(_('La salida debe mantener cajas, kilos y cantidad proporcionales.'))
+            fraction = amounts[1] / detail.boxes
+            # Multiple contributions can accumulate a rounding unit per row.
+            if any(abs(amount - balance * fraction) > len(assigned) * 10 ** -digits + 1e-8
+                   for amount, balance, digits in zip(amounts, available, precisions)):
+                raise ValidationError(_('La salida no es proporcional al saldo vigente de la tarja %s.') % detail.package_id.name)
+            remaining[detail.id] = rest
         allocations = []
         for line in lines:
             detail = line.excel_source_detail_id
             target = line.target_package_id
             product = line.excel_target_product_id
             if (detail.package_id != line.source_package_id or detail.product_id != line.product_id
-                    or detail.producer_id != line.producer_id
-                    or float_compare(detail.quantity, line.quantity, precision_digits=4)
-                    or float_compare(detail.boxes, line.boxes, precision_digits=3)
-                    or float_compare(detail.kilos, line.kilos, precision_digits=3)):
+                    or detail.producer_id != line.producer_id):
                 raise ValidationError(_('El detalle de origen cambió desde la revisión del Excel.'))
-            matching = (quants - used).filtered(lambda q: q.package_id == detail.package_id
-                and q.product_id == detail.product_id and q.lot_id == detail.lot_id)
-            if len(matching) != 1 or float_compare(matching.quantity, detail.quantity,
-                    precision_rounding=detail.product_id.uom_id.rounding):
-                raise ValidationError(_('La tarja %s no conserva un stock único e íntegro por detalle.') % detail.package_id.name)
-            used |= matching
+            matching = detail_quants[detail.id]
             if not product.is_storable or product.tracking == 'serial':
                 raise ValidationError(_('Seleccione un producto almacenable sin seguimiento por serie.'))
             if target.step_tag_kind not in (detail.package_id.step_tag_kind, 'E') or (
@@ -110,8 +139,6 @@ class Repack(models.Model):
             if line.excel_target_boxes <= 0 or line.excel_target_quantity <= 0:
                 raise ValidationError(_('Las cajas y cantidad de destino deben ser positivas.'))
             allocations.append((line, matching))
-        if used != quants:
-            raise ValidationError(_('Hay existencias sin detalle de origen.'))
         for target in targets:
             assigned = lines.filtered(lambda line: line.target_package_id == target)
             if target.box_count != round(sum(assigned.mapped('excel_target_boxes'))):
@@ -121,7 +148,11 @@ class Repack(models.Model):
             capacity = capacity or target.package_type_id.step_export_boxes_per_pallet
             if capacity and sum(assigned.mapped('excel_target_boxes')) > capacity:
                 raise ValidationError(_('Las cajas superan la capacidad del pallet %s.') % target.name)
-        return locations, allocations
+        for source in sources:
+            if any(any(remaining[d.id]) for d in source.step_tag_line_ids) and any(
+                    not all(remaining[d.id]) for d in source.step_tag_line_ids):
+                raise ValidationError(_('La salida parcial debe mantener un saldo en cada aporte de la tarja.'))
+        return locations, allocations, remaining
 
     def _excel_lot(self, original, product):
         if product.tracking == 'none':
@@ -192,7 +223,7 @@ class Repack(models.Model):
 
     def _excel_validate(self):
         self._lock_material_repack()
-        location, allocations = self._excel_stock()
+        location, allocations, remaining = self._excel_stock()
         warehouse = location.warehouse_id or self.env['stock.warehouse'].search([
             ('company_id', '=', self.company_id.id)], limit=1)
         if not warehouse:
@@ -213,7 +244,21 @@ class Repack(models.Model):
         for target, rows in details.items():
             target.write({'step_tag_line_ids': rows})
             target.action_step_validate_tag()
-        self.source_tag_ids.write({'step_tag_state': 'repalletized'})
+        for source in self.source_tag_ids:
+            source.quant_ids.invalidate_recordset()
+            expected = defaultdict(float)
+            actual = defaultdict(float)
+            for detail in source.step_tag_line_ids:
+                expected[(detail.product_id, detail.lot_id)] += remaining[detail.id][0]
+            for quant in source.quant_ids:
+                actual[(quant.product_id, quant.lot_id)] += quant.quantity
+            if any(float_compare(actual[key], expected[key], precision_rounding=key[0].uom_id.rounding)
+                   for key in expected.keys() | actual.keys()):
+                raise ValidationError(_('El movimiento no dejó el saldo previsto en la tarja %s.') % source.name)
+            if any(any(remaining[d.id]) for d in source.step_tag_line_ids):
+                source._excel_reduce_balance(remaining)
+            else:
+                source.write({'step_tag_state': 'repalletized'})
         self.write({'state': 'done', 'picking_id': pickings[0].id,
                     'excel_conversion_picking_ids': [(6, 0, ((pickings - pickings[:1]) | converted).ids)]})
 
@@ -255,3 +300,98 @@ class RepackLine(models.Model):
         if self.env.context.get('_repack_excel') is not IMPORT and any(self.repack_id.mapped('excel_folio')):
             raise UserError(_('Elimine el repaletizado completo para descartar la carga.'))
         return super().unlink()
+
+
+class RepackSourcePackage(models.Model):
+    _inherit = 'stock.quant.package'
+
+    excel_original_boxes = fields.Float('Cajas originales', compute='_compute_excel_original', digits='Product Unit of Measure')
+    excel_original_kilos = fields.Float('Kilos originales', compute='_compute_excel_original', digits='Stock Weight')
+
+    @api.depends('step_tag_line_ids.boxes', 'step_tag_line_ids.kilos',
+                 'step_tag_line_ids.excel_initial_boxes', 'step_tag_line_ids.excel_initial_kilos')
+    def _compute_excel_original(self):
+        for tag in self:
+            tag.excel_original_boxes = sum(d.excel_initial_boxes or d.boxes for d in tag.step_tag_line_ids)
+            tag.excel_original_kilos = sum(d.excel_initial_kilos or d.kilos for d in tag.step_tag_line_ids)
+
+    def _excel_reduce_balance(self, remaining):
+        self.ensure_one()
+        self.check_access('write')
+        if self.env.context.get('_repack_excel') is not IMPORT or self.step_tag_state != 'validated':
+            raise AccessError(_('Use la validación de repaletizado por Excel.'))
+        # Run the normal package access checks and retain its validated state.
+        self.write({'step_tag_state': 'validated'})
+        for detail in self.step_tag_line_ids:
+            detail._excel_reduce_balance(remaining[detail.id])
+        # Only the stock-backed physical box count changes. The folio, state,
+        # receipt and production relationships remain the original records.
+        return super(StockQuantPackage, self).write({'box_count': round(sum(self.step_tag_line_ids.mapped('boxes')))})
+
+
+class RepackSourceDetail(models.Model):
+    _inherit = 'step.fruit.package.line'
+
+    excel_initial_quantity = fields.Float('Cantidad original', readonly=True, copy=False, digits='Product Unit of Measure')
+    excel_initial_boxes = fields.Float('Cajas originales', readonly=True, copy=False, digits='Product Unit of Measure')
+    excel_initial_kilos = fields.Float('Kilos originales', readonly=True, copy=False, digits='Stock Weight')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if any({'excel_initial_quantity', 'excel_initial_boxes', 'excel_initial_kilos'} & vals.keys() for vals in vals_list):
+            raise AccessError(_('Los saldos originales se registran al validar el repaletizado.'))
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if {'excel_initial_quantity', 'excel_initial_boxes', 'excel_initial_kilos'} & vals.keys():
+            raise AccessError(_('Los saldos originales se conservan.'))
+        return super().write(vals)
+
+    def _excel_reduce_balance(self, remaining):
+        self.ensure_one()
+        self.check_access('write')
+        if (self.env.context.get('_repack_excel') is not IMPORT or self.package_id.step_tag_state != 'validated'
+                or min(remaining) <= 0):
+            raise AccessError(_('Use la validación de repaletizado por Excel.'))
+        vals = dict(zip(('quantity', 'boxes', 'kilos'), remaining))
+        if not self.excel_initial_quantity:
+            vals.update(excel_initial_quantity=self.quantity, excel_initial_boxes=self.boxes,
+                        excel_initial_kilos=self.kilos)
+        # The stock movement and all checks have already succeeded. Use the
+        # ORM for the balance only, bypassing the ordinary immutable-tag guard.
+        return super(StepFruitPackageLine, self).write(vals)
+
+
+class RepackSourceProduction(models.Model):
+    _inherit = 'step.packing.production'
+
+    @api.depends('step_packing_output_tag_ids.step_tag_line_ids.excel_initial_kilos')
+    def _compute_packing_balance(self):
+        super()._compute_packing_balance()
+        result_fields = {
+            'export': 'step_packing_export_kg', 'commercial': 'step_packing_commercial_kg',
+            'precaliber': 'step_packing_precaliber_kg', 'waste': 'step_packing_waste_kg',
+        }
+        for order in self:
+            for tag in order.step_packing_output_tag_ids:
+                difference = tag.excel_original_kilos - tag.step_actual_kg
+                field = result_fields.get(tag.step_packing_result)
+                if field and difference:
+                    order[field] += difference
+                    order.step_packing_loss_kg -= difference
+
+    @api.depends('step_packing_output_tag_ids.step_tag_line_ids.excel_initial_kilos')
+    def _compute_fruit_metrics(self):
+        super()._compute_fruit_metrics()
+        for order in self.filtered(lambda row: any(row.step_packing_output_tag_ids.step_tag_line_ids.mapped('excel_initial_kilos'))):
+            tags = order.step_packing_output_tag_ids
+            large = tags.filtered(lambda tag: tag.step_packing_result == 'export' and tag.fruit_caliber_id.step_2j_plus)
+            order.caliber_2j_percent = (sum(large.mapped('excel_original_kilos')) / order.step_packing_export_kg * 100
+                                        if order.step_packing_export_kg else 0)
+            groups = defaultdict(float)
+            labels = {'export': _('Exportación'), 'commercial': _('Comercial'), 'precaliber': _('Precalibre'), 'waste': _('Desecho')}
+            for tag in tags:
+                groups[labels.get(tag.step_packing_result, _('Sin clasificar')), tag.fruit_caliber_id.display_name or _('Sin calibre')] += tag.excel_original_kilos
+            rows = ['<tr><td>%s</td><td>%s</td><td>%.3f</td></tr>' % (escape(result), escape(caliber), kilos)
+                    for (result, caliber), kilos in sorted(groups.items())]
+            order.caliber_breakdown = '<table class="table table-sm"><thead><tr><th>Resultado</th><th>Calibre</th><th>Kilos</th></tr></thead><tbody>%s</tbody></table>' % ''.join(rows)

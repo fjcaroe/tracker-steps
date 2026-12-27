@@ -69,25 +69,76 @@ class RepackExcel(models.TransientModel):
         for index, records, keys in checks:
             if attributes[index] and (not records or any(not self._matches(r, attributes[index], keys) for r in records)):
                 raise UserError(_('Fila %s: los datos de salida no coinciden con la tarja vigente.') % row)
-        for index, actual in ((11, tag.step_actual_boxes), (12, tag.step_actual_kg)):
-            if attributes[index] is not None and float_compare(attributes[index], actual, precision_digits=3):
-                raise UserError(_('Fila %s: las cajas o kilos de salida difieren de la tarja vigente.') % row)
         return tag
 
-    def _target(self, folio, data, process):
+    def _take_source(self, row, tag, attributes, balances):
+        """Allocate a proportional share of each producer/lot from the live balance."""
+        details = tag.step_tag_line_ids
+        for detail in details:
+            balances.setdefault(detail.id, (detail.quantity, detail.boxes, detail.kilos))
+        total_boxes = sum(balances[d.id][1] for d in details)
+        total_kilos = sum(balances[d.id][2] for d in details)
+        box_digits = self.env['decimal.precision'].precision_get('Product Unit of Measure')
+        kg_digits = self.env['decimal.precision'].precision_get('Stock Weight')
+        requested_boxes, requested_kilos = attributes[11], attributes[12]
+        if not total_boxes or not total_kilos:
+            raise UserError(_('Fila %s: la tarja no tiene saldo disponible.') % row)
+        if requested_boxes is not None:
+            fraction = requested_boxes / total_boxes
+        elif requested_kilos is not None:
+            fraction = requested_kilos / total_kilos
+        else:
+            fraction = 1.0
+        if fraction <= 0 or fraction > 1 and not (
+                requested_boxes is not None and not float_compare(requested_boxes, total_boxes, precision_digits=box_digits)
+                or requested_boxes is None and not float_compare(requested_kilos, total_kilos, precision_digits=kg_digits)):
+            raise UserError(_('Fila %s: las cajas o kilos superan el saldo de la tarja.') % row)
+        fraction = min(fraction, 1.0)
+        allocations = []
+        for detail in details:
+            quantity, boxes, kilos = balances[detail.id]
+            if not quantity and not boxes and not kilos:
+                continue
+            if min(quantity, boxes, kilos) <= 0:
+                raise UserError(_('Fila %s: el detalle no tiene un saldo proporcional válido.') % row)
+            uom = detail.product_id.uom_id
+            if fraction == 1.0:
+                taken = (quantity, boxes, kilos)
+            else:
+                taken = (float_round(quantity * fraction, precision_rounding=uom.rounding),
+                         float_round(boxes * fraction, precision_digits=box_digits),
+                         float_round(kilos * fraction, precision_digits=kg_digits))
+                if float_compare(taken[0], quantity * fraction, precision_digits=box_digits):
+                    raise UserError(_('Fila %s: la salida parcial no respeta la unidad de inventario.') % row)
+                if min(taken) <= 0 or any(value >= balance for value, balance in zip(taken, (quantity, boxes, kilos))):
+                    raise UserError(_('Fila %s: cada aporte y su saldo deben conservar cajas, kilos y cantidad positivos.') % row)
+            balances[detail.id] = tuple(balance - value for balance, value in zip((quantity, boxes, kilos), taken))
+            allocations.append((detail, *taken))
+        for requested, actual, digits in (
+                (requested_boxes, sum(a[2] for a in allocations), box_digits),
+                (requested_kilos, sum(a[3] for a in allocations), kg_digits)):
+            if requested is not None and float_compare(requested, actual, precision_digits=digits):
+                raise UserError(_('Fila %s: indique cajas y kilos proporcionales al saldo de la tarja.') % row)
+        return allocations
+
+    def _target(self, folio, data, process, balances):
         sources = self.env['stock.quant.package']
+        allocations = []
         for row, source, attributes in data['sources']:
-            sources |= self._source(row, source, attributes)
-        details = sources.step_tag_line_ids
+            tag = self._source(row, source, attributes)
+            sources |= tag
+            allocations.extend(self._take_source(row, tag, attributes, balances))
+        details = self.env['step.fruit.package.line'].browse([a[0].id for a in allocations])
         first = sources[0]
         attributes = data['attributes']
         if any(any(tag[field] != first[field] for field in ('especie_id','variedad_id','fruit_type'))
                for tag in sources):
             raise UserError(_('La tarja %s mezcla especie, variedad o tipo de fruta.') % folio)
-        kilos = sum(details.mapped('kilos'))
+        kilos = sum(a[3] for a in allocations)
         if 20 in attributes and float_compare(kilos, attributes[20], precision_digits=3):
             raise UserError(_('La tarja %s debe conservar los kilos de origen. Las diferencias requieren un proceso.') % folio)
-        boxes = attributes.get(19, sum(details.mapped('boxes')))
+        source_boxes = sum(a[2] for a in allocations)
+        boxes = attributes.get(19, source_boxes)
         if boxes <= 0 or kilos <= 0:
             raise UserError(_('La tarja %s requiere cajas y kilos positivos.') % folio)
         kind = attributes.get(14, first.step_tag_kind).upper()
@@ -139,25 +190,25 @@ class RepackExcel(models.TransientModel):
             step_packaging_id=packaging.id, fruit_caliber_id=caliber.id, commercial_producer_id=producer.id,
             step_producer_id=details.producer_id[:1].id, fundo_id=first.fundo_id.id, box_count=round(boxes),
             company_id=self.company_id.id)
-        if not float_compare(boxes, sum(details.mapped('boxes')), precision_digits=3):
-            box_allocations = details.mapped('boxes')
+        if not float_compare(boxes, source_boxes, precision_digits=3):
+            box_allocations = [a[2] for a in allocations]
         else:
             box_allocations = []
             total = assigned = 0.0
-            for detail in details:
-                total += detail.kilos
+            for detail, source_qty, taken_boxes, taken_kilos in allocations:
+                total += taken_kilos
                 allocated = float_round(boxes * total / kilos, precision_digits=3)
                 box_allocations.append(allocated - assigned)
                 assigned = allocated
         kg_unit = self.env.ref('uom.product_uom_kgm')
         unit_category = self.env.ref('uom.product_uom_categ_unit')
         lines = []
-        for detail, target_boxes in zip(details, box_allocations):
+        for (detail, source_qty, taken_boxes, taken_kilos), target_boxes in zip(allocations, box_allocations):
             if detail.product_id == product:
-                quantity = (detail.quantity * target_boxes / detail.boxes
-                            if product.uom_id.category_id == unit_category else detail.quantity)
+                quantity = (source_qty * target_boxes / taken_boxes
+                            if product.uom_id.category_id == unit_category else source_qty)
             elif product.uom_id.category_id == kg_unit.category_id:
-                quantity = kg_unit._compute_quantity(detail.kilos, product.uom_id, round=False)
+                quantity = kg_unit._compute_quantity(taken_kilos, product.uom_id, round=False)
             elif product.uom_id.category_id == unit_category:
                 quantity = target_boxes
             else:
@@ -166,7 +217,7 @@ class RepackExcel(models.TransientModel):
                     float_round(quantity, precision_rounding=product.uom_id.rounding), precision_digits=4):
                 raise UserError(_('La distribución de %s no respeta la unidad de inventario del producto.') % folio)
             lines.append({'source_package_id': detail.package_id.id, 'producer_id': detail.producer_id.id,
-                'product_id': detail.product_id.id, 'quantity': detail.quantity, 'boxes': detail.boxes, 'kilos': detail.kilos,
+                'product_id': detail.product_id.id, 'quantity': source_qty, 'boxes': taken_boxes, 'kilos': taken_kilos,
                 'excel_source_detail_id': detail.id, 'excel_target_product_id': product.id,
                 'excel_target_boxes': target_boxes, 'excel_target_quantity': quantity})
         return values, lines
@@ -174,6 +225,7 @@ class RepackExcel(models.TransientModel):
     def _prepare(self):
         groups = self._groups()
         prepared = []
+        balances = {}
         repacks = self.env['step.packing.repack']
         for folio, group in groups.items():
             header = group['header']
@@ -199,7 +251,7 @@ class RepackExcel(models.TransientModel):
                 if self.env['stock.quant.package'].search_count([('name','=',name),('is_fruit_tag','=',True),
                        ('company_id','=',self.company_id.id),('step_tag_state','!=','void')], limit=1):
                     raise UserError(_('La tarja de destino %s ya existe.') % name)
-                targets.append(self._target(name, data, process))
+                targets.append(self._target(name, data, process, balances))
             prepared.append((repacks.browse(), values, targets))
         return prepared
 
@@ -212,6 +264,18 @@ class RepackExcel(models.TransientModel):
                 kilos=sum(r['kilos'] for _, lines in targets for r in lines))
             if not existing else _('Folio %s ya importado') % existing.excel_folio
             for existing, values, targets in documents)
+        by_source = {}
+        for existing, values, targets in documents:
+            for _, lines in targets:
+                for row in lines:
+                    amounts = by_source.setdefault(row['source_package_id'], [0.0, 0.0])
+                    amounts[0] += row['boxes']
+                    amounts[1] += row['kilos']
+        for source_id, (boxes, kilos) in by_source.items():
+            source = self.env['stock.quant.package'].browse(source_id)
+            self.preview += '\n' + _('Tarja %(folio)s · saldo previsto: %(boxes)s cajas · %(kilos)s kilos',
+                folio=source.name, boxes=round(source.step_actual_boxes - boxes, 3),
+                kilos=round(source.step_actual_kg - kilos, 3))
         return {'type':'ir.actions.act_window','res_model':self._name,'res_id':self.id,'view_mode':'form','target':'new'}
 
     def action_import(self):
