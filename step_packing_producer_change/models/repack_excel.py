@@ -5,9 +5,6 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 
-from odoo.addons.step_packing_operations.models.material_tools import create_stock_transfer
-
-
 IMPORT = object()
 
 
@@ -60,6 +57,10 @@ class Repack(models.Model):
         if any(p.step_tag_state != 'created' or p.step_tag_line_ids or any(q.quantity or q.reserved_quantity
                    for q in p.quant_ids) for p in targets):
             raise ValidationError(_('Las tarjas de destino deben estar creadas y vacías.'))
+        if self.env['stock.move.line'].sudo().search_count([
+                ('state', '!=', 'cancel'), '|', ('package_id', 'in', targets.ids),
+                ('result_package_id', 'in', targets.ids)], limit=1):
+            raise ValidationError(_('Las tarjas de destino no deben tener movimientos anteriores.'))
         if any(p.company_id and p.company_id != self.company_id for p in targets):
             raise ValidationError(_('Las tarjas de destino deben pertenecer a la empresa activa.'))
         if self.process_type_id.step_category != 'correction' or self.consume_pallet_materials:
@@ -137,13 +138,39 @@ class Repack(models.Model):
         return lots or self.env['stock.lot'].create({'product_id': product.id, 'name': name,
                                                     'company_id': self.company_id.id})
 
+    def _excel_move_stock(self, warehouse, product, quantity, source, destination, package, target,
+                          lot, owner, price=None):
+        values = {'name': product.display_name, 'product_id': product.id,
+                  'product_uom_qty': quantity, 'product_uom': product.uom_id.id,
+                  'location_id': source.id, 'location_dest_id': destination.id}
+        if price is not None:
+            values['price_unit'] = price
+        picking = self.env['stock.picking'].create({
+            'picking_type_id': warehouse.int_type_id.id, 'company_id': self.company_id.id,
+            'origin': self.name, 'location_id': source.id, 'location_dest_id': destination.id,
+            'move_ids': [(0, 0, values)],
+        })
+        picking.action_confirm()
+        picking.do_unreserve()
+        self.env['stock.move.line'].create({
+            'move_id': picking.move_ids.id, 'picking_id': picking.id, 'product_id': product.id,
+            'product_uom_id': product.uom_id.id, 'quantity': quantity, 'location_id': source.id,
+            'location_dest_id': destination.id, 'package_id': package.id if package else False,
+            'result_package_id': target.id if target else False, 'lot_id': lot.id,
+            'owner_id': owner.id,
+        })
+        picking.button_validate()
+        if picking.state != 'done':
+            raise ValidationError(_('No se pudo completar el traslado de repaletizado.'))
+        return picking
+
     def _excel_transfer(self, warehouse, location, line, quant):
         product = line.excel_target_product_id
         target = line.target_package_id
         if product == quant.product_id and not float_compare(
                 line.excel_target_quantity, line.quantity, precision_rounding=product.uom_id.rounding):
-            picking = create_stock_transfer(self, warehouse, location, location,
-                [(product, line.quantity, line.source_package_id, target, quant.lot_id, quant.owner_id)])
+            picking = self._excel_move_stock(warehouse, product, line.quantity, location, location,
+                line.source_package_id, target, quant.lot_id, quant.owner_id)
             return picking, quant.lot_id, False
         production = self.env['stock.location'].search([
             ('company_id', '=', self.company_id.id), ('usage', '=', 'production')], limit=1)
@@ -151,28 +178,17 @@ class Repack(models.Model):
             raise ValidationError(_('Configure la ubicación de producción de la empresa.'))
         owner = quant.owner_id
         lot = quant.lot_id if product == quant.product_id else self._excel_lot(quant.lot_id, product)
-        outgoing = create_stock_transfer(self, warehouse, location, production,
-            [(quant.product_id, line.quantity, line.source_package_id, False, quant.lot_id, owner)])
+        outgoing = self._excel_move_stock(warehouse, quant.product_id, line.quantity, location, production,
+            line.source_package_id, False, quant.lot_id, owner)
         value = -sum(outgoing.move_ids.sudo().stock_valuation_layer_ids.mapped('value'))
         # A paired native incoming move uses the exact value taken out of stock.
         # Third-party fruit retains its owner and produces no valuation layer.
-        incoming = self.with_context(_repack_excel_price=value / line.excel_target_quantity)
-        picking = create_stock_transfer(incoming, warehouse, production, location,
-            [(product, line.excel_target_quantity, False, target, lot, owner)])
+        picking = self._excel_move_stock(warehouse, product, line.excel_target_quantity, production, location,
+            False, target, lot, owner, price=value / line.excel_target_quantity)
         incoming_value = sum(picking.move_ids.sudo().stock_valuation_layer_ids.mapped('value'))
         if not self.company_id.currency_id.is_zero(value - incoming_value):
             raise ValidationError(_('La reclasificación de %s no conserva el costo de origen. Revise el método de valoración del producto de destino.') % target.name)
         return outgoing | picking, lot, True
-
-    def _packing_move_extra_values(self, product, qty, source, dest, lines):
-        result = super()._packing_move_extra_values(product, qty, source, dest, lines)
-        if self.env.context.get('_repack_excel') is IMPORT and '_repack_excel_price' in self.env.context:
-            # Packing analytics marks material consumption by default; the
-            # incoming value here represents reclassified fruit inventory.
-            result = {'price_unit': self.env.context['_repack_excel_price']}
-        elif self.env.context.get('_repack_excel') is IMPORT:
-            result = {}
-        return result
 
     def _excel_validate(self):
         self._lock_material_repack()
