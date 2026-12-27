@@ -18,6 +18,7 @@ try:
     wizard = candidates.filtered(lambda w: w.file and base64.b64decode(w.file) == WORKBOOK_DATA)[:1]
     assert wizard, 'No saved reviewed wizard matches the exact attached workbook'
     scoped = scoped_existing_user_environment(env, wizard.create_uid.id, wizard.company_id)
+    scoped = scoped(context=dict(scoped.context, lang=scoped.user.lang, tz=scoped.user.tz))
     wizard = scoped[wizard._name].browse(wizard.id)
     wizard.action_preview()
     prepared_scope, documents = wizard._prepare()
