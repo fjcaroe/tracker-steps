@@ -1,5 +1,40 @@
 # Operación y publicación de Odoo
 
+### T385 — Importación Excel de repaletizado de Packing
+
+Packing → Proceso → Importar repaletizado por Excel valida la plantilla de
+folios, fecha y maestros de cabecera, tarjas que salen y tarjas que entran.
+Los campos vacíos de destino heredan los datos del origen. El asistente admite
+consolidar pallets y convertir C a E con producto, embalaje y calibre del
+maestro; el cambio de productor comercial utiliza el tipo Cambio Productor.
+Se conserva el productor de origen de cada aporte, los paquetes y lotes
+originales, la propiedad de las existencias y los kilos. Una diferencia de
+peso exige un proceso distinto. La reclasificación crea movimientos nativos y
+verifica la igualdad de valoración total; el repaletizado conserva el folio
+Excel y su distribución. Revisar, crear en borrador y validar son acciones
+explícitas; repetir la carga conserva el documento previo.
+
+Publicado en Desarrollo y Cerro El Plomo el 26-12-2026, versión
+**18.0.1.3.0** de `step_packing_producer_change`, commit
+`82a59090eb8530fadfec1f2d29c056fc27a3be5d`, SHA-256
+`f00ede33840284f820ac3a2eb40520d31e4972e170998b8191648b5c101df78b`.
+Usar `build_management_release.py --kind producer-change` y el publicador
+`manage_management.py` con ese mismo tipo. Las copias frescas
+`management_development_t385_82a59090` y `management_cerro_t385_82a59090`
+aprobaron 21 pruebas por destino, incluidos la reclasificación, el control
+de kilos, la trazabilidad y el reintento. El libro original se ensayó en la
+copia de Cerro con dos tarjas de salida, 384 cajas y 960 kilos, usando la
+selección explícita del maestro de proceso y la línea de la empresa activa.
+El tipo de corrección suministrado en el ejemplo se configuró en la copia
+para comprobar el caso. Los maestros alternativos se eligen en el formulario.
+`verify_repack_excel_http.py` verificó ambos servicios activos, menú,
+formulario y empresa predeterminada, con sus sesiones temporales revocadas.
+Respaldos `/opt/steps_backups/management_development_20261227T011806Z` y
+`/opt/steps_backups/management_cerro_20261227T012109Z`. Evidencia privada bajo
+`/opt/steps-validation/t385-82a59090` y las etapas de copia citadas.
+
+
+
 ### T384 — Carga Excel de embarques y despachos de Packing
 
 Packing → Despacho → Importar despachos por Excel recibe la plantilla con
