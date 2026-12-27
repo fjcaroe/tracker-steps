@@ -1,1 +1,2 @@
-{'name': 'Packing cambio de productor', 'version': '18.0.1.2.0', 'depends': ['step_packing_operations', 'step_packing_reception_revision', 'step_agriculture_multicompany'], 'data': ['views/producer_change.xml', 'views/receipt_producer.xml', 'views/packed_receipt.xml'], 'post_init_hook': 'post_init_hook', 'license': 'LGPL-3', 'installable': True}
+{'name': 'Packing cambio de productor', 'version': '18.0.1.3.0', 'depends': ['step_packing_operations', 'step_packing_reception_revision', 'step_agriculture_multicompany'], 'data': ['security/ir.model.access.csv', 'views/producer_change.xml', 'views/repack_excel.xml', 'views/receipt_producer.xml', 'views/packed_receipt.xml'], 'post_init_hook': 'post_init_hook', 'license': 'LGPL-3', 'installable': True}
+
