@@ -1,5 +1,34 @@
 # Operación y publicación de Odoo
 
+### T384 — Carga Excel de embarques y despachos de Packing
+
+Packing → Despacho → Importar despachos por Excel recibe la plantilla con
+folios de Packing List, embarque, guía y tarja E. La carga corresponde a la
+empresa emisora activa. El asistente permite resolver los maestros y completar
+datos de logística y programa de ventas vigente. La revisión comprueba folios,
+cajas y kilos reales contra el detalle existente. La confirmación explícita
+crea o reutiliza el embarque validado de la matriz, registra la guía de folio
+externo, ejecuta la salida nativa de inventario y crea el Packing List de la
+sucursal vinculado a esa guía. El reintento de la misma carga conserva los
+registros ya confirmados. Las pruebas de salida se realizan en copias privadas.
+
+Publicado en Desarrollo y Cerro El Plomo el 26-12-2026, versión
+**18.0.1.0.10** de `step_packing_interplant`, commit
+`8f9f8e309f9e3d4bf3b7068afe57ed4db565a20a`, SHA-256 del paquete
+`6699301536d38dcddf53a427aea5244e31cd3fbddedae3b527d81f69f401e5f5`.
+Certificar `reception-excel --interplant-recipient-only` con
+`build_management_release.py` y `manage_management.py`. Las copias frescas
+`management_development_t384_8f9f8e30b` y `management_cerro_t384_8f9f8e30`
+aprobaron cuatro pruebas nativas por destino y la comprobación efectiva del
+menú y formulario. El mismo paquete se publicó con respaldo y exclusión
+compartida. `verify_dispatch_excel_http.py` verificó ambos servicios activos,
+la acción, el formulario y la empresa predeterminada con la sesión de un
+perfil existente; las sesiones se revocaron al finalizar. Respaldos bajo
+`/opt/steps_backups/management_development_20261227T001519Z` y
+`/opt/steps_backups/management_cerro_20261227T002132Z`; evidencia privada en
+`/opt/steps-validation/t384-8f9f8e30` y las etapas citadas.
+
+
 ### T335 — Reforma previsional del Libro de Remuneraciones Electrónico
 
 `step_hr_lre_reform` 18.0.1.0.0 añade la hoja SSP en el contrato nativo y
