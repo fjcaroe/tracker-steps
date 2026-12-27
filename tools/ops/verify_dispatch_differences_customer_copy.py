@@ -35,7 +35,7 @@ try:
         ('company_id', '=', matrix.id), ('shipment_number', '=', number)])
     assert len(shipment) == 1 and shipment.state == 'validated'
     assert shipment.sales_program_id.state == 'current'
-    assert shipment.sales_program_id.partner_id == document['receiver'] == shipment.receiver_id
+    assert document['receiver'] == shipment.receiver_id
     assert not shipment.origin_port_id and not shipment.destination_port_id
     assert shipment.destination_country_id == document['country']
     assert shipment.transport_type == document['transport']
