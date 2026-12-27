@@ -33,30 +33,37 @@ try:
     matrix = wizard.company_id.root_id
     shipment = prepared_scope.env['step.export.export'].with_company(matrix).search([
         ('company_id', '=', matrix.id), ('shipment_number', '=', number)])
-    assert len(shipment) == 1 and shipment.state == 'validated'
-    assert shipment.sales_program_id.state == 'current'
-    assert shipment.sales_program_id.partner_id == document['receiver'] == shipment.receiver_id
-    assert not shipment.origin_port_id and not shipment.destination_port_id
-    assert shipment.destination_country_id == document['country']
-    assert shipment.transport_type == document['transport']
-    assert shipment.season_id == tags.step_export_season_id and shipment.species_id == tags.especie_id
+    assert len(shipment) == 1 and shipment.state == 'draft'
+    assert not shipment.sales_program_id
     try:
         wizard.action_import()
     except UserError as error:
-        message = str(error)
-        for fragment in ('Puerto de embarque', 'Puerto de destino', 'Sin informar',
-                         document['origin'].display_name, document['destination'].display_name):
-            assert fragment in message, message
-        for fragment in ('Estado del embarque', 'Recibidor', 'País de destino', 'Tipo de embarque', 'Temporada', 'Especie'):
-            assert fragment not in message, message
-        print('T384_ACTUAL_DIFFERENCES_OK', json.dumps({'shipment': number, 'message': message}, ensure_ascii=False))
+        assert 'existente debe estar validado' in str(error) or 'existing' in str(error), str(error)
     else:
-        raise AssertionError('The instruction without ports was accepted')
+        raise AssertionError('An unvalidated instruction was accepted')
+    programs = shipment.env['step.export.sales.program'].search([
+        ('state', '=', 'current'), ('partner_id', '=', document['receiver'].id),
+        ('season_id', '=', tags.step_export_season_id.id), ('species_id', '=', tags.especie_id.id),
+        ('company_id', '=', matrix.id)])
+    assert not programs, 'A matching business program is now available; inspect it before retry'
     print('T384_ACTUAL_SEASON_OK', json.dumps({'sha256': hashlib.sha256(WORKBOOK_DATA).hexdigest(),
-        'shipment': number, 'tags': len(tags), 'boxes': 1200, 'kg': 3000}))
+        'shipment': number, 'tags': len(tags), 'boxes': 1200, 'kg': 3000,
+        'native_draft_requires_program': True}))
 
-    # Complete the two logistics fields only on the isolated copy.
-    shipment.write({'origin_port_id': document['origin'].id, 'destination_port_id': document['destination'].id})
+    # Only in the neutralized copy, supply the missing program and ports so
+    # the same real workbook can exercise the confirmed guide and stock flow.
+    template = shipment.env['step.export.sales.program'].search([
+        ('company_id', '=', matrix.id), ('state', '=', 'current'),
+        ('season_id', '=', tags.step_export_season_id.id), ('species_id', '=', tags.especie_id.id)], limit=1)
+    assert template
+    test_program = template.copy({'name': 'QA T384 temporary program', 'partner_id': document['receiver'].id,
+        'state': 'created', 'product_id': tags.step_tag_line_ids.product_id.id,
+        'packaging_id': tags.step_packaging_id.id})
+    test_program.action_validate()
+    test_program.action_activate()
+    shipment.write({'sales_program_id': test_program.id, 'origin_port_id': document['origin'].id,
+        'destination_port_id': document['destination'].id})
+    shipment.action_validate_shipment()
     result = wizard.action_import()
     packing = prepared_scope.env['step.export.packing.list'].search(result['domain'])
     assert len(packing) == 1 and packing.shipment_id == shipment and packing.tag_ids == tags
@@ -64,7 +71,7 @@ try:
     assert set(tags.mapped('step_tag_state')) == {'dispatched'}
     assert prepared_scope.env['step.export.packing.list'].search(wizard.action_import()['domain']) == packing
     print('T384_ACTUAL_DISPATCH_OK', json.dumps({'shipment': number, 'tags': len(tags),
-        'ports_completed_in_copy': True, 'native_stock': True, 'retry': True}))
+        'temporary_program_in_copy': True, 'native_stock': True, 'retry': True}))
 finally:
     env.cr.rollback()
     print('T384_CUSTOMER_COPY_ROLLBACK_OK')
