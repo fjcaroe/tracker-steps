@@ -118,6 +118,31 @@ en el formulario de tarja (Desarrollo 2078/2406 y Cerro 1415/1663). Respaldos
 `/opt/steps_backups/management_cerro_20261227T202353Z`.
 
 
+Tercera entrega T384 (respuesta 12006), publicada el 27-12-2026 en
+Desarrollo y Cerro El Plomo, **18.0.1.0.12**. Si el embarque existente
+no cumple las condiciones de importación, el asistente lista todos los campos
+discrepantes con el valor actual del embarque y el esperado por la carga.
+Incluye estado, recibidor, país, ambos puertos, transporte, especie y temporada.
+Conserva las reglas de validación y la atomicidad del despacho.
+
+Paquete certificado `05d88286300d7f002a3668ba7f04b5a2222ba86e`, SHA-256
+`45adadba8fb17d754c9d11b1b697e942fa448b206f4f4ed24ddc72b7c20a8464`.
+Las copias `MANAGEMENT_QA_DEVELOPMENT_t384d2_05d88286` y
+`MANAGEMENT_QA_CERRO_t384d2_05d88286` aprobaron cinco pruebas cada una,
+incluida la regresión de diferencias simultáneas y corrección/reintento.
+`verify_dispatch_differences_customer_copy.py` probó el Excel original en
+la copia de Cerro, con ambos puertos no informados en el embarque existente.
+Después de completarlos exclusivamente en la copia, aprobó siete tarjas,
+1.200 cajas, 3.000 kg, despacho nativo y reintento; todo revertido.
+Respaldos `/opt/steps_backups/management_development_20261227T212428Z` y
+`/opt/steps_backups/management_cerro_20261227T212803Z`.
+El verificador HTTP confirmó versión, menú y formulario activos en Desarrollo
+(2078/2406) y Cerro (1415/1663). Una comprobación de solo lectura en Cerro
+reprodujo el aviso de ambos puertos con sus valores y dejó la guía intacta.
+Evidencia privada en `/opt/steps-validation/t384-differences-05d88286` y las
+etapas de certificación citadas.
+
+
 ### T335 — Reforma previsional del Libro de Remuneraciones Electrónico
 
 `step_hr_lre_reform` 18.0.1.0.0 añade la hoja SSP en el contrato nativo y
