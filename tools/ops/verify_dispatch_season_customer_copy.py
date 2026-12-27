@@ -38,7 +38,12 @@ try:
     try:
         wizard.action_import()
     except UserError as error:
-        assert 'existente debe estar validado' in str(error) or 'existing' in str(error), str(error)
+        message = str(error)
+        for fragment in ('Estado del embarque', 'Instructivo', 'Validado',
+                         'Puerto de embarque', 'Puerto de destino', 'Sin informar',
+                         document['origin'].display_name, document['destination'].display_name):
+            assert fragment in message, message
+        print('T384_ACTUAL_DIFFERENCES_OK', json.dumps({'shipment': number, 'message': message}, ensure_ascii=False))
     else:
         raise AssertionError('An unvalidated instruction was accepted')
     programs = shipment.env['step.export.sales.program'].search([

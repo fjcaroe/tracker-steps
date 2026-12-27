@@ -178,8 +178,35 @@ class DispatchExcel(models.TransientModel):
         if any(any(d[field] != first[field] for field in ('receiver', 'country', 'origin', 'destination', 'transport')) for d in documents):
             raise UserError(_('Los datos de embarque %s no coinciden entre guías.', number))
         if shipment:
-            if shipment.state != 'validated' or any(shipment[field].id != value if shipment._fields[field].type == 'many2one' else shipment[field] != value for field, value in values.items()):
-                raise UserError(_('El embarque %s existente debe estar validado y coincidir con los datos del Excel.', number))
+            expected = {'state': 'validated', **values}
+            labels = {
+                'state': _('Estado del embarque'), 'receiver_id': _('Recibidor'),
+                'destination_country_id': _('País de destino'), 'origin_port_id': _('Puerto de embarque'),
+                'destination_port_id': _('Puerto de destino'), 'transport_type': _('Tipo de embarque'),
+                'species_id': _('Especie'), 'season_id': _('Temporada'),
+            }
+            differences = []
+            for field, value in expected.items():
+                current = shipment[field]
+                definition = shipment._fields[field]
+                if definition.type == 'many2one':
+                    target = self.env[definition.comodel_name].browse(value)
+                    if current == target:
+                        continue
+                    current_label = current.display_name or _('Sin informar')
+                    expected_label = target.display_name or _('Sin informar')
+                else:
+                    if current == value:
+                        continue
+                    selection = dict(definition._description_selection(shipment.env))
+                    current_label = selection.get(current) or _('Sin informar')
+                    expected_label = selection[value]
+                differences.append(_('%(field)s — Embarque: %(current)s | Carga: %(expected)s',
+                    field=labels[field], current=current_label, expected=expected_label))
+            if differences:
+                raise UserError(_('El embarque %(number)s existente debe estar validado y coincidir con '
+                    'los datos de la carga. Revise las siguientes diferencias:\n%(differences)s',
+                    number=number, differences='\n'.join(differences)))
             return shipment
         domain = [('company_id', '=', matrix.id), ('state', '=', 'current'), ('partner_id', '=', first['receiver'].id),
                   ('season_id', '=', season.id), ('species_id', '=', species.id)]

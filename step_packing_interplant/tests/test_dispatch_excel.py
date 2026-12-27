@@ -100,3 +100,28 @@ class DispatchExcelCase(DispatchCase):
             wizard.action_preview()
         self.assertEqual(tag.step_tag_state, 'validated')
         self.assertFalse(self.env['step.dispatch.guide'].search([('external_folio', '=', row[3])]))
+
+    def test_excel_reports_all_existing_shipment_differences(self):
+        self._setup_wizard()
+        tag = self.tag('QA384-excel-differences')
+        row = self._first_row(tag, 'QA384-PL-DIFF', self.shipment.shipment_number, 'QA384-G-DIFF')
+        wizard = self.env['step.packing.dispatch.excel'].create({'file': b64encode(self._xlsx([row])),
+            'filename': 'qa.xlsx', 'destination_address': 'QA airport'})
+        wizard.action_preview()
+        self.shipment.write({'state': 'draft', 'origin_port_id': False,
+                             'destination_port_id': False, 'transport_type': 'sea'})
+        with self.assertRaises(UserError) as caught:
+            wizard.action_import()
+        message = str(caught.exception)
+        for fragment in ('Estado del embarque', 'Instructivo', 'Validado', 'Puerto de embarque',
+                         'Puerto de destino', self.origin.display_name, self.destination.display_name,
+                         'Sin informar', 'Tipo de embarque', 'Marítimo', 'Aéreo'):
+            self.assertIn(fragment, message)
+        self.assertNotIn('Temporada', message)
+        self.assertNotIn('Especie', message)
+        self.assertEqual(tag.step_tag_state, 'validated')
+        self.assertFalse(self.env['step.dispatch.guide'].search([('external_folio', '=', row[3])]))
+        self.shipment.write({'state': 'validated', 'origin_port_id': self.origin.id,
+                             'destination_port_id': self.destination.id, 'transport_type': 'air'})
+        result = wizard.action_import()
+        self.assertEqual(self.env['step.export.packing.list'].search(result['domain']).tag_ids, tag)
