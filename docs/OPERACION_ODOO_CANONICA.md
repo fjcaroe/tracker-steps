@@ -93,6 +93,31 @@ perfil existente; las sesiones se revocaron al finalizar. Respaldos bajo
 `/opt/steps-validation/t384-8f9f8e30` y las etapas citadas.
 
 
+Segunda entrega T384 (respuesta 12003), publicada en Desarrollo y Cerro El
+Plomo el 27-12-2026, **18.0.1.0.11**. El formulario nativo de tarja muestra
+Temporada mediante su maestro de exportación. La migración versionada de
+Cerro y de su copia privada completa las temporadas vacías con el maestro
+existente T2627. Se completaron 636 tarjas y se verificaron 1.582 de 1.582
+con T2627. No se modificaron las existencias ni se reasignaron temporadas
+existentes. Desarrollo recibe el formulario y conserva sus temporadas.
+
+Paquete certificado `64d0978b31458c638a90905b4173708cf23737d3`, SHA-256
+`8bb0d650ec11efebba6a27076d8c90dd4a17477fe68abf8c81719a693f59f208`.
+Las copias `MANAGEMENT_QA_DEVELOPMENT_t384s_64d0978b` y
+`MANAGEMENT_QA_CERRO_t384s_64d0978b` aprobaron cuatro pruebas cada una.
+El archivo reportado pasó la comprobación de temporada (siete tarjas,
+1.200 cajas, 3.000 kg). Se verificó el despacho y reintento nativo en la copia
+Cerro con un programa de prueba y el instructivo validado; todas las
+operaciones se revirtieron. La importación productiva permanece pendiente
+de completar y validar el instructivo con un programa de ventas vigente
+asociado al recibidor. Evidencia privada en
+`/opt/steps-validation/t384-season-64d0978b/real-verification.log`.
+El verificador HTTP confirmó la versión, el menú, el asistente y la temporada
+en el formulario de tarja (Desarrollo 2078/2406 y Cerro 1415/1663). Respaldos
+`/opt/steps_backups/management_development_20261227T202021Z` y
+`/opt/steps_backups/management_cerro_20261227T202353Z`.
+
+
 ### T335 — Reforma previsional del Libro de Remuneraciones Electrónico
 
 `step_hr_lre_reform` 18.0.1.0.0 añade la hoja SSP en el contrato nativo y
