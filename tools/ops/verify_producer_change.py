@@ -98,27 +98,94 @@ try:
             contents = (case_path / 'plan.xlsx').read_bytes()
             company = env['res.company'].browse(case_data['company'])
             scoped = scoped_business_environment(env, company=company)
-            # A correction type listed in the customer workbook does not
-            # exist in the branch yet. Simulate the explicit master selection
-            # in this isolated copy only, using the existing line and partner.
-            process = scoped['step.packing.process.type'].create({
-                'name': case_data['test_process'], 'step_category': 'correction',
-                'company_id': company.id})
-            wizard = scoped['step.packing.repack.excel'].create({
-                'file': base64.b64encode(contents), 'filename': 'case.xlsx',
-                'process_type_id': process.id, 'packing_partner_id': case_data['partner'],
-                'packing_line_id': case_data['line']})
             groups = read_groups(contents)
             expected = sum(tag['attributes'][19] for group in groups.values() for tag in group['targets'].values())
-            wizard.action_preview()
-            imported = scoped['step.packing.repack'].browse(wizard.action_import()['res_id'])
-            source_kg = sum(imported.source_tag_ids.mapped('step_actual_kg'))
-            imported.action_validate()
-            assert imported.state == 'done' and sum(imported.target_tag_ids.mapped('step_actual_boxes')) == expected
-            assert sum(imported.target_tag_ids.mapped('step_actual_kg')) == source_kg
-            assert all(tag.step_tag_state == 'repalletized' for tag in imported.source_tag_ids)
-            assert wizard.action_import()['res_id'] == imported.id
-            print('T385_REAL_WORKBOOK_OK', len(imported.source_tag_ids), expected, source_kg)
+            repacks = scoped['step.packing.repack']
+            existing = repacks.search([('company_id', '=', company.id), ('excel_folio', 'in', list(groups))])
+            if existing and len(existing) == len(groups) and all(row.state == 'done' for row in existing):
+                # Revisions run against fresh copies that may already contain
+                # the customer's completed first import. Keep its folio and
+                # historical distribution and use its current available output
+                # for the new partial-stock walkthrough.
+                imported = existing
+                assert sum(imported.line_ids.mapped('excel_target_boxes')) == expected
+                source_kg = sum(imported.line_ids.mapped('kilos'))
+                print('T385_REAL_WORKBOOK_PREVIOUSLY_VALIDATED', len(imported.source_tag_ids), expected, source_kg)
+            else:
+                assert not existing, 'The real workbook has a draft; preserve it and review its available stock first.'
+                # Resolve the explicit correction master in an isolated copy.
+                process = scoped['step.packing.process.type'].search([
+                    ('name', '=', case_data['test_process']), ('step_category', '=', 'correction'),
+                    ('company_id', 'in', [False, company.id])], limit=1)
+                if not process:
+                    process = scoped['step.packing.process.type'].create({
+                        'name': case_data['test_process'], 'step_category': 'correction', 'company_id': company.id})
+                wizard = scoped['step.packing.repack.excel'].create({
+                    'file': base64.b64encode(contents), 'filename': 'case.xlsx',
+                    'process_type_id': process.id, 'packing_partner_id': case_data['partner'],
+                    'packing_line_id': case_data['line']})
+                wizard.action_preview()
+                imported = repacks.browse(wizard.action_import()['res_id'])
+                source_kg = sum(imported.source_tag_ids.mapped('step_actual_kg'))
+                imported.action_validate()
+                assert imported.state == 'done' and sum(imported.target_tag_ids.mapped('step_actual_boxes')) == expected
+                assert sum(imported.target_tag_ids.mapped('step_actual_kg')) == source_kg
+                assert all(tag.step_tag_state == 'repalletized' for tag in imported.source_tag_ids)
+                assert wizard.action_import()['res_id'] == imported.id
+                print('T385_REAL_WORKBOOK_OK', len(imported.source_tag_ids), expected, source_kg)
+            if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 4, 0):
+                from io import BytesIO
+                from openpyxl import Workbook
+                from odoo.exceptions import UserError
+                from odoo.addons.step_packing_producer_change.models.repack_excel_reader import HEADERS
+                source = imported.target_tag_ids.filtered(lambda tag: tag.step_tag_state == 'validated'
+                    and tag.step_actual_boxes >= 2 and not tag.step_reserved_ids and not tag.step_export_shipment_ids
+                    and not tag.step_guide_ids)[:1]
+                assert source, 'The customer workbook has no available validated output to exercise partial repalletizing.'
+                origin = imported.filtered(lambda rec: source in rec.target_tag_ids)[:1]
+                original = origin.line_ids.read(['quantity', 'boxes', 'kilos', 'source_package_id', 'target_package_id'])
+                boxes, kilos, name = source.step_actual_boxes, source.step_actual_kg, source.name
+
+                def partial_wizard(suffix, amount, weight):
+                    book = Workbook()
+                    sheet = book.active
+                    sheet.append(list(HEADERS))
+                    sheet.append([f'QA-T385-{origin.id}-{suffix}', origin.date, origin.process_type_id.name,
+                        origin.packing_partner_id.name, origin.packing_line_id.name, name, source.step_tag_kind,
+                        None, None, None, None, amount, weight, f'QA-T385-{source.id}-{suffix}',
+                        source.step_tag_kind, None, None, None, None, amount, weight])
+                    stream = BytesIO()
+                    book.save(stream)
+                    book.close()
+                    return scoped['step.packing.repack.excel'].create({
+                        'file': base64.b64encode(stream.getvalue()), 'filename': 'partial.xlsx',
+                        'process_type_id': origin.process_type_id.id, 'packing_partner_id': origin.packing_partner_id.id,
+                        'packing_line_id': origin.packing_line_id.id})
+
+                first = partial_wizard('A', boxes / 2, kilos / 2)
+                first.action_preview()
+                assert 'saldo previsto' in first.preview
+                first_repack = repacks.browse(first.action_import()['res_id'])
+                first_repack.action_validate()
+                assert source.name == name and source.step_tag_state == 'validated'
+                assert source.step_actual_boxes == boxes / 2 and source.step_actual_kg == kilos / 2
+                assert first_repack.target_tag_ids.step_actual_boxes == boxes / 2
+                assert first_repack.target_tag_ids.step_actual_kg == kilos / 2
+                assert first.action_import()['res_id'] == first_repack.id
+                try:
+                    partial_wizard('OVER', boxes, kilos).action_preview()
+                except UserError:
+                    pass
+                else:
+                    raise AssertionError('Overdraw of existing real stock accepted')
+                second = partial_wizard('B', boxes / 2, kilos / 2)
+                second_repack = repacks.browse(second.action_import()['res_id'])
+                second_repack.action_validate()
+                assert source.step_tag_state == 'repalletized' and not sum(source.quant_ids.mapped('quantity'))
+                assert sum((first_repack | second_repack).target_tag_ids.mapped('step_actual_kg')) == kilos
+                assert origin.state == 'done' and origin.line_ids.read(['quantity', 'boxes', 'kilos',
+                    'source_package_id', 'target_package_id']) == original
+                print('T385_REAL_PARTIAL_WORKBOOK_OK', boxes, kilos, 'first_balance', boxes / 2, kilos / 2)
         print('T385_REPACK_EXCEL_FORM_OK', menu.id, menu.action.id)
     if '/steps-validation/' in ROOT:
         # The private test HTTP service has stopped before this rollback probe.
