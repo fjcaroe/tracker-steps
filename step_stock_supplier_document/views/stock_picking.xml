@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_picking_form_supplier_document" model="ir.ui.view">
+        <field name="name">stock.picking.form.supplier.document</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/group/group/field[@name='origin']" position="after">
+                <field name="step_supplier_document" invisible="picking_type_code == 'outgoing'"
+                       readonly="state == 'cancel'"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>
