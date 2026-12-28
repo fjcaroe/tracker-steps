@@ -1,5 +1,27 @@
 # Operación y publicación de Odoo
 
+### T387 — Documento proveedor en formulario de bodega
+
+`step_stock_supplier_document` 18.0.1.0.0 agrega **Documento proveedor**,
+un campo opcional del traslado nativo para registrar el número de la guía o
+factura del proveedor. Se ubica después de Documento origen en las entradas
+y los traslados internos, admite ceros iniciales y conserva el folio fiscal,
+la referencia de origen y los movimientos de stock. No se copia a otra
+operación al duplicar el traslado; permite registrar el documento incluso
+cuando la operación ya fue realizada, salvo que esté cancelada.
+
+Publicado únicamente en Desarrollo el 28-12-2026, commit
+`0695395ce6d2b83cb85cf6786910dce504bed64f`, SHA-256
+`0b0c85bd44500222ab47f322d3a4b3a0a8461067787421970a2dbfd2488a3ceb`.
+Dos pruebas Odoo y comprobación HTTP nativa en copia fresca: menú Inventario
+y Bandejas prestadas, formulario del ejemplo BD1/INT/00012, guardado y recarga
+del folio de un borrador aislado. Se verificó el formulario y el registro
+efectivos después de publicar; el traslado original sigue preparado y sin
+folio de proveedor informado. Sesiones temporales revocadas.
+
+Gestor `tools/ops/release_stock_supplier_document.py`, evidencia y respaldo
+privados en `/srv/odoo-data/managed-ticket-artifacts/t387-stock-supplier-document/nursery-dev_sd0695395c`.
+
 ### T385 — Importación Excel de repaletizado de Packing
 
 Packing → Proceso → Importar repaletizado por Excel valida la plantilla de
