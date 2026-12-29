@@ -1,5 +1,44 @@
 # Operación y publicación de Odoo
 
+### T388 — Libro de Existencias por producto
+
+Inventario → Reportes → Libro de Existencias permite seleccionar varias
+categorías, productos, bodegas y ubicaciones con sus sububicaciones, un rango
+de fechas y la empresa activa. Genera PDF y Excel con saldo inicial,
+movimientos, cantidades, valores, costo de entrada y promedio histórico.
+La valorización concilia con las capas nativas de Odoo por empresa; las fechas
+de las capas son las de creación y los traslados internos se valorizan al
+promedio histórico de la empresa. Los ajustes sin cantidad se distribuyen
+por las existencias positivas a la fecha. Cuando no tienen ubicación
+atribuible se conservan en el total de empresa. Los saldos por ubicación son
+la distribución histórica de la valorización nativa. La operación requiere
+el grupo nativo responsable de inventario y no crea movimientos contables ni de stock.
+
+En Desarrollo se agregó además Operación de vivero → Bandejas → Libro de
+Existencias, limitado al marcador nativo de bandejas retornables del producto.
+Cerro conserva únicamente el módulo principal porque no tiene instalado
+Operación de vivero.
+
+Publicado en Desarrollo y Cerro El Plomo el 28-12-2026 (Santiago), versión
+**18.0.1.0.0**, commit certificado
+`180f695abe673afc9aeb853326952f804e52a102`.
+SHA-256 de `step_stock_inventory_ledger`
+`64695c1d03d4fb00e378077ec0ba7afea6608d23857a38fde403c99f373ec5fc`.
+Puente `step_nursery_inventory_ledger`, exclusivamente Desarrollo,
+`026d7b8d89c42fc346dc976cbf14b4c4fe79a17535427a2d3fc316302bfde421`.
+
+`tools/ops/release_inventory_ledger.py` certificó cuatro pruebas en cada
+copia reciente, incluida la entrada, traslado interno, salida, ajuste de
+valoración, saldo inicial y exportaciones. Se verificaron los menús, la
+acción, el formulario, y la descarga PDF y Excel con perfiles existentes en
+las copias y destinos publicados. El ejemplo Urea de Desarrollo (del
+01-11 al 22-12-2026) concilia 3.700 kg y CLP 3.700.000 tanto en la empresa
+como en BD1/Stock. Se conservan evidencias y respaldos bajo
+`/srv/odoo-data/managed-ticket-artifacts/t388-inventory-ledger`, etapas
+`nursery-dev_ld180f695a/publish-20261229T003255Z` y
+`nursery-dev_lc180f695a/publish-20261229T003530Z`.
+
+
 ### T387 — Documento proveedor en formulario de bodega
 
 `step_stock_supplier_document` 18.0.1.0.0 agrega **Documento proveedor**,
