@@ -140,8 +140,8 @@ try:
                 commercial_fields = ['state', 'step_fruit_state', 'step_fruit_tag_ids', 'amount_total', 'order_line']
                 before = purchase.read(commercial_fields)
                 source_before = [source_rows(order) for order in purchase]
-                original_moves = receipt.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
-                original_rows = receipt.fruit_tag_line_ids.read(['package_id', 'product_id', 'kilos', 'box_count'])
+                original_moves = receipt.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
+                original_rows = receipt.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'kilos', 'box_count'])
                 lines.selected = True
                 wizard.write({'product_id': case['product'], 'packaging_id': case['packaging'],
                               'reason': 'QA393 conversión en copia privada'})
@@ -152,8 +152,8 @@ try:
                 assert abs(sum(new.fruit_tag_line_ids.mapped('kilos')) - case['kilos']) < 0.001
                 assert purchase.read(commercial_fields) == before
                 assert [source_rows(order) for order in purchase] == source_before
-                assert receipt.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id']) == original_moves
-                assert receipt.fruit_tag_line_ids.read(['package_id', 'product_id', 'kilos', 'box_count']) == original_rows
+                assert receipt.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id']) == original_moves
+                assert receipt.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'kilos', 'box_count']) == original_rows
                 reader = review['step.external.packing.process.import'].new({})
                 for tag in new.fruit_tag_line_ids.package_id:
                     row = dict(number=1, tag=tag.name, guide=new.fruit_guide_number, species=tag.especie_id.name,

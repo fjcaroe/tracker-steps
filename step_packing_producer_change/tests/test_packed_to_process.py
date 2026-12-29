@@ -42,8 +42,8 @@ class TestPackedToProcess(TransactionCase):
         reception.action_prepare_fruit_stock()
         reception.button_validate()
         self.assertEqual(reception.state, 'done')
-        old_rows = reception.fruit_tag_line_ids.read(['package_id', 'product_id', 'box_count', 'kilos'])
-        old_moves = reception.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
+        old_rows = reception.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'box_count', 'kilos'])
+        old_moves = reception.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
         self.assertTrue(etree.fromstring(reception.get_view(view_type='form')['arch']).xpath(
             '//button[@name="action_step_convert_packed"]'))
         action = reception.action_step_convert_packed()
@@ -74,8 +74,8 @@ class TestPackedToProcess(TransactionCase):
         self.assertFalse(original.quant_ids.filtered('quantity'))
         self.assertEqual(original.step_tag_state, 'repalletized')
         self.assertEqual(untouched.quant_ids.filtered('quantity').quantity, 80)
-        self.assertEqual(reception.fruit_tag_line_ids.read(['package_id', 'product_id', 'box_count', 'kilos']), old_rows)
-        self.assertEqual(reception.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id']), old_moves)
+        self.assertEqual(reception.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'box_count', 'kilos']), old_rows)
+        self.assertEqual(reception.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id']), old_moves)
         with self.assertRaises(UserError):
             stale.action_apply()
         reader = self.env['step.producer.advance.prepare'].new({
