@@ -72,6 +72,20 @@ class TestPackedReceiptCorrection(TransactionCase):
         clear.write({'date_done': False, 'reason': 'QA390 fecha vacía'})
         with self.assertRaises(ValidationError):
             clear.action_apply()
+        # An older receipt may have no packaging on its stored tag row.
+        # It can still open the wizard and correct its header dates.
+        row = picking.fruit_tag_line_ids
+        row.flush_recordset(['packaging_id'])
+        self.env.cr.execute('UPDATE step_packing_picking_tag_line SET packaging_id=NULL WHERE id=%s', [row.id])
+        row.invalidate_recordset(['packaging_id'], flush=False)
+        legacy = wizard_model.browse(picking.action_step_correct_packed_receipt()['res_id'])
+        self.assertFalse(legacy.line_ids.packaging_id)
+        legacy.write({'scheduled_date': new_planned - timedelta(hours=1), 'reason': 'QA390 fecha antigua sin embalaje'})
+        legacy.action_apply()
+        self.assertEqual(picking.scheduled_date, new_planned - timedelta(hours=1))
+        self.assertFalse(row.packaging_id)
+        self.env.cr.execute('UPDATE step_packing_picking_tag_line SET packaging_id=%s WHERE id=%s', [packaging.id, row.id])
+        row.invalidate_recordset(['packaging_id'], flush=False)
         correction = wizard_model.browse(picking.action_step_correct_packed_receipt()['res_id'])
         stale = wizard_model.browse(picking.action_step_correct_packed_receipt()['res_id'])
         correction.write({'producer_id': corrected.id, 'fundo_id': corrected_farm.id,

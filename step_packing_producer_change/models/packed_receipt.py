@@ -240,13 +240,13 @@ class PackedReceiptCorrection(models.TransientModel):
     def _write_receipt_dates(self):
         receipt = self.picking_id
         receipt._check_packed_correction()
-        receipt.flush_recordset(['scheduled_date', 'date_done'])
+        receipt.flush_recordset(['scheduled_date', 'date_done', 'write_uid', 'write_date'])
         # The native scheduled-date inverse refuses completed transfers and
         # propagates dates to moves. This correction is limited to the header.
         self.env.cr.execute(
-            'UPDATE stock_picking SET scheduled_date=%s, date_done=%s WHERE id=%s',
-            [self.scheduled_date or None, self.date_done or None, receipt.id])
-        receipt.invalidate_recordset(['scheduled_date', 'date_done'], flush=False)
+            'UPDATE stock_picking SET scheduled_date=%s, date_done=%s, write_uid=%s, write_date=%s WHERE id=%s',
+            [self.scheduled_date or None, self.date_done or None, self.env.uid, fields.Datetime.now(), receipt.id])
+        receipt.invalidate_recordset(['scheduled_date', 'date_done', 'write_uid', 'write_date'], flush=False)
         receipt.modified(['scheduled_date', 'date_done'])
 
     def action_apply(self):
@@ -286,7 +286,7 @@ class PackedReceiptCorrection(models.TransientModel):
                 raise UserError(_('Indique al menos un cambio en la recepción o sus tarjas.'))
             affected = self.line_ids if dates_changed else edits
             plans = [(edit, self._plan(edit, history.filtered(lambda line: edit.receipt_line_id.package_id in
-                      (line.package_id | line.result_package_id)))) for edit in affected]
+                      (line.package_id | line.result_package_id)))) for edit in edits]
             drafts = self._affected_drafts(affected.receipt_line_id.package_id)
             previous = (receipt.partner_id.display_name, receipt.fruit_fundo_id.display_name, receipt.fruit_guide_number or '')
             if header_changed:
@@ -294,8 +294,6 @@ class PackedReceiptCorrection(models.TransientModel):
             if dates_changed:
                 self._write_receipt_dates()
             for edit, (detail, quant, owner, amount) in plans:
-                if edit not in edits:
-                    continue
                 row, product = edit.receipt_line_id, edit.product_id
                 lot = self._replace_stock(row, quant, owner, product, amount)
                 detail._check_open_ot()
@@ -336,4 +334,6 @@ class PackedReceiptCorrectionLine(models.TransientModel):
     producer_id = fields.Many2one(related='wizard_id.producer_id')
     fundo_id = fields.Many2one('step.fundo', string='Fundo', required=True)
     product_id = fields.Many2one('product.product', string='Producto', required=True)
-    packaging_id = fields.Many2one('product.packaging', string='Embalaje', required=True)
+    # Historical receipts can lack a packaging master. The material correction
+    # still validates the chosen packaging in _plan; date-only edits need none.
+    packaging_id = fields.Many2one('product.packaging', string='Embalaje')
