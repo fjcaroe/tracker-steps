@@ -281,7 +281,9 @@ class StockInventoryLedger(models.TransientModel):
 
     def action_pdf(self):
         self.ensure_one()
-        return self.env.ref("step_stock_inventory_ledger.action_inventory_ledger_pdf").report_action(self)
+        self._selection()
+        report = self.env.ref("step_stock_inventory_ledger.action_inventory_ledger_pdf")
+        return report.with_context(allowed_company_ids=self.env.company.ids).report_action(self)
 
     def _xlsx(self):
         self.ensure_one()
@@ -339,5 +341,6 @@ class StockInventoryLedger(models.TransientModel):
         self.ensure_one()
         self.write({"file_data": base64.b64encode(self._xlsx()), "file_name": "Libro_de_existencias.xlsx"})
         return {"type": "ir.actions.act_url",
-                "url": f"/web/content/{self._name}/{self.id}/file_data/{self.file_name}?download=true",
+                "url": (f"/web/content/{self._name}/{self.id}/file_data/{self.file_name}"
+                        "?download=true&mimetype=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
                 "target": "self"}

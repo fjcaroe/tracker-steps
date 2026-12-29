@@ -8,6 +8,7 @@ import pwd
 import signal
 import subprocess
 import time
+import urllib.parse
 import urllib.request
 from xml.etree import ElementTree
 from zipfile import ZipFile
@@ -194,7 +195,9 @@ env.cr.rollback()
             assert math.isclose(excel_value, session["native_value"], abs_tol=1e-6)
         pdf_action = call("action_pdf", [[wizard_id]])
         assert pdf_action["report_name"] == REPORT
-        pdf = request(f"/report/pdf/{REPORT}/{wizard_id}", binary=True)
+        assert pdf_action["context"]["allowed_company_ids"] == [session["company"]]
+        query = urllib.parse.urlencode({"context": json.dumps(pdf_action["context"])})
+        pdf = request(f"/report/pdf/{REPORT}/{wizard_id}?{query}", binary=True)
         assert pdf.startswith(b"%PDF") and len(pdf) > 1000
         (stage / "ledger.xlsx").write_bytes(excel)
         (stage / "ledger.pdf").write_bytes(pdf)
