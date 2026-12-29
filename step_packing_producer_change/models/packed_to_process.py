@@ -285,7 +285,7 @@ class PackedToProcess(models.TransientModel):
             stock.in_date = received
             target.action_step_validate_tag()
         body = Markup('<p>%s</p><p>%s</p>') % (
-            _('Conversión E a C: %(source)s → %(target)s.', source=original.name, target=receipt.name),
+            _('Conversión E a C: %(original)s → %(receipt)s.', original=original.name, receipt=receipt.name),
             _('Motivo: %s') % self.reason.strip())
         for picking in original | receipt:
             self.env['mail.message'].create({'model': picking._name, 'res_id': picking.id,
