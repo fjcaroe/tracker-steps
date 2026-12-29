@@ -1,5 +1,36 @@
 # Operación y publicación de Odoo
 
+### T390 — Fechas en la corrección de recepciones embaladas
+
+Packing → Recepciones → Fruta embalada → Corregir recepción muestra la
+Fecha prevista y la Fecha efectiva nativas, precargadas y editables. El
+responsable de Inventario con permiso de modificación de Packing puede
+corregir las fechas de cabecera con motivo y auditoría. Se conservan los
+movimientos, fechas de inventario, quants y valoración histórica. Una
+recepción antigua sin embalaje admite corregir solo las fechas. Los cambios
+de producto/embalaje siguen exigiendo sus maestros. Un anticipo en borrador
+se regenera con su lista y período originales; si las fechas salen de ese
+período, se cancela y prepara de nuevo de forma explícita. Las proformas
+que no admiten regeneración conservan el bloqueo de corrección.
+
+Publicado el 29-12-2026 en Desarrollo y Cerro El Plomo, módulo
+**18.0.1.4.1** `step_packing_producer_change`, commit certificado
+`4e879b2e48d7cb2579b953d2a2834d757d92b613`, SHA-256 de paquete
+`2cd75ca9ae0989f8dea1037648693b7c995b56d2a5ea6c4c1665e2ccdc5ce059`.
+Paquete `producer-change` con `build_management_release.py` y
+`manage_management.py`. Las copias frescas
+`MANAGEMENT_QA_DEVELOPMENT_t390_4e879b2e` y
+`MANAGEMENT_QA_CERRO_t390_4e879b2e` aprobaron 25 pruebas por destino,
+formulario y menú nativos. La prueba privada de Cerro cambió ambas fechas
+en una recepción real elegible, comprobó los movimientos y saldos y
+revirtió la prueba. El ejemplo del adjunto conservó el bloqueo de su
+proforma vinculada. Respaldos
+`/opt/steps_backups/management_development_20261229T133604Z` y
+`/opt/steps_backups/management_cerro_20261229T133838Z`. Evidencia en
+`/opt/steps-validation/management_development_t390_4e879b2e` y
+`/opt/steps-validation/management_cerro_t390_4e879b2e`.
+
+
 ### T389 — Resumen histórico de procesos en el panel de Packing
 
 Las tarjetas Kilos procesados y Kilos exportación packing consultan los
