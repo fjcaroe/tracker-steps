@@ -167,7 +167,9 @@ class DashboardCase(TransactionCase):
         self.assertEqual([result['kpis'][k] for k in ('received_kg','processed_kg','stock_input_kg','export_kg','stock_export_kg')],[100,100,0,80,80])
         self.assertEqual(result['kpis']['packing_export_kg'], 80)
         self.assertEqual(result['kpis']['received_export_kg'], 0)
-        self.assertEqual(result['actions']['packing_export_kg']['domain'], [('id', 'in', export.ids)])
+        self.assertEqual(result['actions']['packing_export_kg']['domain'], [('id', 'in', ot.ids)])
+        self.assertEqual(result['actions']['processed_kg']['domain'], [('id', 'in', ot.ids)])
+        self.assertEqual(result['actions']['packing_export_kg']['res_model'], 'step.packing.production')
         row = result['recent_productions'][0]
         self.assertEqual((row['species'], row['variety']), (self.species.display_name, self.variety.display_name))
         self.assertEqual((row['input_kg'], row['export_kg'], row['loss_kg']), (100, 80, 20))
@@ -189,6 +191,31 @@ class DashboardCase(TransactionCase):
         self.assertEqual(self.panel(date_from='2001-06-10',date_to='2001-06-19')['kpis']['shipped_kg'],0)
         export.step_tag_state = 'liquidated'
         self.assertEqual(self.panel()['kpis']['shipped_kg'],80)
+
+    def test_processing_totals_follow_order_history_not_current_package_balance(self):
+        incoming = self.tag(100, state='processed')
+        output = self.tag(80, 'E')
+        ot = self.env['step.packing.production'].create({
+            'date': '2001-06-15', 'fruit_species_id': self.species.id,
+            'step_packing_input_tag_ids': [Command.set(incoming.ids)],
+            'step_packing_output_tag_ids': [Command.set(output.ids)],
+        })
+        ot.state = 'closed'
+        if 'excel_initial_kilos' in output.step_tag_line_ids._fields:
+            # Simulate the residual detail persisted by partial repacking.
+            # The native production balance retains the original 80 kg.
+            from odoo.addons.step_packing_producer_change.models.repack_excel import IMPORT
+            line = output.step_tag_line_ids
+            output.with_context(_repack_excel=IMPORT)._excel_reduce_balance({
+                line.id: (line.quantity / 2, line.boxes / 2, line.kilos / 2)})
+            self.assertEqual(output.step_actual_kg, 40)
+        result = self.panel()
+        self.assertEqual(result['kpis']['processed_kg'], ot.step_packing_input_kg)
+        self.assertEqual(result['kpis']['packing_export_kg'], 80)
+        for key in ('processed_kg', 'packing_export_kg'):
+            self.assertEqual(result['actions'][key]['res_model'], 'step.packing.production')
+            self.assertEqual(result['actions'][key]['domain'], [('id', 'in', ot.ids)])
+        self.assertEqual(self.panel(date_from='2001-06-16')['kpis']['packing_export_kg'], 0)
 
     def test_packed_receipt_kilos_use_validated_receipt_and_its_own_date(self):
         self.company.step_fruit_inventory_enabled = True

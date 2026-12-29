@@ -20,17 +20,21 @@ try:
     result = scoped['step.packing.order'].get_dashboard_data('month')
     assert result['company_name'] == scoped.company.display_name
     assert len(result['actions']) == 9
-    packing_ids = set(result['actions']['packing_export_kg']['domain'][0][2])
+    packing_orders = scoped['step.packing.production'].search(result['actions']['packing_export_kg']['domain'])
+    packing_ids = set(packing_orders.step_packing_output_tag_ids.filtered(
+        lambda t: t.step_packing_result == 'export').ids)
     received_ids = set(result['actions']['received_export_kg']['domain'][0][2])
     assert packing_ids.isdisjoint(received_ids)
     for row in result['recent_productions']:
         production = scoped['step.packing.production'].browse(row['id'])
         assert row['variety'] == (production.fruit_variety_id.display_name or '')
         assert row['export_percent'] == (row['export_kg'] / row['input_kg'] * 100 if row['input_kg'] > 0 else None)
+    order_fields = {'processed_kg': 'step_packing_input_kg',
+                    'packing_export_kg': 'step_packing_export_kg'}
     for key, action in result['actions'].items():
         records = scoped[action['res_model']].search(action['domain'])
         assert all(not row.company_id or row.company_id == scoped.company for row in records)
-        expected = len(records) if key == 'open_productions' else sum(records.mapped('step_actual_kg'))
+        expected = len(records) if key == 'open_productions' else sum(records.mapped(order_fields.get(key, 'step_actual_kg')))
         assert abs(result['kpis'][key] - expected) < 0.000001
     branches = env['res.company'].search([('id', 'child_of', scoped.company.id)])
     active_branches = env['stock.quant.package'].search([
@@ -43,13 +47,28 @@ try:
         for key, action in data['actions'].items():
             records = branch[action['res_model']].search(action['domain'])
             assert all(not record.company_id or record.company_id == company for record in records)
-            expected = len(records) if key == 'open_productions' else sum(records.mapped('step_actual_kg'))
+            expected = len(records) if key == 'open_productions' else sum(records.mapped(order_fields.get(key, 'step_actual_kg')))
             assert abs(data['kpis'][key] - expected) < 0.000001
         branch_results.append({'company': company.id, 'kpis': data['kpis']})
+    t389 = None
+    if 'cerro' in env.cr.dbname.lower():
+        company = env['res.company'].browse(41).exists()
+        if company:
+            branch = scoped_business_environment(env, company=company)
+            data = branch['step.packing.order'].get_dashboard_data(
+                period='custom', date_from='2026-09-01', date_to='2027-08-31')
+            orders = branch['step.packing.production'].search([
+                ('company_id', '=', company.id), ('date', '>=', '2026-09-01'),
+                ('date', '<=', '2027-08-31'), ('state', 'in', ['closed','costed','accounted'])])
+            for key, field in order_fields.items():
+                assert abs(data['kpis'][key] - sum(orders.mapped(field))) < 0.000001
+                assert set(data['actions'][key]['domain'][0][2]) == set(orders.ids)
+            t389 = {'company': company.id, 'processed_kg': data['kpis']['processed_kg'],
+                    'packing_export_kg': data['kpis']['packing_export_kg'], 'orders': len(orders)}
     assets = env['ir.asset']._get_asset_paths('web.assets_backend', {})
     assert any('step_packing_dashboard/static/src/dashboard.js' in str(asset) for asset in assets)
     print('MANAGEMENT_REGISTRY_OK '+json.dumps({'ticket':272,'versions':EXPECTED,'native_menu_and_forms':True,
         'existing_profile':scoped.uid,'company':scoped.company.id,'drilldowns':True,
-        'filters':result['filters'],'kpis':result['kpis'],'branches':branch_results,'writes':False},default=str))
+        'filters':result['filters'],'kpis':result['kpis'],'branches':branch_results,'t389':t389,'writes':False},default=str))
 finally:
     env.cr.rollback()

@@ -9,9 +9,9 @@ patch(StepPackingDashboard.prototype, {
         this.dashboardKpis = [
             ["open_productions", "Órdenes de trabajo abiertas", "Creadas o validadas · fecha de proceso"],
             ["received_kg", "Kilos a proceso recibidos", "Tarjas C · fecha de recepción"],
-            ["processed_kg", "Kilos procesados", "Tarjas C consumidas · fecha de proceso"],
+            ["processed_kg", "Kilos procesados", "OT cerradas · kilos a proceso"],
             ["stock_input_kg", "Stock kilos a proceso", "Tarjas C validadas · ingresadas en el período"],
-            ["packing_export_kg", "Kilos exportación packing", "Tarjas E · fecha de proceso"],
+            ["packing_export_kg", "Kilos exportación packing", "OT cerradas · kilos exportación"],
             ["received_export_kg", "Kilos exportación recibidos", "Fruta embalada · fecha de recepción"],
             ["shipped_kg", "Kilos embarcados", "Tarjas E despachadas · fecha de salida"],
             ["stock_export_kg", "Stock kilos exportación", "Tarjas E validadas · producidas en el período"],

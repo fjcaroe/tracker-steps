@@ -152,13 +152,9 @@ class PackingDashboard(models.Model):
         received = roots.filtered(lambda t: t.step_tag_kind == 'C')
         exported = roots.filtered(lambda t: t.step_tag_kind == 'E')
         export_roots = tags.filtered(lambda t: t.step_tag_kind == 'E' and t.id not in parents and selected_tag(t))
-        packing_exports = export_roots.filtered(lambda t: selected_day(production_days.get(t.id)))
         received_exports = export_roots.filtered(
             lambda t: t.id not in production_days and selected_day(packed_receipt_days.get(t.id)))
-        process_tags = selected_productions.filtered(
-            lambda p: p.state in ('closed', 'costed', 'accounted')).step_packing_input_tag_ids
-        processed = (tags & process_tags).filtered(lambda t: t.step_tag_kind == 'C'
-            and t.step_tag_state == 'processed' and selected_tag(t))
+        completed_selected = selected_productions & completed_productions
         stock_c = cohort.filtered(lambda t: t.step_tag_kind == 'C' and t.step_tag_state == 'validated')
         stock_e = cohort.filtered(lambda t: t.step_tag_kind == 'E' and t.step_tag_state == 'validated')
         # Shipment date comes from completed native stock movements; a later
@@ -183,11 +179,15 @@ class PackingDashboard(models.Model):
         open_productions = selected_productions.filtered(lambda p: p.state in ('created', 'validated'))
         to_close = open_productions.filtered(lambda p: p.state == 'validated')
         to_validate = open_productions.filtered(lambda p: p.state == 'created')
-        groups = {'received_kg': received, 'processed_kg': processed, 'stock_input_kg': stock_c,
-                  'packing_export_kg': packing_exports, 'received_export_kg': received_exports,
-                  'shipped_kg': shipped, 'stock_export_kg': stock_e}
+        groups = {'received_kg': received, 'stock_input_kg': stock_c,
+                  'received_export_kg': received_exports, 'shipped_kg': shipped,
+                  'stock_export_kg': stock_e, 'export_kg': exported}
         kpis = {key: sum(records.mapped('step_actual_kg')) for key, records in groups.items()}
-        kpis['export_kg'] = sum(exported.mapped('step_actual_kg'))
+        # OT balances preserve the kilos at processing time, including the
+        # original quantities of output tags later reduced by repacking.
+        # Use the same native fields as Resumen de procesos.
+        kpis['processed_kg'] = sum(completed_selected.mapped('step_packing_input_kg'))
+        kpis['packing_export_kg'] = sum(completed_selected.mapped('step_packing_export_kg'))
         kpis['open_productions'] = len(open_productions)
         # Retain keys consumed by previous clients while replacing their UI.
         kpis['open_orders'] = len(selected_orders.filtered(lambda p: p.state in ('draft', 'validated')))
@@ -195,7 +195,11 @@ class PackingDashboard(models.Model):
         actions = {key: {'type': 'ir.actions.act_window', 'name': _('Tarjas de Packing'),
                         'res_model': 'stock.quant.package', 'view_mode': 'list,form', 'views': [(False, 'list'), (False, 'form')],
                         'domain': [('id', 'in', records.ids)]} for key, records in groups.items()}
-        actions['export_kg'] = dict(actions['packing_export_kg'], domain=[('id', 'in', exported.ids)])
+        summary = self.env['ir.actions.actions']._for_xml_id(
+            'step_packing_operations.action_packing_production_summary')
+        for key, label in (('processed_kg', _('Kilos procesados')),
+                           ('packing_export_kg', _('Kilos exportación packing'))):
+            actions[key] = dict(summary, name=label, domain=[('id', 'in', completed_selected.ids)])
         actions['open_productions'] = {'type': 'ir.actions.act_window', 'name': _('OT abiertas'),
             'res_model': 'step.packing.production', 'view_mode': 'list,form', 'views': [(False, 'list'), (False, 'form')],
             'domain': [('id', 'in', open_productions.ids)]}
