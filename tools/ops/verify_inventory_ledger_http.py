@@ -1,6 +1,7 @@
 """Exercise the native inventory ledger as an existing stock manager."""
 import io
 import json
+import math
 import os
 from pathlib import Path
 import pwd
@@ -176,6 +177,21 @@ env.cr.rollback()
         with ZipFile(io.BytesIO(excel)) as book:
             assert "xl/worksheets/sheet1.xml" in book.namelist()
             assert b"Inventario inicial" in book.read("xl/sharedStrings.xml")
+            namespace = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+            strings = ElementTree.fromstring(book.read("xl/sharedStrings.xml"))
+            labels = ["".join(node.itertext()) for node in strings.findall("x:si", namespace)]
+            total_index = str(labels.index("Totales / saldo final"))
+            sheet = ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+            totals = [row for row in sheet.findall(".//x:row", namespace) if any(
+                cell.get("t") == "s" and cell.findtext("x:v", namespaces=namespace) == total_index
+                for cell in row.findall("x:c", namespace))]
+            row, = totals
+            cells = {cell.get("r"): cell.findtext("x:v", namespaces=namespace)
+                     for cell in row.findall("x:c", namespace)}
+            excel_qty = float(cells["I" + row.get("r")])
+            excel_value = float(cells["M" + row.get("r")])
+            assert math.isclose(excel_qty, session["native_qty"], abs_tol=1e-6)
+            assert math.isclose(excel_value, session["native_value"], abs_tol=1e-6)
         pdf_action = call("action_pdf", [[wizard_id]])
         assert pdf_action["report_name"] == REPORT
         pdf = request(f"/report/pdf/{REPORT}/{wizard_id}", binary=True)
@@ -187,7 +203,8 @@ env.cr.rollback()
         assert call("unlink", [[wizard_id]])
         wizard_id = None
         proof = {k: v for k, v in session.items() if k not in ("session_id", "uid")}
-        proof.update(passed=True, pdf_bytes=len(pdf), xlsx_bytes=len(excel))
+        proof.update(passed=True, pdf_bytes=len(pdf), xlsx_bytes=len(excel),
+                     xlsx_quantity=excel_qty, xlsx_value=excel_value)
         (stage / "inventory-ledger-http-proof.json").write_text(json.dumps(proof))
         return proof
     finally:

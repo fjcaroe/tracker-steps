@@ -231,10 +231,10 @@ class StockInventoryLedger(models.TransientModel):
             value = ledger.apply_transfer(source, dest, quantity)
             if not (selected(source) or selected(dest)):
                 return []
-            labels = self._movement_labels(line.move_id)
+            operation, reference, contact, origin = self._movement_labels(line.move_id)
             return [((
-                _("Traslado interno"), labels[1], line.location_id.complete_name,
-                line.location_dest_id.complete_name, labels[2],
+                _("Traslado interno"), reference, line.location_id.complete_name,
+                line.location_dest_id.complete_name, contact,
             ), (quantity if selected(dest) else 0, quantity if selected(source) else 0,
                 value if selected(dest) else 0, value if selected(source) else 0))]
         layer = record
@@ -249,9 +249,9 @@ class StockInventoryLedger(models.TransientModel):
             return []
         location_names = ", ".join(
             self.env["stock.location"].browse(loc).complete_name if loc else _("Sin ubicación")
-            for loc, _, _ in selected_postings)
-        quantity = sum(q for _, q, _ in selected_postings)
-        value = sum(v for _, _, v in selected_postings)
+            for loc, quantity, amount in selected_postings)
+        quantity = sum(qty for location, qty, amount in selected_postings)
+        value = sum(amount for location, qty, amount in selected_postings)
         destination = move.location_dest_id.complete_name if move else ""
         if layer.quantity > 0:
             destination = location_names

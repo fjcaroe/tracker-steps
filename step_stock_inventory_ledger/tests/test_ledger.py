@@ -59,12 +59,24 @@ class TestInventoryLedger(TransactionCase):
         customer = self.env.ref("stock.stock_location_customers")
         inbound = self._move(supplier, self.source, 10.0, 100.0)
         self.assertTrue(inbound.stock_valuation_layer_ids)
-        self._move(self.source, self.other, 4.0)
-        self._move(self.other, customer, 1.0)
-        self.env["stock.valuation.layer"].create({
+        transfer = self._move(self.source, self.other, 4.0)
+        outbound = self._move(self.other, customer, 1.0)
+        adjustment = self.env["stock.valuation.layer"].create({
             "product_id": self.product.id, "company_id": self.company.id, "quantity": 0,
             "value": 90, "unit_cost": 0, "description": "T388 QA ajuste de costo",
         })
+        # Odoo sets create_date to the transaction timestamp. A single test
+        # transaction would otherwise assign the same timestamp to all SVLs,
+        # unlike this scenario with separately validated historical movements.
+        now = fields.Datetime.now()
+        for record, date in ((inbound.stock_valuation_layer_ids, now - timedelta(hours=4)),
+                             (outbound.stock_valuation_layer_ids, now - timedelta(hours=2)),
+                             (adjustment, now - timedelta(hours=1))):
+            self.env.cr.execute(
+                "UPDATE stock_valuation_layer SET create_date = %s WHERE id = ANY(%s)",
+                (date, record.ids))
+            record.invalidate_recordset(["create_date"])
+        transfer.move_line_ids.write({"date": now - timedelta(hours=3)})
         layers = self.env["stock.valuation.layer"].search([
             ("company_id", "=", self.company.id), ("product_id", "=", self.product.id),
         ])
@@ -99,6 +111,17 @@ class TestInventoryLedger(TransactionCase):
         html, _ = report._render_qweb_html(report.report_name, wizard.ids)
         self.assertIn(b"T388 QA Libro", html)
         self.assertIn(b"Inventario inicial", html)
+
+    def test_unlocated_adjustment_is_in_company_total(self):
+        self.env["stock.valuation.layer"].create({
+            "product_id": self.product.id, "company_id": self.company.id, "quantity": 0,
+            "value": 15, "unit_cost": 0, "description": "T388 QA sin ubicación",
+        })
+        company_report, = self._wizard()._report_data()
+        self.assertEqual(company_report["value"], 15)
+        self.assertIn("Sin ubicación", company_report["rows"][-1]["origin"])
+        location_report, = self._wizard(location_ids=[(6, 0, self.source.ids)])._report_data()
+        self.assertEqual(location_report["value"], 0)
 
     def test_valuation_without_quantity_and_negative_inventory(self):
         ledger = InventoryLedger(lambda v: round(v, 2))
