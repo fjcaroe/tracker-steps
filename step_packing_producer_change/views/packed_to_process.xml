@@ -8,9 +8,9 @@
           <field name="picking_id"/>
           <field name="company_id" invisible="1"/>
           <field name="species_id" invisible="1"/>
-          <field name="product_id" domain="[('is_storable', '=', True), ('step_export_species_id', '=', species_id)]" options="{'no_create': True}"/>
-          <field name="packaging_id" domain="[('product_id', '=', product_id), ('step_packaging_group', '=', 'harvest')]" options="{'no_create': True}"/>
-          <field name="reason"/>
+          <field name="product_id" required="1" domain="[('is_storable', '=', True), ('step_export_species_id', '=', species_id)]" options="{'no_create': True}"/>
+          <field name="packaging_id" required="1" domain="[('product_id', '=', product_id), ('step_packaging_group', '=', 'harvest')]" options="{'no_create': True}"/>
+          <field name="reason" required="1"/>
         </group>
         <field name="line_ids">
           <list editable="bottom" create="0" delete="0" open_form_view="0">

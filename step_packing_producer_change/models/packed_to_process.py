@@ -99,10 +99,10 @@ class PackedToProcess(models.TransientModel):
     picking_id = fields.Many2one('stock.picking', required=True, readonly=True)
     company_id = fields.Many2one(related='picking_id.company_id')
     species_id = fields.Many2one(related='picking_id.fruit_species_id')
-    product_id = fields.Many2one('product.product', string='Producto a proceso', required=True)
-    packaging_id = fields.Many2one('product.packaging', string='Embalaje de granel', required=True)
+    product_id = fields.Many2one('product.product', string='Producto a proceso')
+    packaging_id = fields.Many2one('product.packaging', string='Embalaje de granel')
     line_ids = fields.One2many('step.packed.to.process.line', 'wizard_id', string='Tarjas')
-    reason = fields.Char(string='Motivo', required=True)
+    reason = fields.Char(string='Motivo')
 
     def _lock_sources(self, tags):
         lock_companies(self.company_id)
