@@ -421,3 +421,82 @@ class SimpleReceptionCase(TransactionCase):
         self.assertEqual(set(moves.mapped('step_receipt_correction_direction')), {'remove', 'add'})
         with self.assertRaises(ValidationError):
             wizard.action_apply()
+
+
+    def test_product_correction_after_received_producer_change(self):
+        from odoo import Command
+        from odoo.exceptions import UserError
+
+        if 'step.receipt.producer.change' not in self.env:
+            self.skipTest('Producer correction is not installed')
+        self.product.tracking = 'lot'
+        picking = self.receipt((160, 240))
+        picking.fruit_lot = 'QA392'
+        picking.button_validate()
+        rows = picking.fruit_tag_line_ids
+        target = self.env['product.product'].create({
+            'name': 'QA392 corrected fruit', 'is_storable': True, 'tracking': 'lot',
+            'uom_id': self.product.uom_id.id, 'uom_po_id': self.product.uom_id.id,
+        })
+        adjustment = self.env['stock.location'].create({
+            'name': 'QA392 inventory adjustment', 'usage': 'inventory', 'company_id': picking.company_id.id,
+        })
+        (target | self.product).with_company(picking.company_id).property_stock_inventory = adjustment
+        producer = self.env['res.partner'].create({'name': 'QA392 corrected producer', 'is_productor': True})
+        action = picking.action_step_change_received_producer()
+        self.env[action['res_model']].with_context(action['context']).create({
+            'producer_id': producer.id, 'reason': 'QA392 ownership correction',
+        }).action_apply()
+        history_fields = ['product_id', 'quantity', 'lot_id', 'owner_id', 'package_id', 'result_package_id']
+        original = picking.move_line_ids.read(history_fields)
+        producer_moves = picking.step_producer_change_move_ids
+        producer_history = producer_moves.move_line_ids.read(history_fields)
+        self.assertEqual(len(producer_moves), 4)
+
+        action = picking.action_step_correct_c_product()
+        wizard = self.env[action['res_model']].with_context(action['context']).create({
+            'line_ids': [Command.set(rows[:1].ids)], 'product_id': target.id, 'reason': 'QA392 correction',
+        })
+        wizard.action_apply()
+        row = rows[:1]
+        quant = row.package_id.quant_ids.filtered(lambda q: q.quantity)
+        self.assertEqual((quant.product_id, quant.owner_id, quant.quantity, quant.lot_id),
+                         (target, producer, row.kilos, row.stock_lot_id))
+        self.assertEqual(row.stock_lot_id.name, 'QA392')
+        self.assertEqual(row.package_id.step_tag_line_ids.producer_id, producer)
+        self.assertEqual(rows[1].product_id, self.product)
+        self.assertEqual(rows[1].package_id.owner_id, producer)
+        self.assertEqual(picking.move_line_ids.read(history_fields), original)
+        self.assertEqual(producer_moves.move_line_ids.read(history_fields), producer_history)
+        self.assertEqual(len(row.step_product_correction_move_ids), 2)
+        self.assertFalse(row.step_product_correction_move_ids.stock_valuation_layer_ids)
+
+        # A real unrelated inventory move remains ineligible even if the
+        # package returns to its original location with all quantities intact.
+        tag = rows[1].package_id
+        quant = tag.quant_ids.filtered(lambda q: q.quantity)
+        location = quant.location_id
+        temporary = self.env['stock.location'].create({
+            'name': 'QA392 internal transfer', 'usage': 'internal', 'company_id': picking.company_id.id,
+            'location_id': self.wh.view_location_id.id,
+        })
+        for source, destination in ((location, temporary), (temporary, location)):
+            move = self.env['stock.move'].create({
+                'name': 'QA392 unrelated transfer', 'product_id': self.product.id,
+                'product_uom': self.product.uom_id.id, 'product_uom_qty': rows[1].kilos,
+                'location_id': source.id, 'location_dest_id': destination.id,
+                'state': 'confirmed', 'picked': True,
+                'move_line_ids': [Command.create({
+                    'product_id': self.product.id, 'product_uom_id': self.product.uom_id.id,
+                    'quantity': rows[1].kilos, 'lot_id': rows[1].stock_lot_id.id,
+                    'location_id': source.id, 'location_dest_id': destination.id,
+                    'package_id': tag.id, 'result_package_id': tag.id,
+                    'owner_id': producer.id, 'picked': True,
+                })],
+            })
+            move._action_done()
+        self.assertEqual(tag.location_id, location)
+        wizard.line_ids = rows[1]
+        with self.assertRaisesRegex(UserError, 'movimientos posteriores'):
+            wizard.action_apply()
+        self.assertEqual(rows[1].product_id, self.product)

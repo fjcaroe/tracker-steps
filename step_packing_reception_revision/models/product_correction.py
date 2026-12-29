@@ -194,9 +194,29 @@ class CorrectProduct(models.TransientModel):
         ])
         original = history.filtered(lambda line: line.picking_id == self.picking_id
                                     and line.result_package_id == tag and line.state == 'done')
-        if not original or any(line.move_id.step_receipt_correction_line_id != row for line in history - original):
+        if not original or any(
+                line.move_id.step_receipt_correction_line_id != row
+                and not self._is_received_producer_change(line, tag)
+                for line in history - original):
             raise UserError(_('La tarja %s tiene movimientos posteriores ajenos a la corrección de producto.') % tag.name)
         return detail, quant
+
+    def _is_received_producer_change(self, line, tag):
+        # Producer changes are optional. Accept only their completed, audited
+        # ownership adjustments for this same receipt and package.
+        move = line.move_id
+        if ('step_producer_receipt_id' not in move._fields
+                or move.step_producer_receipt_id != self.picking_id
+                or move.step_producer_tag_id != tag
+                or line.state != 'done' or not move.is_inventory or move.picking_id):
+            return False
+        if move.step_producer_change_direction == 'remove':
+            return (line.package_id == tag and not line.result_package_id
+                    and line.location_id.usage == 'internal' and line.location_dest_id.usage == 'inventory')
+        if move.step_producer_change_direction == 'add':
+            return (line.result_package_id == tag and not line.package_id
+                    and line.location_id.usage == 'inventory' and line.location_dest_id.usage == 'internal')
+        return False
 
     def _replacement_lot(self, lot):
         if not lot:
