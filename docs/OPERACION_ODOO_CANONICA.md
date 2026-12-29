@@ -1,5 +1,33 @@
 # Operación y publicación de Odoo
 
+### T392 — Corrección de producto después de cambiar productor
+
+Packing → Recepciones → Fruta a proceso → Corregir producto admite las
+tarjas C cuyo historial posterior corresponde a los ajustes de propietario
+realizados por Cambiar productor de esa misma recepción y tarja. Conserva
+el propietario vigente, las cantidades, los lotes, el historial original
+y los movimientos auditados. Se mantienen las validaciones de stock
+íntegro, ubicación original, reservas, proformas, procesos, despachos,
+repaletizados y movimientos ajenos a las correcciones.
+
+Publicado el 29-12-2026 en Desarrollo y Cerro El Plomo, módulo
+`step_packing_reception_revision` **18.0.1.3.12**, candidato certificado
+`72af84af19eaa1549a026628b3981416308fa0a1`, SHA-256
+`3ca22382d89a71dc4721d709ea0210a030b3dd8ed0c7b4354a0b1ee4e131026c`.
+Paquete `reception-lots` de `build_management_release.py`. Usar
+`manage_management.py qa development` y `compatibility cerro` para
+certificar el mismo paquete antes de `deploy`. Las copias frescas
+`MANAGEMENT_QA_DEVELOPMENT_t392_lots_72af84af` y
+`MANAGEMENT_QA_CERRO_t392_lots_72af84af` aprobaron 32 pruebas por destino,
+menús y formularios nativos. En la copia privada de Cerro se corrigieron
+las cuatro tarjas del caso real con ocho movimientos, conservando el stock
+íntegro y el historial de cambio de productor; se revirtió la prueba.
+Respaldos `/opt/steps_backups/management_development_20261229T203130Z` y
+`/opt/steps_backups/management_cerro_20261229T203417Z`.
+Evidencia en `/opt/steps-validation/management_development_t392_lots_72af84af`
+y `/opt/steps-validation/management_cerro_t392_lots_72af84af`.
+
+
 ### T391 — Cartola por cliente de bandejas
 
 Operación de vivero → Bandejas → Cartola por cliente abre el Libro de
