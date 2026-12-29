@@ -136,7 +136,9 @@ class StockInventoryLedger(models.TransientModel):
                 lines = lines.filtered(lambda line: line.lot_id == layer.lot_id)
             for line in lines:
                 loc = line.location_dest_id if line.location_dest_id._should_be_valued() else line.location_id
-                weights[loc.id] += self._quantity(line)
+                quantity = self._quantity(line)
+                if quantity:
+                    weights[loc.id] += quantity
         return dict(weights)
 
     def _movement_labels(self, move):
@@ -229,10 +231,10 @@ class StockInventoryLedger(models.TransientModel):
             value = ledger.apply_transfer(source, dest, quantity)
             if not (selected(source) or selected(dest)):
                 return []
-            _, reference, contact, _ = self._movement_labels(line.move_id)
+            labels = self._movement_labels(line.move_id)
             return [((
-                _("Traslado interno"), reference, line.location_id.complete_name,
-                line.location_dest_id.complete_name, contact,
+                _("Traslado interno"), labels[1], line.location_id.complete_name,
+                line.location_dest_id.complete_name, labels[2],
             ), (quantity if selected(dest) else 0, quantity if selected(source) else 0,
                 value if selected(dest) else 0, value if selected(source) else 0))]
         layer = record
@@ -257,8 +259,14 @@ class StockInventoryLedger(models.TransientModel):
             origin = location_names
         else:
             origin, destination = location_names, ""
+        if quantity > 0:
+            value_in, value_out = value, 0
+        elif quantity < 0:
+            value_in, value_out = 0, -value
+        else:
+            value_in, value_out = max(value, 0), max(-value, 0)
         return [((operation or _("Valoración"), reference or layer.description, origin, destination, contact),
-                 (max(quantity, 0), max(-quantity, 0), max(value, 0), max(-value, 0)))]
+                 (max(quantity, 0), max(-quantity, 0), value_in, value_out))]
 
     def _scope(self):
         self.ensure_one()
@@ -287,13 +295,15 @@ class StockInventoryLedger(models.TransientModel):
             number = book.add_format({"num_format": "#,##0.0000;[Red](#,##0.0000)"})
             money = book.add_format({"num_format": "#,##0.00######;[Red](#,##0.00######)"})
             unit = book.add_format({"num_format": "#,##0.000000"})
+            date_format = book.add_format({"num_format": "dd/mm/yyyy hh:mm"})
+            wrap = book.add_format({"text_wrap": True})
             sheet.set_column(0, 0, 19)
             sheet.set_column(1, 5, 23)
             sheet.set_column(6, 13, 19)
             sheet.merge_range(0, 0, 0, 13, "LIBRO DE EXISTENCIAS", title)
             row = 1
             for line in self._scope() + [METHOD]:
-                sheet.merge_range(row, 0, row, 13, line, book.add_format({"text_wrap": True}))
+                sheet.merge_range(row, 0, row, 13, line, wrap)
                 if line == METHOD:
                     sheet.set_row(row, 30)
                 row += 1
@@ -306,8 +316,10 @@ class StockInventoryLedger(models.TransientModel):
                 sheet.write_row(row, 0, HEADERS, head)
                 row += 1
                 for item in group["rows"]:
-                    sheet.write_row(row, 0, [item[k] for k in
-                                    ("date", "operation", "reference", "origin", "destination", "contact")])
+                    if item["date"]:
+                        sheet.write_datetime(row, 0, datetime.strptime(item["date"], "%d/%m/%Y %H:%M"), date_format)
+                    sheet.write_row(row, 1, [item[k] for k in
+                                    ("operation", "reference", "origin", "destination", "contact")])
                     for col, key in enumerate(("qty_in", "qty_out", "qty", "val_in", "val_out",
                                                "unit", "value", "average"), 6):
                         val = item[key]
