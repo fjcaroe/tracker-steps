@@ -193,14 +193,22 @@ class DashboardCase(TransactionCase):
         self.assertEqual(self.panel()['kpis']['shipped_kg'],80)
 
     def test_processing_totals_follow_order_history_not_current_package_balance(self):
-        incoming = self.tag(100, state='processed')
-        output = self.tag(80, 'E')
+        incoming = self.tag(100)
+        self.env['stock.quant']._update_available_quantity(self.raw, self.location, 100, package_id=incoming)
+        output = self.tag(80, 'E', state='created')
         ot = self.env['step.packing.production'].create({
-            'date': '2001-06-15', 'fruit_species_id': self.species.id,
-            'step_packing_input_tag_ids': [Command.set(incoming.ids)],
+            'date': '2001-06-15', 'raw_product_id': self.raw.id,
+            'fruit_grower_id': self.producer.id, 'fruit_species_id': self.species.id,
+            'fruit_variety_id': self.variety.id, 'step_packing_input_tag_ids': [Command.set(incoming.ids)],
             'step_packing_output_tag_ids': [Command.set(output.ids)],
         })
-        ot.state = 'closed'
+        self.env['mrp.bom'].create({'product_tmpl_id': self.finished.product_tmpl_id.id,
+            'product_qty': 1, 'bom_line_ids': [Command.create({'product_id': self.carton.id, 'product_qty': 1})]})
+        self.env['stock.quant']._update_available_quantity(self.carton, self.location, 20)
+        ot.action_step_packing_validate()
+        ot.action_prepare_materials()
+        ot.action_approve_materials()
+        ot.action_step_packing_close()
         if 'excel_initial_kilos' in output.step_tag_line_ids._fields:
             # Simulate the residual detail persisted by partial repacking.
             # The native production balance retains the original 80 kg.
