@@ -1,5 +1,43 @@
 # Operación y publicación de Odoo
 
+### T393 — Convertir fruta embalada a fruta a proceso
+
+Packing → Recepciones → Fruta embalada → Cambiar a fruta a proceso permite
+al responsable de Inventario y Packing seleccionar todas o algunas tarjas E
+validadas, indicar el producto y embalaje de granel, los envases reales y
+el motivo. Genera una entrada a proceso realizada con la guía, origen,
+folios, variedad y kilos de la recepción original. La tarja E histórica
+queda repaletizada y sin existencia. La tarja C conserva el mismo folio,
+su vínculo de origen, el propietario del stock y la trazabilidad nativa
+de los movimientos, lotes y recepción.
+
+El ingreso C se excluye de las fuentes comerciales de recepción. Los
+documentos de compra y anticipos conservan las tarjas E originales,
+sus cantidades e importes. Una OT de fruta convertida se excluye de la
+compra mensual por proceso; una OT mixta requiere revisar la distribución
+comercial. Se exige stock íntegro y sin reservas y conciliación de la
+valoración de los movimientos.
+
+Publicado en Desarrollo y Cerro El Plomo el 29-12-2026 (Santiago).
+Módulo `step_packing_producer_change` **18.0.1.4.2**, paquete certificado
+`743d9c20a10137025feb4c64df2e3102a49a1f8a`, SHA-256
+`40da4729024b27ff623862308eddd95e6f78d5d7ec55a615c690bd91408aba97`.
+Usar `build_management_release.py --kind producer-change` y
+`manage_management.py` con ese mismo tipo. Las copias frescas
+`MANAGEMENT_QA_DEVELOPMENT_t393_743d9c20` y
+`MANAGEMENT_QA_CERRO_t393_743d9c20` aprobaron 26 pruebas cada una.
+En la copia de Cerro se ensayó la selección parcial del caso real, se
+validó la resolución de las tarjas C por el importador de procesos y
+se comprobó la igualdad de los documentos de compra y del historial
+original. El ensayo se revirtió. Se verificaron los formularios y menús
+en los destinos activos con perfiles existentes de Packing. Respaldos
+`/opt/steps_backups/management_development_20261229T235449Z` y
+`/opt/steps_backups/management_cerro_20261229T235730Z`.
+Evidencia privada en
+`/opt/steps-validation/management_development_t393_743d9c20` y
+`/opt/steps-validation/management_cerro_t393_743d9c20`.
+
+
 ### T392 — Corrección de producto después de cambiar productor
 
 Packing → Recepciones → Fruta a proceso → Corregir producto admite las
