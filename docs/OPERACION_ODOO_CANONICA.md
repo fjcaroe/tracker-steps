@@ -1,5 +1,35 @@
 # Operación y publicación de Odoo
 
+### T391 — Cartola por cliente de bandejas
+
+Operación de vivero → Bandejas → Cartola por cliente abre el Libro de
+Existencias con Contacto obligatorio debajo de Empresa, filtro de bandejas
+retornables, período, categorías, productos, bodegas y ubicaciones. Los
+movimientos se seleccionan mediante el contacto nativo del picking o, en
+su ausencia, del movimiento. Los productos se agrupan con saldo inicial,
+entradas, salidas, valores y saldo final del contacto desde la perspectiva
+de la empresa. La valoración de los traslados conserva el promedio
+histórico de toda la empresa. Los PDF y Excel muestran el título y contacto
+seleccionado. El PDF usa el layout nativo de Odoo con UTF-8.
+
+Publicado exclusivamente en Desarrollo, donde está configurada Viveros
+Agroplant SpA, el 29-12-2026. Módulos `step_stock_inventory_ledger` y
+`step_nursery_inventory_ledger` **18.0.1.1.0**, candidato certificado
+`b60d3cd448a525f8ecdc1fe3e4c29bc61b58a990`, huellas de paquete
+`d102f11fc697798bd0f4e4c076847da3b1a16e9c2a5d99397bde45a5434b8ddd` y
+`ef7cfaa6dd9b50a86f7bb5bff3088beb62b3dfda03ae72b50448b1d27d696f1d`.
+Usar `tools/ops/release_inventory_ledger.py development <commit> --upgrade`
+para certificar en copia fresca, y el mismo comando con `--publish` para
+publicar. Pasaron cinco pruebas, formulario y menú nativos, PDF y Excel
+con seis movimientos de bandejas de un contacto real; saldo de movimientos
+-98 unidades y -117.600 CLP del 1 al 29 de diciembre. El libro general
+mantuvo 3.700 unidades y CLP 3.700.000 del ejemplo anterior. Sesiones
+temporales revocadas, datos de inventario preservados y respaldo
+completamente decodificado en
+`/srv/odoo-data/managed-ticket-artifacts/t388-inventory-ledger/nursery-dev_ldb60d3cd4/publish-20261229T135745Z`.
+Evidencia de copia y publicación en la etapa `nursery-dev_ldb60d3cd4`.
+
+
 ### T390 — Fechas en la corrección de recepciones embaladas
 
 Packing → Recepciones → Fruta embalada → Corregir recepción muestra la
