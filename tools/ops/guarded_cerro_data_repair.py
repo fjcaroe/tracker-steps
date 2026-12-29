@@ -96,5 +96,9 @@ def main(module_name, ticket):
             live=probe(plan['database'],'live',proof['tested'])
             (stage/'live.json').write_text(json.dumps({'result':live,'identity':identity,
                 'backup_sha256':digest(stage/'before-live.dump')},indent=2))
-            print('GUARDED_REPAIR_APPLIED '+json.dumps({'ticket':ticket,'receipts':len(live['receipts']),
-                  'tags':len(live['tags']),'updated_rows':live['updated_rows'],'missing':live['missing_receipts']}))
+            summary = {'ticket': ticket, 'tags': len(live['tags']), 'updated_rows': live['updated_rows']}
+            if 'receipts' in live:
+                summary.update(receipts=len(live['receipts']), missing=live['missing_receipts'])
+            if 'orders' in live:
+                summary.update(orders=len(live['orders']))
+            print('GUARDED_REPAIR_APPLIED ' + json.dumps(summary))
