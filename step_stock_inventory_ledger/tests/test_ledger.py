@@ -32,14 +32,17 @@ class TestInventoryLedger(TransactionCase):
             "name": "T388 QA Libro", "is_storable": True, "categ_id": cls.category.id,
         })
 
-    def _move(self, source, dest, quantity, price=None):
+    def _move(self, source, dest, quantity, price=None, partner=None, product=None):
+        product = product or self.product
         values = {
-            "name": "T388 QA stock", "product_id": self.product.id,
-            "product_uom": self.product.uom_id.id, "product_uom_qty": quantity,
+            "name": "T388 QA stock", "product_id": product.id,
+            "product_uom": product.uom_id.id, "product_uom_qty": quantity,
             "location_id": source.id, "location_dest_id": dest.id, "company_id": self.company.id,
         }
         if price is not None:
             values["price_unit"] = price
+        if partner:
+            values["partner_id"] = partner.id
         move = self.env["stock.move"].create(values)
         move._action_confirm()
         move.quantity = quantity
@@ -148,3 +151,71 @@ class TestInventoryLedger(TransactionCase):
             self.product.step_nursery_returnable_tray = True
             group, = tray._report_data()
             self.assertIn("T388 QA Libro", group["product"])
+
+    def test_contact_statement_filters_movements_and_initial_balance(self):
+        if "step_nursery_returnable_tray" not in self.product._fields:
+            self.skipTest("Tray master is not installed in this environment")
+        self.product.step_nursery_returnable_tray = True
+        second, unrelated = self.env["product.product"].create([
+            {"name": name, "is_storable": True, "categ_id": self.category.id,
+             "step_nursery_returnable_tray": True}
+            for name in ("T391 QA bandeja segunda", "T391 QA bandeja otro cliente")
+        ])
+        chosen, other, absent = self.env["res.partner"].create([
+            {"name": name} for name in ("T391 QA cliente", "T391 QA otro cliente", "T391 QA sin movimientos")
+        ])
+        products = self.product | second | unrelated
+        wizard = self._wizard(product_ids=[(6, 0, products.ids)], tray_only=True,
+                              contact_statement=True, contact_id=chosen.id)
+        start, _ = wizard._boundaries()
+        supplier = self.env.ref("stock.stock_location_suppliers")
+        customer = self.env.ref("stock.stock_location_customers")
+        receipt = self._move(supplier, self.source, 10, 100)
+        before = self._move(self.source, customer, 3, partner=chosen)
+        outside = self._move(self.source, customer, 2, partner=other)
+        returned = self._move(customer, self.source, 1, 100, partner=chosen)
+        transfer = self._move(self.source, self.other, 2, partner=chosen)
+        receipt_second = self._move(supplier, self.source, 8, 200, product=second)
+        delivered_second = self._move(self.source, customer, 4, partner=chosen, product=second)
+        receipt_unrelated = self._move(supplier, self.source, 6, 100, product=unrelated)
+        self._move(self.source, customer, 1, partner=other, product=unrelated)
+
+        # Separate native valuation timestamps for opening and current activity.
+        for move, offset in ((receipt, -3), (before, -2), (outside, 1), (returned, 2),
+                             (receipt_second, 0), (delivered_second, 4), (receipt_unrelated, 0)):
+            layers = move.stock_valuation_layer_ids
+            self.env.cr.execute("UPDATE stock_valuation_layer SET create_date=%s WHERE id=ANY(%s)",
+                                (start + timedelta(hours=offset), layers.ids))
+            layers.invalidate_recordset(["create_date"])
+        transfer.move_line_ids.write({"date": start + timedelta(hours=3)})
+
+        statement = {group["product"]: group for group in wizard._report_data()}
+        self.assertEqual(set(statement), {self.product.display_name, second.display_name})
+        first = statement[self.product.display_name]
+        self.assertEqual(first["rows"][0]["qty"], -3)
+        self.assertEqual(first["totals"]["qty_in"], 3)
+        self.assertEqual(first["totals"]["qty_out"], 2)
+        self.assertEqual(first["qty"], -2)
+        self.assertEqual(statement[second.display_name]["qty"], -4)
+        for group in statement.values():
+            self.assertTrue(all(row["contact"] == chosen.display_name for row in group["rows"][1:]))
+            self.assertAlmostEqual(group["value"], group["rows"][0]["value"]
+                                   + group["totals"]["val_in"] - group["totals"]["val_out"])
+        general = self._wizard(product_ids=[(6, 0, self.product.ids)], tray_only=True)
+        company_group, = general._report_data()
+        self.assertEqual(company_group["qty"], 6)
+        self.assertTrue(any(row["contact"] == other.display_name for row in company_group["rows"]))
+        with ZipFile(BytesIO(wizard._xlsx())) as book:
+            self.assertIn(b"Cartola por cliente", book.read("xl/workbook.xml"))
+            self.assertNotIn(other.display_name.encode(), book.read("xl/sharedStrings.xml"))
+        report = self.env.ref("step_stock_inventory_ledger.action_inventory_ledger_pdf")
+        html, _ = report._render_qweb_html(report.report_name, wizard.ids)
+        self.assertIn(b"Cartola por cliente", html)
+        self.assertIn(chosen.display_name.encode(), html)
+        self.assertNotIn(other.display_name.encode(), html)
+
+        wizard.contact_id = absent
+        self.assertFalse(wizard._report_data())
+        wizard.contact_id = False
+        with self.assertRaises(UserError):
+            wizard._report_data()

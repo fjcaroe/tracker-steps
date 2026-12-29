@@ -11,4 +11,15 @@
     <menuitem id="menu_tray_inventory_ledger" name="Libro de Existencias"
               parent="step_nursery_operations.menu_nursery_trays" action="action_tray_inventory_ledger"
               groups="stock.group_stock_manager" sequence="45"/>
+    <record id="action_tray_contact_statement" model="ir.actions.act_window">
+        <field name="name">Cartola por cliente</field>
+        <field name="res_model">step.stock.inventory.ledger</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="step_stock_inventory_ledger.view_inventory_ledger_form"/>
+        <field name="target">new</field>
+        <field name="context">{'default_tray_only': True, 'default_contact_statement': True}</field>
+    </record>
+    <menuitem id="menu_tray_contact_statement" name="Cartola por cliente"
+              parent="step_nursery_operations.menu_nursery_trays" action="action_tray_contact_statement"
+              groups="stock.group_stock_manager" sequence="46"/>
 </odoo>

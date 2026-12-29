@@ -1,4 +1,4 @@
-"""Certify and publish the native T388 inventory ledger in Desarrollo and Cerro."""
+"""Certify and publish the inventory ledger and the nursery contact statement."""
 import argparse
 from datetime import datetime, timezone
 import fcntl
@@ -22,7 +22,7 @@ from verify_inventory_ledger_http import exercise
 
 MODULE = "step_stock_inventory_ledger"
 BRIDGE = "step_nursery_inventory_ledger"
-VERSION = "18.0.1.0.0"
+VERSION = "18.0.1.1.0"
 ROOT = Path("/srv/odoo-data/managed-ticket-artifacts/t388-inventory-ledger")
 PREFIX = {"development": "ld", "cerro": "lc"}
 APPS = {"development": (MODULE, BRIDGE), "cerro": (MODULE,)}
@@ -44,11 +44,14 @@ def identity(environment):
     return {module: package_hash(REPO / module) for module in APPS[environment]}
 
 
-def certified(environment, commit):
+def certified(environment, commit, upgrade=False):
     stage = stage_for(environment, commit)
     doc = json.loads((stage / "result.json").read_text())
     assert doc["commit"] == commit and doc["packages"] == identity(environment)
     assert doc["test_count"] >= 3 and doc["browser"]["passed"]
+    assert doc["browser"].get("upgrade", False) == upgrade
+    if upgrade:
+        assert doc["test_count"] >= 5 and doc["browser"]["statement"]["products"] > 0
     assert doc["browser"]["tool_sha256"] == file_hash(Path(__file__))
     assert doc["browser"]["http_tool_sha256"] == file_hash(Path(__file__).with_name("verify_inventory_ledger_http.py"))
     assert doc["browser"]["qa_tool_sha256"] == file_hash(Path(qa.__file__))
@@ -58,16 +61,30 @@ def certified(environment, commit):
     return doc
 
 
-def publish(environment, commit, target):
-    proofs = {name: certified(name, commit) for name in APPS}
-    assert proofs["development"]["packages"][MODULE] == proofs["cerro"]["packages"][MODULE]
-    proof = proofs[environment]
+def check_source(environment, previous, upgrade):
+    candidates = APPS[environment]
+    if upgrade:
+        assert environment == "development", "T391 is authorized in Desarrollo"
+        assert set(candidates) <= previous.keys()
+        assert all(tuple(map(int, previous[name].split("."))) < tuple(map(int, VERSION.split(".")))
+                   for name in candidates), "Reject an equal or newer installed version"
+    else:
+        assert not set(candidates) & previous.keys()
+
+
+def publish(environment, commit, target, upgrade=False):
+    if upgrade:
+        proof = certified(environment, commit, True)
+    else:
+        proofs = {name: certified(name, commit) for name in APPS}
+        assert proofs["development"]["packages"][MODULE] == proofs["cerro"]["packages"][MODULE]
+        proof = proofs[environment]
     stage = stage_for(environment, commit)
     database, service = target["database"], target["service"]
     original = Path(target["config"])
     previous = modules(database)
     assert previous == proof["browser"]["source_modules"]
-    assert not set(APPS[environment]) & previous.keys()
+    check_source(environment, previous, upgrade)
     assert existing_actions(database) == proof["browser"]["source_menu_actions"]
     assert file_hash(original) == proof["config_sha256"]
     assert not query(database, "SELECT name FROM ir_module_module WHERE state IN ('to install','to upgrade','to remove')")
@@ -90,8 +107,8 @@ def publish(environment, commit, target):
         # The ledger is read-only; installing it must preserve the source records.
         put_overlay(cfg, release)
         write_config(cfg, original)
-        odoo(original, database, user, qa.ODOO, backup / "install.log",
-             args=("-i", ",".join(APPS[environment]), "--stop-after-init"))
+        odoo(original, database, user, qa.CANONICAL_UPGRADE if upgrade else qa.ODOO, backup / "install.log",
+             args=("-u" if upgrade else "-i", ",".join(APPS[environment]), "--stop-after-init"))
         assert modules(database) == dict(previous, **dict.fromkeys(APPS[environment], VERSION))
         assert existing_actions(database) == proof["browser"]["source_menu_actions"]
         preserve(database, rows, passwords, mail, tables=PROTECTED)
@@ -101,11 +118,11 @@ def publish(environment, commit, target):
         raise
     finally:
         run("systemctl", "start", service)
-    verify_published(environment, commit, target, backup)
+    verify_published(environment, commit, target, backup, upgrade=upgrade)
 
 
-def verify_published(environment, commit, target, backup=None):
-    proof = certified(environment, commit)
+def verify_published(environment, commit, target, backup=None, *, upgrade=False):
+    proof = certified(environment, commit, upgrade)
     stage = stage_for(environment, commit)
     if backup is None:
         backup, = stage.glob("publish-*")
@@ -135,10 +152,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("environment", choices=tuple(APPS))
     parser.add_argument("commit")
+    parser.add_argument("--upgrade", action="store_true", help="Upgrade both installed modules for T391 in Desarrollo")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--publish", action="store_true")
     action.add_argument("--verify-published", action="store_true")
     args = parser.parse_args()
+    if args.upgrade and args.environment != "development":
+        parser.error("--upgrade is authorized for T391 in Desarrollo")
     assert os.geteuid() == 0 and re.fullmatch(r"[a-f0-9]{40}", args.commit)
     assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip() == args.commit
     target = REGISTRY["environments"][args.environment]
@@ -149,13 +169,13 @@ def main():
         if args.publish:
             if args.environment == "cerro":
                 assert (stage_for("development", args.commit) / "published.json").is_file()
-            publish(args.environment, args.commit, target)
+            publish(args.environment, args.commit, target, args.upgrade)
             return
         if args.verify_published:
-            verify_published(args.environment, args.commit, target)
+            verify_published(args.environment, args.commit, target, upgrade=args.upgrade)
             return
         previous = modules(target["database"])
-        assert not set(APPS[args.environment]) & previous.keys()
+        check_source(args.environment, previous, args.upgrade)
         assert {"stock", "stock_account"} <= previous.keys()
         if BRIDGE in APPS[args.environment]:
             assert "step_nursery_operations" in previous
@@ -167,14 +187,17 @@ def main():
             assert existing_actions(db) == old_actions
             result = exercise(conf, db, user, stage, "http://127.0.0.1:" + str(port), port)
             assert modules(target["database"]) == previous
-            return dict(result, source_modules=previous, source_menu_actions=old_actions,
+            if args.upgrade:
+                assert result["statement"]["products"] > 0
+            return dict(result, source_modules=previous, source_menu_actions=old_actions, upgrade=args.upgrade,
                         tool_sha256=file_hash(Path(__file__)),
                         http_tool_sha256=file_hash(Path(__file__).with_name("verify_inventory_ledger_http.py")),
                         qa_tool_sha256=file_hash(Path(qa.__file__)))
 
         qa.check(token, commit=args.commit, review=verify, keep_failed_copy=True,
                  protected_tables=PROTECTED, validation_root=ROOT, target=target,
-                 install_modules=APPS[args.environment])
+                 upgrade_modules=APPS[args.environment] if args.upgrade else (),
+                 install_modules=() if args.upgrade else APPS[args.environment])
         print("INVENTORY_LEDGER_QA_OK", args.environment, identity(args.environment), flush=True)
 
 

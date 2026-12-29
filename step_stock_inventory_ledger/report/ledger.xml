@@ -14,6 +14,7 @@
         <field name="name">Libro de Existencias</field>
         <field name="model">step.stock.inventory.ledger</field>
         <field name="report_type">qweb-pdf</field>
+        <field name="print_report_name">object._report_title()</field>
         <field name="report_name">step_stock_inventory_ledger.inventory_ledger_pdf</field>
         <field name="paperformat_id" ref="paperformat_inventory_ledger"/>
         <field name="groups_id" eval="[(4, ref('stock.group_stock_manager'))]"/>
@@ -22,11 +23,9 @@
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="wizard">
                 <div class="page" style="font-size: 9px;">
-                    <h2>Libro de Existencias</h2>
+                    <h2 t-out="wizard._report_title()"/>
                     <div t-foreach="wizard._scope()" t-as="scope"><span t-out="scope"/></div>
-                    <p>Valorización histórica de Odoo. Traslados internos al promedio histórico de empresa.
-                        Ajustes sin cantidad distribuidos por existencias a la fecha. El precio de entrada es el costo unitario de valoración. Los saldos por ubicación distribuyen el valor de la empresa.
-                        Las capas sin ubicación atribuible se incluyen en el total de empresa.</p>
+                    <p t-out="wizard._report_method()"/>
                     <t t-set="groups" t-value="wizard._report_data()"/>
                     <p t-if="not groups">No hay movimientos ni saldo para los filtros seleccionados.</p>
                     <t t-foreach="groups" t-as="group">

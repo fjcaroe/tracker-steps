@@ -35,6 +35,9 @@ class StockInventoryLedger(models.TransientModel):
 
     company_id = fields.Many2one("res.company", required=True, default=lambda self: self.env.company,
                                  readonly=True)
+    contact_statement = fields.Boolean(string="Cartola por cliente", readonly=True)
+    contact_id = fields.Many2one("res.partner", string="Contacto",
+                                 domain="['|', ('company_id', '=', False), ('company_id', 'parent_of', company_id)]")
     date_from = fields.Date(string="Desde", required=True,
                             default=lambda self: fields.Date.context_today(self).replace(day=1))
     date_to = fields.Date(string="Hasta", required=True, default=fields.Date.context_today)
@@ -102,6 +105,12 @@ class StockInventoryLedger(models.TransientModel):
         self.ensure_one()
         if self.company_id != self.env.company:
             raise UserError(_("Seleccione la empresa activa antes de generar el informe."))
+        if self.contact_statement:
+            if not self.tray_only or not self.contact_id:
+                raise UserError(_("Seleccione el contacto para la cartola de bandejas."))
+            self.contact_id.check_access("read")
+            if self.contact_id.company_id and self.contact_id.company_id not in self.company_id.parent_ids:
+                raise UserError(_("Seleccione un contacto disponible para la empresa activa."))
         if self.warehouse_ids.filtered(lambda wh: wh.company_id != self.company_id):
             raise UserError(_("Las bodegas deben pertenecer a la empresa activa."))
         if self.location_ids - self.location_ids.filtered_domain(self._location_filter()):
@@ -141,13 +150,16 @@ class StockInventoryLedger(models.TransientModel):
                     weights[loc.id] += quantity
         return dict(weights)
 
+    def _movement_contact(self, move):
+        return (move.picking_id.partner_id or move.partner_id) if move else self.env["res.partner"]
+
     def _movement_labels(self, move):
         if not move:
             return "", "", "", ""
         return (
             move.picking_type_id.display_name or _("Movimiento"),
             move.reference or move.name,
-            move.picking_id.partner_id.display_name or move.partner_id.display_name or "",
+            self._movement_contact(move).display_name or "",
             move.location_id.complete_name or "",
         )
 
@@ -193,23 +205,37 @@ class StockInventoryLedger(models.TransientModel):
                     and not line._should_exclude_for_valuation()):
                 events[line.product_id.id].append((line.date, 1, line.id, line))
         currency = self.company_id.currency_id
+        contact = self.contact_id if self.contact_statement else self.env["res.partner"]
         report = []
         eligible = products if self.product_ids else products.filtered(lambda p: p.id in events)
         for product in eligible.sorted(lambda p: (p.categ_id.complete_name, p.display_name, p.id)):
             ledger = InventoryLedger(currency.round)
             rows = []
             opening = None
+            contact_qty = contact_value = 0.0
             for date, kind, _id, record in sorted(events[product.id], key=lambda item: item[:3]):
                 if opening is None and date >= start:
-                    opening = ledger.balance(selection)
+                    opening = (contact_qty, contact_value) if contact else ledger.balance(selection)
+                # Replay the entire native ledger to keep the historical
+                # company average for each transfer, even for other contacts.
                 matches = self._event(ledger, kind, record, selection)
-                if date >= start:
-                    for labels, amounts in matches:
-                        rows.append(self._row(date, *labels, *amounts, *ledger.balance(selection)))
+                if contact:
+                    move = record.move_id if kind else (record.stock_move_id or record.stock_valuation_layer_id.stock_move_id)
+                    if self._movement_contact(move) != contact:
+                        continue
+                for labels, amounts in matches:
+                    if contact:
+                        qty_in, qty_out, val_in, val_out = amounts
+                        contact_qty += qty_in - qty_out
+                        contact_value += val_in - val_out
+                    if date >= start:
+                        balance = (contact_qty, contact_value) if contact else ledger.balance(selection)
+                        rows.append(self._row(date, *labels, *amounts, *balance))
+            qty, value = (contact_qty, contact_value) if contact else ledger.balance(selection)
             if opening is None:
-                opening = ledger.balance(selection)
-            qty, value = ledger.balance(selection)
-            if not rows and not self.product_ids and float_is_zero(qty, precision_rounding=product.uom_id.rounding) and currency.is_zero(value):
+                opening = (qty, value)
+            if (not rows and (contact or not self.product_ids)
+                    and float_is_zero(qty, precision_rounding=product.uom_id.rounding) and currency.is_zero(value)):
                 continue
             first = self._row(None, "", _("Inventario inicial"), "", "", "",
                               0, 0, 0, 0, *opening, opening=True)
@@ -268,10 +294,22 @@ class StockInventoryLedger(models.TransientModel):
         return [((operation or _("Valoración"), reference or layer.description, origin, destination, contact),
                  (max(quantity, 0), max(-quantity, 0), value_in, value_out))]
 
+    def _report_title(self):
+        self.ensure_one()
+        return _("Cartola por cliente") if self.contact_statement else _("Libro de Existencias")
+
+    def _report_method(self):
+        self.ensure_one()
+        if self.contact_statement:
+            return METHOD + " " + _("Saldo de los movimientos del contacto: entradas menos salidas de la empresa.")
+        return METHOD
+
     def _scope(self):
         self.ensure_one()
-        return [
-            _("Empresa: %s") % self.company_id.display_name,
+        scope = [_("Empresa: %s") % self.company_id.display_name]
+        if self.contact_statement:
+            scope.append(_("Contacto: %s") % self.contact_id.display_name)
+        return scope + [
             _("Desde %s hasta %s") % (self.date_from, self.date_to),
             _("Categorías: %s") % (", ".join(self.category_ids.mapped("complete_name")) or _("Todas")),
             _("Bodegas: %s") % (", ".join(self.warehouse_ids.mapped("display_name")) or _("Todas")),
@@ -283,14 +321,16 @@ class StockInventoryLedger(models.TransientModel):
         self.ensure_one()
         self._selection()
         report = self.env.ref("step_stock_inventory_ledger.action_inventory_ledger_pdf")
-        return report.with_context(allowed_company_ids=self.env.company.ids).report_action(self)
+        action = report.with_context(allowed_company_ids=self.env.company.ids).report_action(self)
+        action["name"] = self._report_title()
+        return action
 
     def _xlsx(self):
         self.ensure_one()
         output = BytesIO()
         with xlsxwriter.Workbook(output, {"in_memory": True, "strings_to_formulas": False,
                                           "strings_to_urls": False}) as book:
-            sheet = book.add_worksheet("Libro de existencias")
+            sheet = book.add_worksheet("Cartola por cliente" if self.contact_statement else "Libro de existencias")
             title = book.add_format({"bold": True, "font_size": 15})
             head = book.add_format({"bold": True, "bg_color": "#DDE7E9", "text_wrap": True})
             bold = book.add_format({"bold": True})
@@ -302,12 +342,13 @@ class StockInventoryLedger(models.TransientModel):
             sheet.set_column(0, 0, 19)
             sheet.set_column(1, 5, 23)
             sheet.set_column(6, 13, 19)
-            sheet.merge_range(0, 0, 0, 13, "LIBRO DE EXISTENCIAS", title)
+            sheet.merge_range(0, 0, 0, 13, self._report_title().upper(), title)
             row = 1
-            for line in self._scope() + [METHOD]:
+            method = self._report_method()
+            for line in self._scope() + [method]:
                 sheet.merge_range(row, 0, row, 13, line, wrap)
-                if line == METHOD:
-                    sheet.set_row(row, 30)
+                if line == method:
+                    sheet.set_row(row, 34 if self.contact_statement else 30)
                 row += 1
             sheet.freeze_panes(row, 6)
             for group in self._report_data():
@@ -339,7 +380,8 @@ class StockInventoryLedger(models.TransientModel):
 
     def action_xlsx(self):
         self.ensure_one()
-        self.write({"file_data": base64.b64encode(self._xlsx()), "file_name": "Libro_de_existencias.xlsx"})
+        filename = "Cartola_por_cliente.xlsx" if self.contact_statement else "Libro_de_existencias.xlsx"
+        self.write({"file_data": base64.b64encode(self._xlsx()), "file_name": filename})
         return {"type": "ir.actions.act_url",
                 "url": (f"/web/content/{self._name}/{self.id}/file_data/{self.file_name}"
                         "?download=true&mimetype=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),

@@ -8,6 +8,9 @@
                 <group>
                     <group>
                         <field name="company_id"/>
+                        <field name="contact_statement" invisible="1"/>
+                        <field name="contact_id" invisible="not contact_statement" required="contact_statement"
+                               options="{'no_create': True}"/>
                         <field name="date_from"/>
                         <field name="date_to"/>
                     </group>

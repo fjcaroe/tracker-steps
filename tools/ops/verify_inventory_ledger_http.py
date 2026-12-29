@@ -38,7 +38,8 @@ file = Path({str(secret)!r})
 model = env['step.stock.inventory.ledger']
 menu = env.ref('step_stock_inventory_ledger.menu_inventory_ledger')
 tray_menu = env.ref('step_nursery_inventory_ledger.menu_tray_inventory_ledger', raise_if_not_found=False)
-menus = [menu] + ([tray_menu] if tray_menu else [])
+statement_menu = env.ref('step_nursery_inventory_ledger.menu_tray_contact_statement', raise_if_not_found=False)
+menus = [item for item in (menu, tray_menu, statement_menu) if item]
 users = env['res.users'].search([('active','=',True),('share','=',False),('id','!=',1)], order='id')
 layers = env['stock.valuation.layer']
 example = layers.search([('company_id','=',527),('product_id','=',18)], limit=1) if tray_menu else layers.browse()
@@ -93,6 +94,38 @@ if tray_menu:
     tray_products = env['product.product'].with_user(reviewer).with_company(company).with_context(
         active_test=False,allowed_company_ids=company.ids).search(tray._product_filter())
     assert all(group['product'] in tray_products.mapped('display_name') for group in tray_report)
+statement_result = None
+if statement_menu:
+    last_statement = fields.Date.context_today(model)
+    first_statement = last_statement.replace(day=1)
+    contact_moves = env['stock.move'].search([
+        ('company_id','=',company.id), ('state','=','done'),
+        ('product_id.step_nursery_returnable_tray','=',True),
+        '|', ('picking_id.partner_id','!=',False), ('partner_id','!=',False),
+    ], order='date desc,id desc', limit=200)
+    for contact_move in contact_moves:
+        contact = contact_move.picking_id.partner_id or contact_move.partner_id
+        if contact.company_id and contact.company_id not in company.parent_ids:
+            continue
+        statement = model.with_context(default_tray_only=True, default_contact_statement=True).create({{
+            'contact_id':contact.id,'date_from':first_statement,'date_to':last_statement,
+        }})
+        groups = statement._report_data()
+        if not groups or not any(len(group['rows']) > 1 for group in groups):
+            continue
+        assert all(row['contact'] == contact.display_name for group in groups for row in group['rows'][1:])
+        for group in groups:
+            assert float_is_zero(group['qty'] - group['rows'][0]['qty'] - group['totals']['qty_in']
+                                 + group['totals']['qty_out'], precision_rounding=0.000001)
+            assert company.currency_id.is_zero(group['value'] - group['rows'][0]['value']
+                                               - group['totals']['val_in'] + group['totals']['val_out'])
+        statement_result = {{'contact_id':contact.id,'contact_name':contact.display_name,'products':len(groups),
+            'rows':sum(len(group['rows'])-1 for group in groups),'date_from':first_statement.isoformat(),
+            'date_to':last_statement.isoformat(),'quantity':sum(group['qty'] for group in groups),
+            'value':sum(group['value'] for group in groups),
+            'action':env.ref('step_nursery_inventory_ledger.action_tray_contact_statement').id}}
+        break
+    assert statement_result, 'Existing tray movement with a visible contact required'
 current = http.root.session_store.new()
 current.update({{'db':env.cr.dbname,'uid':reviewer.id,'login':reviewer.login,
  'context':dict(reviewer.with_user(reviewer).context_get(),allowed_company_ids=company.ids),
@@ -104,6 +137,7 @@ file.write_text(json.dumps({{'session_id':current.sid,'uid':reviewer.id,'company
  'menu_ids':[menu.id for menu in menus],
  'action':env.ref('step_stock_inventory_ledger.action_inventory_ledger').id,
  'tray_action':env.ref('step_nursery_inventory_ledger.action_tray_inventory_ledger').id if tray_menu else None,
+ 'statement':statement_result,
  'form':env.ref('step_stock_inventory_ledger.view_inventory_ledger_form').id}}))
 http.root.session_store.save(current)
 env.cr.rollback()
@@ -205,6 +239,52 @@ env.cr.rollback()
             (stage / name).chmod(0o600)
         assert call("unlink", [[wizard_id]])
         wizard_id = None
+        statement = session.get("statement")
+        if statement:
+            action = request("/web/action/load", {"action_id": statement["action"], "additional_context": context})
+            assert action["res_model"] == MODEL and "default_contact_statement" in action["context"]
+            statement_context = dict(context, default_tray_only=True, default_contact_statement=True)
+            defaults = call("default_get", [["tray_only", "contact_statement"]], context=statement_context)
+            assert defaults["tray_only"] and defaults["contact_statement"]
+            fields_in_group = [element.get("name") for element in form.findall(".//group/group/field")]
+            assert fields_in_group.index("contact_id") < fields_in_group.index("date_from")
+            wizard_id = call("create", [{"date_from": statement["date_from"], "date_to": statement["date_to"],
+                                         "contact_id": statement["contact_id"]}], context=statement_context)
+            download = call("action_xlsx", [[wizard_id]])
+            statement_excel = request(download["url"], binary=True)
+            with ZipFile(io.BytesIO(statement_excel)) as book:
+                assert b"Cartola por cliente" in book.read("xl/workbook.xml")
+                strings = ElementTree.fromstring(book.read("xl/sharedStrings.xml"))
+                labels = ["".join(node.itertext()) for node in strings.findall("x:si", namespace)]
+                assert "Contacto: " + statement["contact_name"] in labels
+                total_index = str(labels.index("Totales / saldo final"))
+                sheet = ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+                totals = [row for row in sheet.findall(".//x:row", namespace) if any(
+                    cell.get("t") == "s" and cell.findtext("x:v", namespaces=namespace) == total_index
+                    for cell in row.findall("x:c", namespace))]
+                assert len(totals) == statement["products"]
+                qty = value = 0
+                for row in totals:
+                    cells = {cell.get("r"): cell.findtext("x:v", namespaces=namespace)
+                             for cell in row.findall("x:c", namespace)}
+                    qty += float(cells["I" + row.get("r")])
+                    value += float(cells["M" + row.get("r")])
+                assert math.isclose(qty, statement["quantity"], abs_tol=1e-6)
+                assert math.isclose(value, statement["value"], abs_tol=1e-6)
+            statement_pdf_action = call("action_pdf", [[wizard_id]])
+            assert statement_pdf_action["name"] == "Cartola por cliente"
+            statement_query = urllib.parse.urlencode({"context": json.dumps(statement_pdf_action["context"])})
+            statement_html = request(f"/report/html/{REPORT}/{wizard_id}?{statement_query}", binary=True)
+            assert b"Cartola por cliente" in statement_html
+            statement_pdf = request(f"/report/pdf/{REPORT}/{wizard_id}?{statement_query}", binary=True)
+            assert statement_pdf.startswith(b"%PDF") and len(statement_pdf) > 1000
+            for filename, content in (("cartola.xlsx", statement_excel), ("cartola.pdf", statement_pdf)):
+                (stage / filename).write_bytes(content)
+                (stage / filename).chmod(0o600)
+            assert call("unlink", [[wizard_id]])
+            wizard_id = None
+            statement.update(pdf_bytes=len(statement_pdf), xlsx_bytes=len(statement_excel))
+            statement.pop("contact_name")
         proof = {k: v for k, v in session.items() if k not in ("session_id", "uid")}
         proof.update(passed=True, pdf_bytes=len(pdf), xlsx_bytes=len(excel),
                      xlsx_quantity=excel_qty, xlsx_value=excel_value)
