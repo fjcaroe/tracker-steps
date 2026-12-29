@@ -2,6 +2,8 @@ from datetime import timedelta
 from io import BytesIO
 from zipfile import ZipFile
 
+from lxml import html as lxml_html
+
 from odoo import fields
 from odoo.tests import tagged, TransactionCase
 from odoo.exceptions import UserError
@@ -213,6 +215,12 @@ class TestInventoryLedger(TransactionCase):
         self.assertIn(b"Cartola por cliente", html)
         self.assertIn(chosen.display_name.encode(), html)
         self.assertNotIn(other.display_name.encode(), html)
+        # Native PDF preparation must retain the UTF-8 layout. Without an
+        # article wrapper wkhtmltopdf receives only a bare page fragment.
+        bodies, record_ids, *_ = report._prepare_html(html, report_model=wizard._name)
+        self.assertEqual(record_ids, wizard.ids)
+        document = lxml_html.fromstring(str(bodies[0]))
+        self.assertEqual(document.xpath("//meta[@charset]/@charset"), ["utf-8"])
 
         wizard.contact_id = absent
         self.assertFalse(wizard._report_data())

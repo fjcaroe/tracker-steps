@@ -22,44 +22,47 @@
     <template id="inventory_ledger_pdf">
         <t t-call="web.html_container">
             <t t-foreach="docs" t-as="wizard">
-                <div class="page" style="font-size: 9px;">
-                    <h2 t-out="wizard._report_title()"/>
-                    <div t-foreach="wizard._scope()" t-as="scope"><span t-out="scope"/></div>
-                    <p t-out="wizard._report_method()"/>
-                    <t t-set="groups" t-value="wizard._report_data()"/>
-                    <p t-if="not groups">No hay movimientos ni saldo para los filtros seleccionados.</p>
-                    <t t-foreach="groups" t-as="group">
-                        <h4 style="margin-top:12px;"><span t-out="group['category']"/> /
-                            <span t-out="group['product']"/> (<span t-out="group['uom']"/>)</h4>
-                        <table class="table table-sm table-bordered" style="width:100%;table-layout:fixed;font-size:8px;">
-                            <thead style="display:table-header-group;">
-                                <tr style="background:#DDE7E9;">
-                                    <th>Fecha</th><th>Operación</th><th>Referencia</th><th>Origen</th><th>Destino</th><th>Contacto</th>
-                                    <th>Entrada cant.</th><th>Salida cant.</th><th>Saldo cant.</th>
-                                    <th>Entrada valor</th><th>Salida valor</th><th>Precio entrada</th><th>Saldo valor</th><th>Promedio</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr t-foreach="group['rows']" t-as="row" style="page-break-inside:avoid;">
-                                    <td t-out="row['date']"/><td t-out="row['operation']"/><td t-out="row['reference']"/>
-                                    <td t-out="row['origin']"/><td t-out="row['destination']"/><td t-out="row['contact']"/>
-                                    <td t-foreach="('qty_in','qty_out','qty','val_in','val_out','unit','value','average')" t-as="column"
-                                        class="text-end">
-                                        <span t-if="row[column] is not None" t-out="'{:,.4f}'.format(row[column])"/>
-                                    </td>
-                                </tr>
-                                <tr style="font-weight:bold;">
-                                    <td colspan="6">Totales / saldo final</td>
-                                    <td t-out="'{:,.4f}'.format(group['totals']['qty_in'])"/>
-                                    <td t-out="'{:,.4f}'.format(group['totals']['qty_out'])"/>
-                                    <td t-out="'{:,.4f}'.format(group['qty'])"/>
-                                    <td t-out="'{:,.4f}'.format(group['totals']['val_in'])"/>
-                                    <td t-out="'{:,.4f}'.format(group['totals']['val_out'])"/><td/>
-                                    <td t-out="'{:,.4f}'.format(group['value'])"/><td/>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </t>
+                <div class="article" t-att-data-oe-model="wizard._name" t-att-data-oe-id="wizard.id"
+                     t-att-data-oe-lang="wizard.env.context.get('lang')">
+                    <div class="page" style="font-size: 9px;">
+                        <h2 t-out="wizard._report_title()"/>
+                        <div t-foreach="wizard._scope()" t-as="scope"><span t-out="scope"/></div>
+                        <p t-out="wizard._report_method()"/>
+                        <t t-set="groups" t-value="wizard._report_data()"/>
+                        <p t-if="not groups">No hay movimientos ni saldo para los filtros seleccionados.</p>
+                        <t t-foreach="groups" t-as="group">
+                            <h4 style="margin-top:12px;"><span t-out="group['category']"/> /
+                                <span t-out="group['product']"/> (<span t-out="group['uom']"/>)</h4>
+                            <table class="table table-sm table-bordered" style="width:100%;table-layout:fixed;font-size:8px;">
+                                <thead style="display:table-header-group;">
+                                    <tr style="background:#DDE7E9;">
+                                        <th>Fecha</th><th>Operación</th><th>Referencia</th><th>Origen</th><th>Destino</th><th>Contacto</th>
+                                        <th>Entrada cant.</th><th>Salida cant.</th><th>Saldo cant.</th>
+                                        <th>Entrada valor</th><th>Salida valor</th><th>Precio entrada</th><th>Saldo valor</th><th>Promedio</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="group['rows']" t-as="row" style="page-break-inside:avoid;">
+                                        <td t-out="row['date']"/><td t-out="row['operation']"/><td t-out="row['reference']"/>
+                                        <td t-out="row['origin']"/><td t-out="row['destination']"/><td t-out="row['contact']"/>
+                                        <td t-foreach="('qty_in','qty_out','qty','val_in','val_out','unit','value','average')" t-as="column"
+                                            class="text-end">
+                                            <span t-if="row[column] is not None" t-out="'{:,.4f}'.format(row[column])"/>
+                                        </td>
+                                    </tr>
+                                    <tr style="font-weight:bold;">
+                                        <td colspan="6">Totales / saldo final</td>
+                                        <td t-out="'{:,.4f}'.format(group['totals']['qty_in'])"/>
+                                        <td t-out="'{:,.4f}'.format(group['totals']['qty_out'])"/>
+                                        <td t-out="'{:,.4f}'.format(group['qty'])"/>
+                                        <td t-out="'{:,.4f}'.format(group['totals']['val_in'])"/>
+                                        <td t-out="'{:,.4f}'.format(group['totals']['val_out'])"/><td/>
+                                        <td t-out="'{:,.4f}'.format(group['value'])"/><td/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </t>
+                    </div>
                 </div>
             </t>
         </t>
