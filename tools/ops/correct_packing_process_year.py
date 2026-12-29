@@ -1,5 +1,5 @@
 """T389: apply a reviewed year correction to closed native Packing orders."""
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 import re
 
@@ -78,7 +78,17 @@ def repair(env, plan):
         if record.date != approved:
             require(record.date == previous and not record.step_previous_process_date,
                     'Date or date history changed since review')
-            record.write({'date': approved, 'step_previous_process_date': previous})
+            # Closed OTs are intentionally read-only in the ordinary workflow.
+            # Correct precisely the approved header and retain the old native date.
+            env.cr.execute('''UPDATE step_packing_production
+                SET date=%s, step_previous_process_date=%s, write_uid=%s,
+                    write_date=now() AT TIME ZONE 'UTC'
+                WHERE id=%s AND company_id=%s AND date=%s AND state='closed'
+                    AND step_previous_process_date IS NULL''',
+                [approved, previous, actor.uid, record.id, company.id, previous])
+            require(env.cr.rowcount == 1, 'Order was changed concurrently')
+            record.invalidate_recordset(['date', 'step_previous_process_date'], flush=False)
+            record.modified(['date', 'step_previous_process_date'])
             updated += 1
         require(record.step_previous_process_date == previous and record.date == approved,
                 'The approved date and native history do not match')
