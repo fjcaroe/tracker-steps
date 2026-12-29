@@ -43,4 +43,3 @@
     <menuitem id="menu_inventory_ledger" name="Libro de Existencias" parent="stock.menu_warehouse_report"
               action="action_inventory_ledger" groups="stock.group_stock_manager" sequence="255"/>
 </odoo>
-

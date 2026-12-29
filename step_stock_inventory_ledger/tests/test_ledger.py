@@ -125,4 +125,3 @@ class TestInventoryLedger(TransactionCase):
             self.product.step_nursery_returnable_tray = True
             group, = tray._report_data()
             self.assertIn("T388 QA Libro", group["product"])
-

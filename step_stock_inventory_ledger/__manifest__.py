@@ -9,4 +9,3 @@
     "data": ["security/ir.model.access.csv", "views/ledger.xml", "report/ledger.xml"],
     "installable": True,
 }
-

@@ -66,4 +66,3 @@ class InventoryLedger:
         if selection is not None:
             keys = keys & selection
         return (sum(self.quantities[k] for k in keys), sum(self.values[k] for k in keys))
-

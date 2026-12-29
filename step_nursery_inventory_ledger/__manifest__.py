@@ -7,4 +7,3 @@
     "data": ["views/ledger.xml"],
     "installable": True,
 }
-

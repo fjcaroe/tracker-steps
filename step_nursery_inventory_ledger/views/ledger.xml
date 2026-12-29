@@ -12,4 +12,3 @@
               parent="step_nursery_operations.menu_nursery_trays" action="action_tray_inventory_ledger"
               groups="stock.group_stock_manager" sequence="45"/>
 </odoo>
-

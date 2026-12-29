@@ -329,4 +329,3 @@ class StockInventoryLedger(models.TransientModel):
         return {"type": "ir.actions.act_url",
                 "url": f"/web/content/{self._name}/{self.id}/file_data/{self.file_name}?download=true",
                 "target": "self"}
-

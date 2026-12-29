@@ -222,4 +222,3 @@ env.cr.rollback()
             odoo(conf, db, user, qa.ODOO, stage / "session-revoke.log", revoke)
         finally:
             secret.unlink(missing_ok=True)
-
