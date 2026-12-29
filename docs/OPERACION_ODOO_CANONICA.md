@@ -1,5 +1,34 @@
 # Operación y publicación de Odoo
 
+### T389 — Resumen histórico de procesos en el panel de Packing
+
+Las tarjetas Kilos procesados y Kilos exportación packing consultan los
+campos nativos de kilos a proceso y de exportación de las OT cerradas,
+costeadas o contabilizadas, con la empresa, especie y fecha de proceso del
+filtro. Así conservan los kilos originales en la OT cuando una tarja
+resultante es repaletizada parcialmente. Ambas tarjetas abren la acción
+nativa Resumen de procesos con las mismas OT, lista y formulario.
+
+Publicado en Desarrollo y Cerro El Plomo el 28-12-2026 (Santiago),
+`step_packing_dashboard` **18.0.1.0.8**, commit certificado
+`d6b0be2174f85b2ff242a222fba2f6009cdd21c7`, SHA-256 del paquete
+`df6d4b6769c36a18c4bedde7235eae81da4faf23bc8ca9cc79461e0040c50634`.
+Las copias `MANAGEMENT_QA_DEVELOPMENT_t389_d6b0be21` y
+`MANAGEMENT_QA_CERRO_t389_d6b0be21` aprobaron 13 pruebas cada una y
+preservaron datos de negocio. Se verificó la versión y el panel servido en
+ambos destinos con las dos tarjetas, sus listas y formularios reales.
+Respaldos decodificados `/opt/steps_backups/management_development_20261229T005830Z`
+y `/opt/steps_backups/management_cerro_20261229T010117Z`.
+
+Fruit Services, T2627: 14 OT cerradas, 163.579,32 kg a proceso y
+106.940,00 kg de exportación, concordantes con Resumen de procesos de
+ese rango. Las otras ocho OT de la captura tienen fechas de proceso de
+diciembre de 2025, aunque consumos y salidas se registraron en diciembre
+de 2026. Aportan 69.159,00 y 35.175,00 kg respectivamente. El solicitante
+debe confirmar el criterio de fechas antes de modificar el histórico o
+la fecha del panel. El despliegue conserva los registros y las fechas.
+
+
 ### T388 — Libro de Existencias por producto
 
 Inventario → Reportes → Libro de Existencias permite seleccionar varias
