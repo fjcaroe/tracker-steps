@@ -14,7 +14,9 @@ class TestPackedToProcess(TransactionCase):
         producer = self.env['res.partner'].create({'name': 'QA393 productor', 'is_productor': True})
         farm = self.env['step.fundo'].create({'name': 'QA393 fundo', 'partner_id': producer.id, 'company_id': company.id})
         species = self.env['step.especie'].create({'name': 'QA393 especie', 'type_especie': 'frutal', 'group_especie': 'fruta_h'})
-        variety = self.env['step.variedad'].create({'name': 'QA393 variedad', 'especie_id': species.id})
+        group = self.env['step.grupo.variedad'].create({'name': 'QA393 grupo', 'especie_id': species.id})
+        variety = self.env['step.variedad'].create({'name': 'QA393 variedad', 'cod_variedad': 'QA393',
+            'especie_id': species.id, 'grupo_variedad_id': group.id})
         kg = self.env.ref('uom.product_uom_kgm')
         source, target = self.env['product.product'].create([
             {'name': name, 'is_storable': True, 'uom_id': kg.id, 'uom_po_id': kg.id,
