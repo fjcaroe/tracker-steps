@@ -25,8 +25,15 @@ Fruit Services, T2627: 14 OT cerradas, 163.579,32 kg a proceso y
 ese rango. Las otras ocho OT de la captura tienen fechas de proceso de
 diciembre de 2025, aunque consumos y salidas se registraron en diciembre
 de 2026. Aportan 69.159,00 y 35.175,00 kg respectivamente. El solicitante
-debe confirmar el criterio de fechas antes de modificar el histórico o
-la fecha del panel. El despliegue conserva los registros y las fechas.
+confirmó en el mensaje 12040 conservar día y mes y cambiar 2025 a 2026.
+La corrección de datos `tools/ops/correct_packing_process_year.py`, commit
+`1b079d40`, se certificó en una copia fresca de Cerro y se aplicó el
+29-12-2026 UTC con respaldo decodificado y bloqueo. Conserva las fechas
+nativas anteriores, los estados cerrados, los movimientos, tarjas, kilos,
+valoración y contabilidad. Se comprobó la repetición sin nuevos cambios.
+El panel y Resumen de procesos del rango T2627 ahora concilian 22 OT,
+232.738,32 kg procesados y 142.115,00 kg de exportación. Evidencia privada
+en `/opt/steps-validation/t389-date-1b079d40`.
 
 
 ### T388 — Libro de Existencias por producto
