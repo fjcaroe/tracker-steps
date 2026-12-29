@@ -78,9 +78,15 @@ class TestPackedToProcess(TransactionCase):
         self.assertEqual(reception.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id']), old_moves)
         with self.assertRaises(UserError):
             stale.action_apply()
-        reader = self.env['step.producer.advance.prepare'].new({
-            'company_id': company.id, 'basis': 'received', 'date_from': fields.Date.today(),
-            'date_to': fields.Date.today(), 'species_ids': [Command.set(species.ids)],
+        prices = self.env['product.pricelist'].create({
+            'name': 'QA393 precios', 'step_advance_price': True, 'currency_id': company.currency_id.id,
+            'step_advance_company_ids': [Command.set(company.ids)],
+        })
+        day = fields.Date.context_today(reception, timestamp=reception.scheduled_date)
+        reader = self.env['step.producer.advance.prepare'].create({
+            'company_id': company.id, 'basis': 'received', 'date_from': day, 'date_to': day,
+            'species_ids': [Command.set(species.ids)], 'net_due': day, 'vat_due': day,
+            'pricelist_id': prices.id,
         })
         self.assertIn(reception, reader._receipt_sources())
         self.assertNotIn(bulk, reader._receipt_sources())
