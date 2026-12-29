@@ -30,6 +30,24 @@ completamente decodificado en
 Evidencia de copia y publicación en la etapa `nursery-dev_ldb60d3cd4`.
 
 
+El adjunto de correcciones de forma del mismo ticket se publicó en Desarrollo
+el 29-12-2026, módulos `step_stock_inventory_ledger` y
+`step_nursery_inventory_ledger` **18.0.1.1.1**, candidato certificado
+`4264d25eedb6e5e825689630efbd6e2be0c08397`. En la Cartola por cliente,
+PDF y Excel muestran cantidades con dos decimales, valores en CLP sin
+decimales, precios de entrada y promedio con tres decimales y totales
+alineados a la derecha debajo de sus columnas. Las cinco pruebas de la
+copia fresca y el flujo HTTP real del menú 2082, acción 2411 y formulario
+7555 fueron correctos. Los seis movimientos del ejemplo del cliente
+concilian -98 unidades y CLP -117.600. El PDF publicado fue idéntico
+visualmente al certificado y el Excel coincidió en valores y formatos.
+Huellas de los módulos `328fe57549f630cea3d139e836976130b864f6194317e9d78ddfa396f1051d29`
+y `bc680f8ba15c0ecea20fbf0cf6ec17be71ac921b75e96d8ecacf4ff73ea4c3c7`.
+Respaldo decodificado `nursery-dev_ld4264d25e/publish-20261229T152106Z` y
+verificación activa `nursery-dev_ld4264d25e/live-20261229T152159Z`, bajo
+`/srv/odoo-data/managed-ticket-artifacts/t388-inventory-ledger`.
+
+
 ### T390 — Fechas en la corrección de recepciones embaladas
 
 Packing → Recepciones → Fruta embalada → Corregir recepción muestra la
