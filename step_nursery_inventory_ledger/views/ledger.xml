@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_tray_inventory_ledger" model="ir.actions.act_window">
+        <field name="name">Libro de Existencias de bandejas</field>
+        <field name="res_model">step.stock.inventory.ledger</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="step_stock_inventory_ledger.view_inventory_ledger_form"/>
+        <field name="target">new</field>
+        <field name="context">{'default_tray_only': True}</field>
+    </record>
+    <menuitem id="menu_tray_inventory_ledger" name="Libro de Existencias"
+              parent="step_nursery_operations.menu_nursery_trays" action="action_tray_inventory_ledger"
+              groups="stock.group_stock_manager" sequence="45"/>
+</odoo>
+

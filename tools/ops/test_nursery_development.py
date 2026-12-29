@@ -67,7 +67,8 @@ def restore_historical_audit(database, business, audit):
 
 
 def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgrade_modules=(), review=None,
-          protected_tables=TABLES, validation_root=Path("/opt/steps-validation"), expected_snapshot=None, target=None):
+          protected_tables=TABLES, validation_root=Path("/opt/steps-validation"), expected_snapshot=None, target=None,
+          install_modules=()):
     assert os.geteuid() == 0
     assert re.fullmatch(r"[a-z0-9_]{1,16}", run_id)
     target = target or TARGET
@@ -82,7 +83,8 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
     user = pwd.getpwnam(os_user)
     stage.mkdir(mode=0o750)
     os.chown(stage, 0, user.pw_gid)
-    names = upgrade_modules or (MODULE,)
+    assert not (upgrade_modules and install_modules)
+    names = upgrade_modules or install_modules or (MODULE,)
     identities = {name: package_hash(repo / name) for name in names}
     identity = identities[MODULE]
     stage_addons = stage / "addons"
@@ -131,7 +133,7 @@ def check(run_id, pilot_file=None, commit=None, keep_failed_copy=False, *, upgra
             business, audit = historical_audit(db, rows)
             if expected_snapshot:
                 rows, business = expected_snapshot(db, rows), expected_snapshot(db, business)
-            install = ",".join(upgrade_modules) if upgrade_modules else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
+            install = ",".join(upgrade_modules or install_modules) if (upgrade_modules or install_modules) else MODULE + (",mrp_mps,sale_margin" if pilot_file else "")
             odoo(conf, db, os_user, CANONICAL_UPGRADE if upgrade_modules else ODOO, stage / "test.log",
                  args=("-u" if upgrade_modules else "-i", install, "--test-tags", "/" + MODULE, "--stop-after-init"))
             logfile = (stage / "test.log").read_text()
