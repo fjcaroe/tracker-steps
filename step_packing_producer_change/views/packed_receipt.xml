@@ -22,7 +22,10 @@
           <field name="picking_id"/><field name="company_id" invisible="1"/>
           <field name="producer_id" options="{'no_create': True}"/>
           <field name="fundo_id" domain="[('partner_id', '=', producer_id)]" options="{'no_create': True}"/>
-          <field name="guide_number"/><field name="reason" required="1"/>
+          <field name="guide_number"/>
+          <field name="scheduled_date"/>
+          <field name="date_done"/>
+          <field name="reason" required="1"/>
         </group>
         <field name="line_ids">
           <list editable="bottom" create="0" delete="0" open_form_view="0">

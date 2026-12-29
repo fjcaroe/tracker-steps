@@ -79,6 +79,35 @@ try:
                 assert draft.step_fruit_state == 'draft' and not draft.invoice_ids
                 print('PACKED_RECEPTION_DRAFT_REGENERATED')
             print('PACKED_RECEPTION_FORM_OK')
+    if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 4, 1):
+        from lxml import etree
+        from native_business_profile import scoped_existing_user_environment
+        domain = [('state', '=', 'done'), ('picking_type_code', '=', 'incoming'),
+                  ('step_fruit_reception_kind', '=', 'packed'), ('step_fruit_reversal_id', '=', False),
+                  ('fruit_tag_line_ids', '!=', False)]
+        packed = env.ref('step_packing_operations.menu_packing_reception_packed')
+        receipts = env['stock.picking'].search(domain, order='id desc')
+        for receipt in receipts:
+            profile = (receipt.company_id.user_ids & env.ref('stock.group_stock_manager').users).filtered(
+                lambda user: user.id != 1 and user.active and not user.share
+                and (user._step_application_levels() or {'packing': 2}).get('packing', 0) >= 2)
+            if profile:
+                review = scoped_existing_user_environment(env, profile[:1].id, receipt.company_id)
+                receipt = receipt.with_env(review)
+                if packed.id in review['ir.ui.menu']._visible_menu_ids():
+                    break
+        else:
+            raise AssertionError('No completed packed receipt available to an existing Packing manager')
+        assert packed.action.res_model == 'stock.picking'
+        assert etree.fromstring(receipt.get_view(view_type='form')['arch']).xpath(
+            '//button[@name="action_step_correct_packed_receipt"]')
+        action = receipt.action_step_correct_packed_receipt()
+        wizard = review[action['res_model']].browse(action['res_id'])
+        form = etree.fromstring(wizard.get_view(view_type='form')['arch'])
+        for field in ('scheduled_date', 'date_done'):
+            assert form.xpath(f'//field[@name="{field}" and not(@readonly="1")]')
+            assert wizard[field] == receipt[field]
+        print('T390_PACKED_RECEIPT_DATE_FORM_OK', receipt.id, packed.id, wizard.id)
     if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 3, 0):
         from lxml import etree
         from native_business_profile import scoped_business_environment

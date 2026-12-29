@@ -1,7 +1,9 @@
+from datetime import timedelta
+
 from lxml import etree
 
 from odoo import Command
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import TransactionCase, tagged
 
 
@@ -42,15 +44,46 @@ class TestPackedReceiptCorrection(TransactionCase):
         form = etree.fromstring(picking.get_view(view_type='form')['arch'])
         self.assertTrue(form.xpath('//button[@name="action_step_correct_packed_receipt"]'))
         action = picking.action_step_correct_packed_receipt()
-        stale = self.env[action['res_model']].browse(picking.action_step_correct_packed_receipt()['res_id'])
-        correction = self.env[action['res_model']].browse(action['res_id'])
+        wizard_model = self.env[action['res_model']]
+        stale_dates = wizard_model.browse(picking.action_step_correct_packed_receipt()['res_id'])
+        dates = wizard_model.browse(action['res_id'])
+        self.assertEqual(dates.scheduled_date, picking.scheduled_date)
+        self.assertEqual(dates.date_done, picking.date_done)
+        wizard_form = etree.fromstring(dates.get_view(view_type='form')['arch'])
+        for name in ('scheduled_date', 'date_done'):
+            self.assertTrue(wizard_form.xpath(f'//field[@name="{name}"]'))
+        history = picking.move_line_ids.read(['date', 'product_id', 'quantity', 'owner_id'])
+        quants = tag.quant_ids.read(['in_date', 'quantity', 'product_id', 'owner_id'])
+        new_planned = dates.scheduled_date - timedelta(days=2)
+        new_done = dates.date_done - timedelta(days=1)
+        dates.write({'scheduled_date': new_planned, 'date_done': new_done, 'reason': 'QA390 fechas'})
+        dates.action_apply()
+        self.assertEqual(picking.scheduled_date, new_planned)
+        self.assertEqual(picking.date_done, new_done)
+        self.assertEqual(picking.move_line_ids.read(['date', 'product_id', 'quantity', 'owner_id']), history)
+        self.assertEqual(tag.quant_ids.read(['in_date', 'quantity', 'product_id', 'owner_id']), quants)
+        self.assertFalse(picking.step_product_correction_count)
+        self.assertTrue(any('QA390 fechas' in message.body and 'Fecha efectiva' in message.body
+                            for message in picking.message_ids))
+        stale_dates.reason = 'QA390 fecha antigua'
+        with self.assertRaises(UserError):
+            stale_dates.action_apply()
+        clear = wizard_model.browse(picking.action_step_correct_packed_receipt()['res_id'])
+        clear.write({'date_done': False, 'reason': 'QA390 fecha vacía'})
+        with self.assertRaises(ValidationError):
+            clear.action_apply()
+        correction = wizard_model.browse(picking.action_step_correct_packed_receipt()['res_id'])
+        stale = wizard_model.browse(picking.action_step_correct_packed_receipt()['res_id'])
         correction.write({'producer_id': corrected.id, 'fundo_id': corrected_farm.id,
-            'guide_number': '42', 'reason': 'QA354 guía y detalle corregidos'})
+            'guide_number': '42', 'scheduled_date': new_planned - timedelta(days=1),
+            'reason': 'QA354 guía y detalle corregidos'})
         correction.line_ids.write({'fundo_id': corrected_farm.id, 'product_id': corrected_product.id,
                                    'packaging_id': corrected_packaging.id})
         correction.action_apply()
         self.assertEqual(picking.partner_id, corrected)
         self.assertEqual(picking.fruit_guide_number, '42')
+        self.assertEqual(picking.scheduled_date, new_planned - timedelta(days=1))
+        self.assertEqual(picking.date_done, new_done)
         self.assertEqual(tag.fundo_id, corrected_farm)
         self.assertEqual(tag.step_tag_line_ids.product_id, corrected_product)
         self.assertEqual(tag.step_packaging_id, corrected_packaging)

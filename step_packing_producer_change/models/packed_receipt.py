@@ -32,6 +32,7 @@ class Picking(models.Model):
         wizard = self.env['step.packed.receipt.correction'].create({
             'picking_id': self.id, 'producer_id': self.partner_id.id, 'fundo_id': self.fruit_fundo_id.id,
             'guide_number': self.fruit_guide_number, 'receipt_signature': self._packed_correction_signature(),
+            'scheduled_date': self.scheduled_date, 'date_done': self.date_done,
             'line_ids': lines,
         })
         return {'type': 'ir.actions.act_window', 'name': _('Corregir recepción embalada'),
@@ -40,6 +41,7 @@ class Picking(models.Model):
     def _packed_correction_signature(self):
         self.ensure_one()
         values = (self.partner_id.id, self.fruit_fundo_id.id, self.fruit_guide_number,
+                  self.scheduled_date, self.date_done,
                   [(row.id, row.package_id.id, row.package_id.fundo_id.id, row.product_id.id, row.packaging_id.id,
                     row.quantity, row.kilos, row.box_count) for row in self.fruit_tag_line_ids.sorted('id')])
         return sha256(repr(values).encode()).hexdigest()
@@ -56,6 +58,8 @@ class PackedReceiptCorrection(models.TransientModel):
                                  domain="[('active', '=', True), ('is_productor', '=', True)]")
     fundo_id = fields.Many2one('step.fundo', string='Fundo de la recepción', required=True)
     guide_number = fields.Char('Número de guía')
+    scheduled_date = fields.Datetime('Fecha prevista')
+    date_done = fields.Datetime('Fecha efectiva')
     line_ids = fields.One2many('step.packed.receipt.correction.line', 'wizard_id', string='Tarjas')
     reason = fields.Char('Motivo')
 
@@ -99,7 +103,7 @@ class PackedReceiptCorrection(models.TransientModel):
                 raise UserError(_('Una tarja está vinculada a una proforma que no puede regenerarse como anticipo en borrador.'))
         return orders
 
-    def _regenerate(self, orders, rows):
+    def _regenerate(self, orders, rows, dates_changed=False):
         if not orders:
             return orders
         from odoo.addons.step_producer_advances.claims import source_rows
@@ -116,6 +120,9 @@ class PackedReceiptCorrection(models.TransientModel):
                 'excluded_product_ids': [Command.set(order.step_advance_excluded_product_ids.ids)],
             })
             prepare._validate_selection()
+            if dates_changed and not prepare.date_from <= prepare._receipt_day(receipt) <= prepare.date_to:
+                raise UserError(_('La fecha corregida queda fuera del período del anticipo en borrador. '
+                                  'Cancele ese anticipo y vuelva a prepararlo para el período correcto.'))
             prices = prepare.pricelist_id
             self.env.cr.execute('SELECT id FROM product_pricelist WHERE id=%s FOR SHARE', [prices.id])
             self.env.cr.execute('SELECT id FROM product_pricelist_item WHERE pricelist_id=%s ORDER BY id FOR SHARE', [prices.id])
@@ -230,6 +237,18 @@ class PackedReceiptCorrection(models.TransientModel):
         new_stock.in_date = received
         return lot
 
+    def _write_receipt_dates(self):
+        receipt = self.picking_id
+        receipt._check_packed_correction()
+        receipt.flush_recordset(['scheduled_date', 'date_done'])
+        # The native scheduled-date inverse refuses completed transfers and
+        # propagates dates to moves. This correction is limited to the header.
+        self.env.cr.execute(
+            'UPDATE stock_picking SET scheduled_date=%s, date_done=%s WHERE id=%s',
+            [self.scheduled_date or None, self.date_done or None, receipt.id])
+        receipt.invalidate_recordset(['scheduled_date', 'date_done'], flush=False)
+        receipt.modified(['scheduled_date', 'date_done'])
+
     def action_apply(self):
         self.ensure_one()
         self.check_access('write')
@@ -258,14 +277,25 @@ class PackedReceiptCorrection(models.TransientModel):
                               or (receipt.fruit_guide_number or '') != guide)
             edits = self.line_ids.filtered(lambda line: header_changed or line.fundo_id != line.receipt_line_id.package_id.fundo_id
                 or line.product_id != line.receipt_line_id.product_id or line.packaging_id != line.receipt_line_id.packaging_id)
-            if not edits:
+            previous_dates = (receipt.scheduled_date, receipt.date_done)
+            new_dates = (self.scheduled_date, self.date_done)
+            dates_changed = previous_dates != new_dates
+            if dates_changed and any(old and not new for old, new in zip(previous_dates, new_dates)):
+                raise ValidationError(_('Las fechas existentes de una recepción realizada no se pueden eliminar.'))
+            if not edits and not dates_changed:
                 raise UserError(_('Indique al menos un cambio en la recepción o sus tarjas.'))
+            affected = self.line_ids if dates_changed else edits
             plans = [(edit, self._plan(edit, history.filtered(lambda line: edit.receipt_line_id.package_id in
-                      (line.package_id | line.result_package_id)))) for edit in edits]
-            drafts = self._affected_drafts(edits.receipt_line_id.package_id)
+                      (line.package_id | line.result_package_id)))) for edit in affected]
+            drafts = self._affected_drafts(affected.receipt_line_id.package_id)
             previous = (receipt.partner_id.display_name, receipt.fruit_fundo_id.display_name, receipt.fruit_guide_number or '')
-            receipt.write({'partner_id': self.producer_id.id, 'fruit_fundo_id': self.fundo_id.id, 'fruit_guide_number': guide})
+            if header_changed:
+                receipt.write({'partner_id': self.producer_id.id, 'fruit_fundo_id': self.fundo_id.id, 'fruit_guide_number': guide})
+            if dates_changed:
+                self._write_receipt_dates()
             for edit, (detail, quant, owner, amount) in plans:
+                if edit not in edits:
+                    continue
                 row, product = edit.receipt_line_id, edit.product_id
                 lot = self._replace_stock(row, quant, owner, product, amount)
                 detail._check_open_ot()
@@ -277,13 +307,20 @@ class PackedReceiptCorrection(models.TransientModel):
                     'packaging_id': edit.packaging_id.id, 'stock_lot_id': lot.id, 'quantity': amount,
                     'uom_id': product.uom_id.id})
                 row.package_id._check_step_tag()
-            regenerated = self._regenerate(drafts, edits.receipt_line_id)
+            regenerated = self._regenerate(drafts, affected.receipt_line_id, dates_changed=dates_changed)
             body = Markup('<p>%s</p><p>%s</p><p>%s</p>') % (
                 _('Corrección de fruta embalada: %s') % self.reason.strip(),
                 _('Origen anterior: %(producer)s / %(farm)s / %(guide)s', producer=previous[0], farm=previous[1], guide=previous[2]),
                 _('Tarjas: %(tags)s. Anticipos en borrador: %(drafts)s',
-                  tags=', '.join(edits.receipt_line_id.mapped('tag_number')), drafts=', '.join(regenerated.mapped('name'))),
+                  tags=', '.join(affected.receipt_line_id.mapped('tag_number')), drafts=', '.join(regenerated.mapped('name'))),
             )
+            if dates_changed:
+                body += Markup('<p>%s</p><p>%s</p>') % (
+                    _('Fecha prevista (UTC): %(old)s → %(new)s',
+                      old=previous_dates[0] or '-', new=new_dates[0] or '-'),
+                    _('Fecha efectiva (UTC): %(old)s → %(new)s',
+                      old=previous_dates[1] or '-', new=new_dates[1] or '-'),
+                )
             self.env['mail.message'].create({'model': receipt._name, 'res_id': receipt.id,
                 'message_type': 'comment', 'subtype_id': self.env.ref('mail.mt_note').id,
                 'author_id': self.env.user.partner_id.id, 'body': body, 'partner_ids': [Command.clear()]})
