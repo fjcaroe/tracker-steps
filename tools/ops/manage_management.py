@@ -285,6 +285,12 @@ def snapshot(database):
                     row="(to_jsonb(t)-ARRAY[%s])" % ','.join("'%s'" % column for column in columns)
             if TICKET_REVISION == 'producer-change' and table == 'stock_move':
                 row = "(to_jsonb(t)-ARRAY['step_producer_receipt_id','step_producer_tag_id','step_producer_change_direction','step_producer_change_reason'])"
+                # T393 adds a nullable trace link. Preserve any nonempty
+                # value and all previously installed columns in the digest.
+                conversion = 'step_packed_conversion_receipt_id'
+                if conversion in current_columns[table] and conversion not in PROMOTION_COLUMNS[table]:
+                    row = (f"(CASE WHEN to_jsonb(t)->>'{conversion}' IS NULL "
+                           f"THEN {row}-'{conversion}' ELSE {row} END)")
             if TICKET_REVISION == 'producer-change' and table in ('stock_quant_package','step_packing_process_type'):
                 row = "jsonb_strip_nulls(to_jsonb(t)-'changes_commercial_producer')"
             if TICKET_REVISION == 'purchase-mode' and table in ('step_producer_purchase_contract','step_export_estimate'):
