@@ -1,0 +1,88 @@
+from lxml import etree
+
+from odoo import Command, fields
+from odoo.exceptions import UserError
+from odoo.tests import TransactionCase, tagged
+
+
+@tagged('post_install', '-at_install', 'step_packing_producer_change')
+class TestPackedToProcess(TransactionCase):
+    def test_conversion_keeps_original_commercial_receipt(self):
+        company = self.env.company
+        company.step_fruit_inventory_enabled = True
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', company.id)], limit=1)
+        producer = self.env['res.partner'].create({'name': 'QA393 productor', 'is_productor': True})
+        farm = self.env['step.fundo'].create({'name': 'QA393 fundo', 'partner_id': producer.id, 'company_id': company.id})
+        species = self.env['step.especie'].create({'name': 'QA393 especie', 'type_especie': 'frutal', 'group_especie': 'fruta_h'})
+        variety = self.env['step.variedad'].create({'name': 'QA393 variedad', 'especie_id': species.id})
+        kg = self.env.ref('uom.product_uom_kgm')
+        source, target = self.env['product.product'].create([
+            {'name': name, 'is_storable': True, 'uom_id': kg.id, 'uom_po_id': kg.id,
+             'step_export_species_id': species.id, 'tracking': 'lot', 'standard_price': 0}
+            for name in ('QA393 E', 'QA393 C')])
+        export_pack, bulk_pack = self.env['product.packaging'].create([
+            {'name': name, 'product_id': product.id, 'qty': 8, 'step_packaging_group': kind}
+            for name, product, kind in (('QA393 E caja', source, 'export'), ('QA393 granel', target, 'harvest'))])
+        rows = []
+        for folio in ('QA393 E1', 'QA393 E2'):
+            lot = self.env['stock.lot'].create({'name': folio, 'product_id': source.id, 'company_id': company.id})
+            tag = self.env['stock.quant.package'].create({'name': folio, 'is_fruit_tag': True, 'step_tag_kind': 'E',
+                'step_packing_result': 'export', 'step_producer_id': producer.id,
+                'fundo_id': farm.id, 'especie_id': species.id, 'variedad_id': variety.id,
+                'step_packaging_id': export_pack.id})
+            rows.append(Command.create({'tag_number': folio, 'package_id': tag.id, 'product_id': source.id,
+                'stock_lot_id': lot.id, 'packaging_id': export_pack.id, 'quantity': 80, 'box_count': 10,
+                'kilos': 80, 'gross_kg': 80, 'uom_id': kg.id, 'variety_id': variety.id}))
+        reception = self.env['stock.picking'].create({'partner_id': producer.id, 'picking_type_id': warehouse.in_type_id.id,
+            'location_id': warehouse.in_type_id.default_location_src_id.id, 'location_dest_id': warehouse.lot_stock_id.id,
+            'step_fruit_reception_kind': 'packed', 'fruit_fundo_id': farm.id, 'fruit_species_id': species.id,
+            'fruit_guide_number': '393', 'step_fruit_gross_kg': 160, 'fruit_tag_line_ids': rows})
+        reception.action_prepare_fruit_stock()
+        reception.button_validate()
+        self.assertEqual(reception.state, 'done')
+        old_rows = reception.fruit_tag_line_ids.read(['package_id', 'product_id', 'box_count', 'kilos'])
+        old_moves = reception.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
+        self.assertTrue(etree.fromstring(reception.get_view(view_type='form')['arch']).xpath(
+            '//button[@name="action_step_convert_packed"]'))
+        action = reception.action_step_convert_packed()
+        wizard = self.env[action['res_model']].browse(action['res_id'])
+        stale = self.env[action['res_model']].browse(reception.action_step_convert_packed()['res_id'])
+        for entry in wizard | stale:
+            entry.write({'product_id': target.id, 'packaging_id': bulk_pack.id, 'reason': 'QA393 conversión'})
+            entry.line_ids[:1].selected = True
+        original = wizard.line_ids.filtered('selected').receipt_line_id.package_id
+        untouched = reception.fruit_tag_line_ids.package_id - original
+        action = wizard.action_apply()
+        bulk = self.env['stock.picking'].browse(action['res_id'])
+        converted = bulk.fruit_tag_line_ids.package_id
+        self.assertEqual(bulk.state, 'done')
+        self.assertEqual(bulk.step_packed_conversion_of_id, reception)
+        self.assertEqual(bulk.step_fruit_reception_kind, 'process')
+        self.assertEqual(bulk.fruit_guide_number, reception.fruit_guide_number)
+        self.assertEqual(converted.name, original.name)
+        self.assertEqual(converted.step_process_reception_id, bulk)
+        self.assertEqual(converted.step_tag_kind, 'C')
+        self.assertEqual(converted.step_tag_state, 'validated')
+        self.assertEqual(converted.step_tag_line_ids.source_package_id, original)
+        self.assertEqual(converted.step_actual_kg, 80)
+        self.assertEqual(converted.step_actual_boxes, 10)
+        self.assertEqual(converted.quant_ids.filtered('quantity').product_id, target)
+        self.assertFalse(converted.quant_ids.filtered('quantity').owner_id)
+        self.assertEqual(converted.quant_ids.filtered('quantity').quantity, 80)
+        self.assertFalse(original.quant_ids.filtered('quantity'))
+        self.assertEqual(original.step_tag_state, 'repalletized')
+        self.assertEqual(untouched.quant_ids.filtered('quantity').quantity, 80)
+        self.assertEqual(reception.fruit_tag_line_ids.read(['package_id', 'product_id', 'box_count', 'kilos']), old_rows)
+        self.assertEqual(reception.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id']), old_moves)
+        with self.assertRaises(UserError):
+            stale.action_apply()
+        reader = self.env['step.producer.advance.prepare'].new({
+            'company_id': company.id, 'basis': 'received', 'date_from': fields.Date.today(),
+            'date_to': fields.Date.today(), 'species_ids': [Command.set(species.ids)],
+        })
+        self.assertIn(reception, reader._receipt_sources())
+        self.assertNotIn(bulk, reader._receipt_sources())
+        commercial = reader._received_rows(reception)
+        self.assertEqual({row['tag_id'] for row in commercial}, set(reception.fruit_tag_line_ids.package_id.ids))
+        self.assertEqual({row['priced_product_id'] for row in commercial}, {source.id})
+        self.assertEqual(sum(row['quantity'] for row in commercial), 160)

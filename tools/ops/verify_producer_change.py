@@ -108,6 +108,61 @@ try:
             assert form.xpath(f'//field[@name="{field}" and not(@readonly="1")]')
             assert wizard[field] == receipt[field]
         print('T390_PACKED_RECEIPT_DATE_FORM_OK', receipt.id, packed.id, wizard.id)
+    if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 4, 2):
+        from lxml import etree
+        from native_business_profile import scoped_existing_user_environment
+        from odoo.addons.step_producer_advances.claims import source_rows
+        case_path = Path('/opt/steps-validation/private-cases/t393.json')
+        if env.cr.dbname == 'CERRO_EL_PLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_t393'):
+            case = json.loads(case_path.read_text())
+            receipt = env['stock.picking'].browse(case['receipt'])
+            company = receipt.company_id
+            profile = (company.user_ids & env.ref('stock.group_stock_manager').users).filtered(
+                lambda user: user.id != 1 and user.active and not user.share
+                and (user._step_application_levels() or {'packing': 2}).get('packing', 0) >= 2)
+            assert profile, 'Se requiere un responsable existente de Packing e Inventario'
+            review = scoped_existing_user_environment(env, profile[:1].id, company)
+            receipt = receipt.with_env(review)
+            packed = review.ref('step_packing_operations.menu_packing_reception_packed')
+            assert packed.id in review['ir.ui.menu']._visible_menu_ids()
+            assert etree.fromstring(receipt.get_view(view_type='form')['arch']).xpath(
+                '//button[@name="action_step_convert_packed"]')
+            action = receipt.action_step_convert_packed()
+            wizard = review[action['res_model']].browse(action['res_id'])
+            form = etree.fromstring(wizard.get_view(view_type='form')['arch'])
+            for name in ('product_id', 'packaging_id', 'selected', 'boxes'):
+                assert form.xpath(f'//field[@name="{name}"]')
+            lines = wizard.line_ids.filtered(lambda line: line.receipt_line_id.tag_number in case['tags'])
+            assert len(lines) == len(case['tags'])
+            print('T393_PACKED_CONVERSION_FORM_OK', receipt.id, packed.id, wizard.id, len(lines))
+            if env.cr.dbname.startswith('MANAGEMENT_QA_'):
+                purchase = env['purchase.order'].browse(case['orders'])
+                commercial_fields = ['state', 'step_fruit_state', 'step_fruit_tag_ids', 'amount_total', 'order_line']
+                before = purchase.read(commercial_fields)
+                source_before = [source_rows(order) for order in purchase]
+                original_moves = receipt.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
+                original_rows = receipt.fruit_tag_line_ids.read(['package_id', 'product_id', 'kilos', 'box_count'])
+                lines.selected = True
+                wizard.write({'product_id': case['product'], 'packaging_id': case['packaging'],
+                              'reason': 'QA393 conversión en copia privada'})
+                new = review['stock.picking'].browse(wizard.action_apply()['res_id'])
+                assert new.state == 'done' and new.step_packed_conversion_of_id == receipt
+                assert new.fruit_guide_number == receipt.fruit_guide_number
+                assert set(new.fruit_tag_line_ids.mapped('tag_number')) == set(case['tags'])
+                assert abs(sum(new.fruit_tag_line_ids.mapped('kilos')) - case['kilos']) < 0.001
+                assert purchase.read(commercial_fields) == before
+                assert [source_rows(order) for order in purchase] == source_before
+                assert receipt.move_line_ids.read(['product_id', 'quantity', 'result_package_id', 'lot_id']) == original_moves
+                assert receipt.fruit_tag_line_ids.read(['package_id', 'product_id', 'kilos', 'box_count']) == original_rows
+                reader = review['step.external.packing.process.import'].new({})
+                for tag in new.fruit_tag_line_ids.package_id:
+                    row = dict(number=1, tag=tag.name, guide=new.fruit_guide_number, species=tag.especie_id.name,
+                               variety=tag.variedad_id.name, fruit_type=tag.fruit_type,
+                               boxes=tag.step_actual_boxes, kilos=tag.step_actual_kg)
+                    source = reader._find_input(row)
+                    assert source == tag
+                    assert abs(reader._check_input(tag, row) - tag.step_actual_kg) < 0.001
+                print('T393_REAL_PACKED_CONVERSION_OK', new.id, len(new.fruit_tag_line_ids), case['kilos'])
     if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 3, 0):
         from lxml import etree
         from native_business_profile import scoped_business_environment

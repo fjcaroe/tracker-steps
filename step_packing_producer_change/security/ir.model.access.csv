@@ -1,2 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_repack_excel,Repaletizado Excel,model_step_packing_repack_excel,stock.group_stock_user,1,1,1,1
+access_packed_to_process,Convertir fruta embalada,model_step_packed_to_process,stock.group_stock_manager,1,1,1,1
+access_packed_to_process_line,Seleccionar tarjas E,model_step_packed_to_process_line,stock.group_stock_manager,1,1,1,1
