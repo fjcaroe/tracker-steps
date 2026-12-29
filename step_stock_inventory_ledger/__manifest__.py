@@ -1,7 +1,7 @@
 {
     "name": "Steps - Libro de Existencias",
     "summary": "Histórico de cantidades y valoración nativa de inventario",
-    "version": "18.0.1.1.0",
+    "version": "18.0.1.1.1",
     "category": "Inventory/Inventory",
     "license": "LGPL-3",
     "depends": ["stock_account"],

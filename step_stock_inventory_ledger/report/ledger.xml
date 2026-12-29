@@ -47,17 +47,16 @@
                                         <td t-out="row['origin']"/><td t-out="row['destination']"/><td t-out="row['contact']"/>
                                         <td t-foreach="('qty_in','qty_out','qty','val_in','val_out','unit','value','average')" t-as="column"
                                             class="text-end">
-                                            <span t-if="row[column] is not None" t-out="'{:,.4f}'.format(row[column])"/>
+                                            <span t-if="row[column] is not None" t-out="wizard._format_report_number(column, row[column])"/>
                                         </td>
                                     </tr>
                                     <tr style="font-weight:bold;">
                                         <td colspan="6">Totales / saldo final</td>
-                                        <td t-out="'{:,.4f}'.format(group['totals']['qty_in'])"/>
-                                        <td t-out="'{:,.4f}'.format(group['totals']['qty_out'])"/>
-                                        <td t-out="'{:,.4f}'.format(group['qty'])"/>
-                                        <td t-out="'{:,.4f}'.format(group['totals']['val_in'])"/>
-                                        <td t-out="'{:,.4f}'.format(group['totals']['val_out'])"/><td/>
-                                        <td t-out="'{:,.4f}'.format(group['value'])"/><td/>
+                                        <td t-foreach="('qty_in','qty_out','qty','val_in','val_out','unit','value','average')" t-as="column"
+                                            t-att-style="'text-align:right;' if wizard.contact_statement else ''">
+                                            <span t-if="column not in ('unit', 'average')"
+                                                  t-out="wizard._format_report_number(column, group['totals'].get(column, group.get(column)))"/>
+                                        </td>
                                     </tr>
                                 </tbody>
                             </table>

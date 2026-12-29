@@ -20,6 +20,8 @@ HEADERS = (
     "Entrada valores", "Salida valores", "Precio compra / entrada", "Saldo valores",
     "Precio promedio",
 )
+QUANTITY_COLUMNS = ("qty_in", "qty_out", "qty")
+PRICE_COLUMNS = ("unit", "average")
 METHOD = (
     "Valorización histórica de Odoo: fecha de creación de cada capa de valoración. "
     "Los traslados internos usan la fecha del movimiento y el costo promedio histórico de la empresa. "
@@ -294,6 +296,13 @@ class StockInventoryLedger(models.TransientModel):
         return [((operation or _("Valoración"), reference or layer.description, origin, destination, contact),
                  (max(quantity, 0), max(-quantity, 0), value_in, value_out))]
 
+    def _format_report_number(self, column, value):
+        self.ensure_one()
+        precision = 4
+        if self.contact_statement:
+            precision = 2 if column in QUANTITY_COLUMNS else 3 if column in PRICE_COLUMNS else 0
+        return f"{value:,.{precision}f}"
+
     def _report_title(self):
         self.ensure_one()
         return _("Cartola por cliente") if self.contact_statement else _("Libro de Existencias")
@@ -334,9 +343,14 @@ class StockInventoryLedger(models.TransientModel):
             title = book.add_format({"bold": True, "font_size": 15})
             head = book.add_format({"bold": True, "bg_color": "#DDE7E9", "text_wrap": True})
             bold = book.add_format({"bold": True})
-            number = book.add_format({"num_format": "#,##0.0000;[Red](#,##0.0000)"})
-            money = book.add_format({"num_format": "#,##0.00######;[Red](#,##0.00######)"})
-            unit = book.add_format({"num_format": "#,##0.000000"})
+            if self.contact_statement:
+                number = book.add_format({"num_format": "#,##0.00;[Red](#,##0.00)", "align": "right"})
+                money = book.add_format({"num_format": "#,##0;[Red](#,##0)", "align": "right"})
+                unit = book.add_format({"num_format": "#,##0.000", "align": "right"})
+            else:
+                number = book.add_format({"num_format": "#,##0.0000;[Red](#,##0.0000)"})
+                money = book.add_format({"num_format": "#,##0.00######;[Red](#,##0.00######)"})
+                unit = book.add_format({"num_format": "#,##0.000000"})
             date_format = book.add_format({"num_format": "dd/mm/yyyy hh:mm"})
             wrap = book.add_format({"text_wrap": True})
             sheet.set_column(0, 0, 19)

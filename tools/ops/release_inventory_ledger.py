@@ -22,7 +22,7 @@ from verify_inventory_ledger_http import exercise
 
 MODULE = "step_stock_inventory_ledger"
 BRIDGE = "step_nursery_inventory_ledger"
-VERSION = "18.0.1.1.0"
+VERSION = "18.0.1.1.1"
 ROOT = Path("/srv/odoo-data/managed-ticket-artifacts/t388-inventory-ledger")
 PREFIX = {"development": "ld", "cerro": "lc"}
 APPS = {"development": (MODULE, BRIDGE), "cerro": (MODULE,)}

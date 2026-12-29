@@ -215,6 +215,44 @@ class TestInventoryLedger(TransactionCase):
         self.assertIn(b"Cartola por cliente", html)
         self.assertIn(chosen.display_name.encode(), html)
         self.assertNotIn(other.display_name.encode(), html)
+        # Cartola display precision applies to movements and each numeric total.
+        document = lxml_html.fromstring(html)
+        for table, group in zip(document.xpath("//table[.//td[contains(., 'Totales / saldo final')]]"),
+                                wizard._report_data()):
+            rows = table.xpath("./tbody/tr")
+            columns = ("qty_in", "qty_out", "qty", "val_in", "val_out", "unit", "value", "average")
+            for cells, item in zip((row.xpath("./td")[6:] for row in rows[:-1]), group["rows"]):
+                for cell, column in zip(cells, columns):
+                    value = item[column]
+                    precision = 2 if column.startswith("qty") else 3 if column in ("unit", "average") else 0
+                    self.assertEqual(cell.text_content().strip(), "" if value is None else f"{value:,.{precision}f}")
+            totals = rows[-1].xpath("./td")[1:]
+            self.assertEqual(len(totals), 8)
+            for cell, column in zip(totals, columns):
+                self.assertIn("text-align:right", cell.get("style"))
+                value = group["totals"].get(column, group.get(column))
+                precision = 2 if column.startswith("qty") else 0
+                self.assertEqual(cell.text_content().strip(), "" if value is None else f"{value:,.{precision}f}")
+        self.assertEqual(wizard._format_report_number("qty", 1234.5678), "1,234.57")
+        self.assertEqual(wizard._format_report_number("value", -1234.5678), "-1,235")
+        self.assertEqual(wizard._format_report_number("average", 1234.5678), "1,234.568")
+        self.assertEqual(general._format_report_number("value", 1234.5678), "1,234.5678")
+        with ZipFile(BytesIO(wizard._xlsx())) as book:
+            namespace = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+            styles = lxml_html.etree.fromstring(book.read("xl/styles.xml"))
+            formats = {node.get("numFmtId"): node.get("formatCode")
+                       for node in styles.xpath("//x:numFmt", namespaces=namespace)}
+            cell_formats = styles.xpath("//x:cellXfs/x:xf", namespaces=namespace)
+            sheet = lxml_html.etree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+            for cell in sheet.xpath("//x:c[x:v and not(@t)]", namespaces=namespace):
+                letter = cell.get("r")[0]
+                if letter not in "GHIJKLMN":
+                    continue
+                style = cell_formats[int(cell.get("s"))]
+                expected = ("#,##0.00;[Red](#,##0.00)" if letter in "GHI" else
+                            "#,##0.000" if letter in "LN" else "#,##0;[Red](#,##0)")
+                self.assertEqual(formats.get(style.get("numFmtId")), expected)
+                self.assertEqual(style.xpath("./x:alignment/@horizontal", namespaces=namespace), ["right"])
         # Native PDF preparation must retain the UTF-8 layout. Without an
         # article wrapper wkhtmltopdf receives only a bare page fragment.
         bodies, record_ids, *_ = report._prepare_html(html, report_model=wizard._name)
