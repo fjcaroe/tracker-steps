@@ -501,7 +501,7 @@ class ExternalPackingProcessImport(models.TransientModel):
                        row=row['number'], tag=row['tag'], boxes=row['boxes'],
                        reported=row['kilos'], calculated=kilos)
             if row['boxes'] < source.step_actual_boxes:
-                detail += _(' Proporción de la recepción: %(kilos).2f kg / %(boxes)s cajas.',
+                detail += _(' Proporción de la recepción: %(kilos).2f kg / %(boxes)g cajas.',
                             kilos=original.step_actual_kg, boxes=original.step_actual_boxes)
             details.append(detail)
         raise UserError(_(
