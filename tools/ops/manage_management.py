@@ -1591,7 +1591,8 @@ def main():
                 certified = json.loads((args.development_proof / 'qa_passed.json').read_text())
                 assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha
                 assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
-            elif args.attendance_refresh and args.environment == 'sys':
+            elif (args.attendance_refresh and args.environment == 'sys'
+                  and proof['versions'] == {'step_payroll_attendance_refresh': '18.0.1.0.0'}):
                 assert args.development_proof, 'Certify the emergency package in a Development copy first'
                 certified = json.loads((args.development_proof / 'qa_passed.json').read_text())
                 assert certified['commit'] == proof['commit'] and certified['release_sha256'] == release_sha

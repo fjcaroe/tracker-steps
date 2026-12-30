@@ -43,6 +43,8 @@ def main():
           'seleccionar listas en pesos chilenos y dólares. La lista en pesos del caso reportado '
           'ya aparece en el selector de la sucursal indicada. Los precios en pesos conservan su '
           'importe y las listas en dólares mantienen la conversión según la fecha de proforma. '
+          'Se conservan las validaciones por calibre y vigencia. Actualice la página y abra '
+          'de nuevo Preparar compra mensual para ver el selector actualizado. '
           'Se probaron la preparación, aprobación y factura en borrador en copias privadas, '
           'incluido el reintento. Publicado y verificado en Desarrollo, Cerro El Plomo y su copia '
           'de capacitación, con respaldo. Se conservaron las listas, sus reglas, existencias y '
