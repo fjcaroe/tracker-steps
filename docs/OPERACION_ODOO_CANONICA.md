@@ -1,5 +1,43 @@
 # Operación y publicación de Odoo
 
+### T397 y T398 — Historial de stock de fruta y cuadratura de importación
+
+Packing → Informes → Stock de fruta e historial presenta una fila por la
+tarja C original, incluyendo saldos cero. Las divisiones conservan sus folios
+físicos y el vínculo nativo del repaletizado. La migración incorpora únicamente
+el vínculo histórico de las partes, sin reescribir cantidades, fechas ni
+usuarios de modificación. La compañía de una tarja histórica sin compañía
+nativa se obtiene de su recepción. El formulario de tarja muestra las OT
+cerradas, folios aplicados, cajas y kilos. Las cantidades se expresan en la
+unidad de inventario, usando kilos si un pallet contiene varias unidades.
+
+El importador de procesos conserva el consumo proporcional por cajas de T202.
+Cuando falla la cuadratura, indica kilos Excel y calculados por tarja, total
+de entrada, exportación, comercial, precalibre, desecho, sobrepeso, salida
+total y merma. En los pallets preexistentes solo considera el aporte de la OT.
+
+Publicado el 30-12-2026 en Desarrollo y Cerro El Plomo.
+`step_packing_ticket_revision` **18.0.1.2.21**, candidato certificado
+`e221b548e2ce8f1aa8bc9e0445337ce84f4dae49`, SHA-256
+`f6824979c86343c9eaac3a606f16a6e804a81d2171febb7801a11e2fc1d784d9`.
+Paquete `reception-excel` mediante `build_management_release.py` y
+`manage_management.py`. Las copias frescas de ambos destinos aprobaron
+14 pruebas cada una y conservaron los registros de negocio originales.
+En Cerro se enlazaron 16 divisiones históricas y 32 partes. Los menús,
+listas y formularios se verificaron por HTTPS con perfiles autorizados;
+el caso real de consumo parcial cuadró tanto en la copia como en el
+servicio productivo. La OP reportada fue corregida y cerrada por el
+solicitante antes de la publicación. No se crearon ni validaron movimientos
+de negocio durante la entrega.
+
+Respaldos `/opt/steps_backups/management_development_20261230T214610Z`
+y `/opt/steps_backups/management_cerro_20261230T214851Z`. Certificados
+`management_development_t397398_e221b548` y
+`management_cerro_t397398_e221b548`. Evidencia HTTPS y comprobación activa
+en `/opt/steps-validation/t397398-e221b548`. El verificador
+`tools/ops/verify_fruit_stock_history_http.py` comprueba lista, formulario,
+menús, saldos y una tarja existente opcional; revoca las sesiones temporales.
+
 ### T396 — Listas mensuales de fruta en pesos y dólares
 
 Packing → Facturación → Listas de precios productores y Preparar compra mensual
