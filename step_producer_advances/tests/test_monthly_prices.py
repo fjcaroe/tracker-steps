@@ -1,6 +1,8 @@
 from odoo import Command
 from odoo.exceptions import UserError
 from odoo.tests import tagged
+from odoo.tools.safe_eval import safe_eval
+from lxml import etree
 from odoo.addons.step_packing_fruit_proforma.tests.common import FruitProformaCase
 
 
@@ -64,6 +66,63 @@ class TestMonthlyPackingPrices(FruitProformaCase):
         bill = self._convert(quote)
         self.assertAlmostEqual(bill.amount_untaxed, 97.5)
         self.assertEqual(self._stock_counts(), counts)
+
+    def _use_chilean_pesos(self):
+        (self.root | self.branch).write({'currency_id': self.env.ref('base.CLP').id})
+
+    def test_monthly_peso_list_is_visible_and_keeps_pesos_through_draft_invoice(self):
+        self._use_chilean_pesos()
+        clp = self.env.ref('base.CLP')
+        self.price_list.currency_id = clp
+        self.price_list.item_ids.filtered(lambda rule: rule.step_advance_caliber_id == self.calibers[0]).fixed_price = 500
+        self.price_list.item_ids = [Command.create(self._rule_values(600, self.calibers[1]))]
+        action = self.env.ref('step_producer_advances.action_monthly_producer_pricelists')
+        lists = self._as_accountant(self.env['product.pricelist'])
+        self.assertIn(self.price_list, lists.search(safe_eval(action.domain)))
+        wizard = self._price_wizard()
+        arch = etree.fromstring(wizard.get_view(view_type='form')['arch'])
+        node = arch.xpath("//field[@name='step_monthly_pricelist_id']")[0]
+        domain = safe_eval(node.get('domain'), {'company_id': self.branch.id})
+        self.assertIn(self.price_list, lists.search(domain))
+        counts = self._stock_counts()
+        quote = self._prepare(self.first | self.second, wizard)
+        self.assertEqual(quote.currency_id, clp)
+        self.assertEqual(quote.step_monthly_exchange_rate, 1)
+        self.assertEqual(quote.amount_untaxed, 28000)
+        rows = quote.order_line.step_fruit_source_rows
+        self.assertEqual({row['source_currency_id'] for row in rows}, {clp.id})
+        self.assertEqual(sum(row['amount'] for row in rows), 28000)
+        self.assertEqual(self._prepare(self.first | self.second, wizard), quote)
+        self._approve(quote)
+        bill = self._convert(quote)
+        self.assertEqual(bill.currency_id, clp)
+        self.assertEqual(bill.amount_untaxed, 28000)
+        self.assertEqual(self._stock_counts(), counts)
+
+    def test_monthly_dollar_list_still_converts_once_into_company_pesos(self):
+        self._use_chilean_pesos()
+        clp, usd = self.env.ref('base.CLP'), self.env.ref('base.USD')
+        for currency, rate in ((clp, 1), (usd, 1 / 900)):
+            self.env['res.currency.rate'].create({'name': '2026-12-03', 'company_id': self.root.id,
+                                                 'currency_id': currency.id, 'rate': rate})
+        self.price_list.item_ids = [Command.create(self._rule_values(2.25, self.calibers[1]))]
+        wizard = self._price_wizard()
+        quote = self._prepare(self.first | self.second, wizard)
+        self.assertEqual(quote.currency_id, clp)
+        self.assertEqual(quote.step_monthly_exchange_rate, 900)
+        self.assertEqual(quote.amount_untaxed, 87750)
+        self.assertEqual({row['source_currency_id'] for row in quote.order_line.step_fruit_source_rows}, {usd.id})
+        self._approve(quote)
+        bill = self._convert(quote)
+        self.assertEqual(bill.currency_id, clp)
+        self.assertEqual(bill.amount_untaxed, 87750)
+
+    def test_monthly_other_currency_does_not_bypass_supported_currency_check(self):
+        self.price_list.currency_id = self.env.ref('base.EUR')
+        wizard = self._price_wizard()
+        with self.assertRaisesRegex(UserError, 'CLP o USD'):
+            wizard.action_prepare_bills()
+        self.assertFalse((self.first_tag | self.second_tag).step_fruit_proforma_id)
 
     def test_monthly_rejects_missing_caliber_without_generic_fallback(self):
         wizard = self._price_wizard()

@@ -22,6 +22,10 @@ try:
     assert view.xpath("//field[@name='excluded_product_ids']")
     assert view.xpath("//button[@name='action_prepare']")
     coexistence = 'accept_invoiced_fruit' in wizard._fields
+    monthly_currencies = None
+    if tuple(map(int, version.split('.'))) >= (18, 0, 1, 2, 9):
+        from monthly_price_currency_checks import verify_monthly_currency_ui
+        monthly_currencies = verify_monthly_currency_ui(business)
     if coexistence:
         assert view.xpath("//field[@name='accept_invoiced_fruit']")
         quote = etree.fromstring(business['purchase.order'].get_view(
@@ -30,6 +34,7 @@ try:
     print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
         'ticket': 379 if coexistence else 305, 'version': version, 'ui': ui,
         'exclusions': True, 'prepare_button': True, 'invoiced_fruit_acceptance': coexistence,
+        'monthly_currencies': monthly_currencies,
     }))
 finally:
     env.cr.rollback()

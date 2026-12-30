@@ -15,7 +15,7 @@ class MonthlyPackingPrices(models.TransientModel):
     step_monthly_pricing = fields.Selection([
         ('contract', 'Contrato'), ('pricelist', 'Lista de precios'),
     ], string='Precio según', required=True, default='contract')
-    step_monthly_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios USD')
+    step_monthly_pricelist_id = fields.Many2one('product.pricelist', string='Lista de precios')
     step_monthly_price_date = fields.Date(string='Fecha de proforma', default=fields.Date.context_today)
     step_monthly_excluded_product_ids = fields.Many2many(
         'product.product', 'step_monthly_bill_excluded_product_rel',
@@ -60,10 +60,11 @@ class MonthlyPackingPrices(models.TransientModel):
             raise ValidationError(_('Quite el contrato al preparar la proforma con una lista de precios.'))
         prices = self.step_monthly_pricelist_id
         prices.check_access('read')
-        if (not prices.step_advance_price or not prices.active or prices.currency_id != self.env.ref('base.USD')
+        currencies = self.env.ref('base.CLP') | self.env.ref('base.USD')
+        if (not prices.step_advance_price or not prices.active or prices.currency_id not in currencies
                 or not prices.especie_id or self.company_id not in prices.step_advance_company_ids
                 or not self.step_monthly_price_date):
-            raise ValidationError(_('Seleccione una lista de productores en USD para la especie y compañía, y la fecha de proforma.'))
+            raise ValidationError(_('Seleccione una lista de productores en CLP o USD para la especie y compañía, y la fecha de proforma.'))
         lock_companies(self.company_id)
         prices.flush_recordset()
         self.env.cr.execute('SELECT id FROM product_pricelist WHERE id=%s FOR SHARE', [prices.id])
