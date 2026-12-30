@@ -18,6 +18,7 @@ def main():
     parser.add_argument('environment', choices=('development', 'cerro'))
     parser.add_argument('evidence', type=Path)
     parser.add_argument('--company', type=int)
+    parser.add_argument('--folio', help='Existing original fruit tag to verify in the native report')
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
     target = json.loads((here / 'environments.json').read_text())['environments'][args.environment]
@@ -121,8 +122,15 @@ env.cr.rollback()
         for row in rows + divided:
             assert row['step_stock_report_company_id'][0] == session['company']
             assert abs(row[qty_fields[0]] - sum(row[key] for key in qty_fields[1:])) < 0.011
-        processed = next((row for row in divided if row['step_stock_processed_tag_ids']), None)
-        if processed:
+        example = None
+        if args.folio:
+            exact = call(history['res_model'], 'search_read', [domain + [('name', '=', args.folio)]],
+                         {'fields': fields, 'limit': 2})
+            assert len(exact) == 1
+            example = exact[0]
+            assert abs(example[qty_fields[0]] - sum(example[key] for key in qty_fields[1:])) < 0.011
+        processed = example or next((row for row in divided if row['step_stock_processed_tag_ids']), None)
+        if processed and processed['step_stock_processed_tag_ids']:
             inputs = call(history['res_model'], 'read', [processed['step_stock_processed_tag_ids']],
                           {'fields': ['step_stock_process_ot_id', 'step_actual_boxes', 'step_actual_kg']})
             assert all(row['step_stock_process_ot_id'] and row['step_actual_boxes'] > 0 and row['step_actual_kg'] > 0 for row in inputs)
@@ -137,7 +145,9 @@ env.cr.rollback()
         proof = {'environment': args.environment, 'version': '18.0.1.2.21', 'company': session['company'],
                  'history_menu': session['history_menu'], 'import_menu': session['import_menu'],
                  'native_list_and_forms': True, 'rows': len(rows), 'divisions': len(divided),
-                 'processed_division': bool(processed), 'business_writes': False}
+                 'processed_division': bool(processed and processed['step_stock_processed_tag_ids']), 'business_writes': False}
+        if example:
+            proof['example'] = {key: example[key] for key in qty_fields}
         (stage / 'proof.json').write_text(json.dumps(proof))
         print('FRUIT_STOCK_HISTORY_HTTP_OK', json.dumps(proof))
     finally:
