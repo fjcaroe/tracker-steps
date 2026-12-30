@@ -27,7 +27,7 @@
     <field name="arch" type="xml">
       <search>
         <field name="name" string="Folio pallet"/>
-        <field name="step_tag_line_ids" string="Producto" filter_domain="[('step_tag_line_ids.product_id','ilike',self)]"/>
+        <field name="step_stock_product_ids"/>
         <field name="step_producer_id"/>
         <field name="company_id" groups="base.group_multi_company"/>
         <filter name="divided" string="Tarjas divididas" domain="[('step_stock_split_child_ids','!=',False)]"/>

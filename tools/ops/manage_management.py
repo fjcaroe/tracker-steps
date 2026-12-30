@@ -428,6 +428,10 @@ def snapshot(database):
                 # T267 removes the product selector for waste from the transient wizard.
                 # Keep the attachment, mappings and all other columns in the digest.
                 row = "(%s-ARRAY['has_waste','waste_product_id'])" % row
+            if TICKET_REVISION == 'reception-excel' and table == 'stock_quant_package':
+                # T397 adds the parent link for validated historical C divisions.
+                # Every other existing stock package field remains in the digest.
+                row = "(%s-'step_stock_split_parent_id')" % row
             if TICKET_REVISION == 'reception-excel':
                 # An absent confirmation and a false default describe the
                 # same record. Keep any accepted confirmations in the hash.

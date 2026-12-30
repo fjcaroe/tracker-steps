@@ -26,7 +26,7 @@ class Package(models.Model):
     step_stock_available_qty = fields.Float(string='Cantidad disponible', compute='_compute_fruit_stock', digits='Product Unit of Measure', recursive=True)
     step_stock_reserved_qty = fields.Float(string='Cantidad reservada', compute='_compute_fruit_stock', digits='Product Unit of Measure')
     step_stock_uom_id = fields.Many2one('uom.uom', string='Unidad de medida', compute='_compute_fruit_stock')
-    step_stock_product_ids = fields.Many2many('product.product', string='Producto', compute='_compute_fruit_stock')
+    step_stock_product_ids = fields.Many2many('product.product', string='Producto', compute='_compute_fruit_stock', search='_search_stock_product')
     step_stock_lot_ids = fields.Many2many('stock.lot', string='Número de serie/lote', compute='_compute_fruit_stock')
     step_stock_owner_ids = fields.Many2many('res.partner', string='Propietario', compute='_compute_fruit_stock')
     step_stock_location_ids = fields.Many2many('stock.location', string='Ubicación del saldo', compute='_compute_fruit_stock')
@@ -76,6 +76,10 @@ class Package(models.Model):
         return sum(quant[quant_field] * amounts[quant.product_id.id, quant.lot_id.id][1]
                    / amounts[quant.product_id.id, quant.lot_id.id][0]
                    for quant in quants if amounts[quant.product_id.id, quant.lot_id.id][0])
+
+    @api.model
+    def _search_stock_product(self, operator, value):
+        return [('step_tag_line_ids.product_id', operator, value)]
 
     @api.depends('step_tag_state')
     def _compute_stock_process_ot(self):
