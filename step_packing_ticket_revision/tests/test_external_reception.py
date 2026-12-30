@@ -797,7 +797,7 @@ class ExternalReceiptCase(TransactionCase):
         from odoo.tools.safe_eval import safe_eval
         stock_action = self.env.ref('step_packing_ticket_revision.fruit_stock_history_action')
         selected = source | remaining | application.consumed_id | output | combined
-        results = selected.search(safe_eval(stock_action.domain) + [('id', 'in', selected.ids)])
+        results = selected.search(safe_eval(stock_action.domain, {'allowed_company_ids': self.env.companies.ids}) + [('id', 'in', selected.ids)])
         self.assertEqual(results, source | output | combined)
         with self.assertRaisesRegex(UserError, 'cajas disponibles'), self.cr.savepoint():
             next_process('QA202-OP7', 9, 18, 'QA202-NUEVO', 1)

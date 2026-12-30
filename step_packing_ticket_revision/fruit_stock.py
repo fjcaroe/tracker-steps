@@ -19,6 +19,9 @@ class Package(models.Model):
     step_stock_split_child_ids = fields.One2many(
         'stock.quant.package', 'step_stock_split_parent_id', readonly=True,
     )
+    step_stock_report_company_id = fields.Many2one(
+        'res.company', string='Compañía', compute='_compute_stock_report_company', store=True, index=True,
+    )
     step_stock_original_qty = fields.Float(string='Cantidad', compute='_compute_fruit_stock', digits='Product Unit of Measure')
     step_stock_processed_qty = fields.Float(string='Cantidad procesada', compute='_compute_fruit_stock', digits='Product Unit of Measure')
     step_stock_repacked_qty = fields.Float(string='Cantidad repaletizada', compute='_compute_fruit_stock', digits='Product Unit of Measure')
@@ -53,6 +56,12 @@ class Package(models.Model):
             raise UserError(_('La trazabilidad de la división se registra desde la OT.'))
         return super().write(vals)
 
+    @api.depends('company_id', 'step_process_reception_id.company_id', 'step_packing_production_id.company_id')
+    def _compute_stock_report_company(self):
+        for tag in self:
+            tag.step_stock_report_company_id = (tag.company_id or tag.step_process_reception_id.company_id
+                                                or tag.step_packing_production_id.company_id)
+
     def _stock_report_leaves(self):
         self.ensure_one()
         leaves = self
@@ -64,7 +73,7 @@ class Package(models.Model):
     def _stock_report_amounts(self, quant_field, use_kilos):
         self.ensure_one()
         quants = self.quant_ids.filtered(lambda quant: quant.location_id.usage == 'internal'
-                                                        and quant.company_id == self.company_id)
+                                                        and quant.company_id == self.step_stock_report_company_id)
         if not use_kilos:
             return sum(quants.mapped(quant_field))
         # A mixed-unit pallet is shown in kilos so boxes and kg are never added.
@@ -93,13 +102,21 @@ class Package(models.Model):
         for tag in self:
             tag.step_stock_process_ot_id = order_by_tag.get(tag.id, False)
 
-    @api.depends('step_tag_state', 'step_tag_line_ids.quantity', 'step_tag_line_ids.kilos',
+    @api.depends('step_stock_report_company_id', 'step_tag_state', 'step_tag_line_ids.quantity', 'step_tag_line_ids.kilos',
                  'step_tag_line_ids.product_id', 'step_tag_line_ids.lot_id',
                  'quant_ids.quantity', 'quant_ids.reserved_quantity', 'quant_ids.location_id',
                  'quant_ids.owner_id', 'step_stock_split_child_ids.step_stock_available_qty')
     def _compute_fruit_stock(self):
         kg = self.env.ref('uom.product_uom_kgm')
         for tag in self:
+            company = tag.step_stock_report_company_id
+            if not company or company not in self.env.companies:
+                tag.step_stock_original_qty = tag.step_stock_processed_qty = tag.step_stock_repacked_qty = 0
+                tag.step_stock_dispatched_qty = tag.step_stock_available_qty = tag.step_stock_reserved_qty = 0
+                tag.step_stock_uom_id = tag.step_stock_product_ids = tag.step_stock_lot_ids = False
+                tag.step_stock_owner_ids = tag.step_stock_location_ids = tag.step_stock_balance_ids = False
+                tag.step_stock_processed_tag_ids = False
+                continue
             original = tag.step_tag_line_ids
             units = original.product_id.uom_id
             use_kilos = len(units) > 1
@@ -110,13 +127,13 @@ class Package(models.Model):
             tag.step_stock_lot_ids = original.lot_id
             leaves = tag._stock_report_leaves()
             live = leaves.quant_ids.filtered(lambda quant: quant.location_id.usage == 'internal'
-                                                and quant.company_id == tag.company_id and quant.quantity > 0)
+                                                and quant.company_id == company and quant.quantity > 0)
             owners = live.owner_id
             if not live and tag.id:
                 # Preserve the owner recorded in actual inventory history
                 # for packages whose quants have already disappeared.
                 movement = self.env['stock.move.line'].search([
-                    ('state', '=', 'done'), ('company_id', '=', tag.company_id.id),
+                    ('state', '=', 'done'), ('company_id', '=', company.id),
                     '|', ('package_id', 'in', leaves.ids), ('result_package_id', 'in', leaves.ids),
                 ], order='id desc', limit=1)
                 owners = movement.owner_id

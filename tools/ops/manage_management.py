@@ -431,7 +431,7 @@ def snapshot(database):
             if TICKET_REVISION == 'reception-excel' and table == 'stock_quant_package':
                 # T397 adds the parent link for validated historical C divisions.
                 # Every other existing stock package field remains in the digest.
-                row = "(%s-'step_stock_split_parent_id')" % row
+                row = "(%s-ARRAY['step_stock_split_parent_id','step_stock_report_company_id'])" % row
             if TICKET_REVISION == 'reception-excel':
                 # An absent confirmation and a false default describe the
                 # same record. Keep any accepted confirmations in the hash.

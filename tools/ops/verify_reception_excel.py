@@ -39,8 +39,9 @@ try:
         assert form.xpath("//field[@name='step_stock_processed_tag_ids']/list/field[@name='step_actual_boxes']")
         assert form.xpath("//field[@name='step_stock_processed_tag_ids']/list/field[@name='step_actual_kg']")
         from odoo.tools.safe_eval import safe_eval
-        records = package.search(safe_eval(history_action.domain), limit=30)
-        divided = package.search(safe_eval(history_action.domain) + [('step_stock_split_child_ids','!=',False)], limit=15)
+        history_domain = safe_eval(history_action.domain, {'allowed_company_ids': scoped.companies.ids})
+        records = package.search(history_domain, limit=30)
+        divided = package.search(history_domain + [('step_stock_split_child_ids','!=',False)], limit=15)
         for tag in records | divided:
             assert not tag.step_stock_split_parent_id
             assert not float_compare(tag.step_stock_original_qty,
