@@ -40,6 +40,7 @@ def main():
                         help='Build the T342 contact profile package')
     parser.add_argument('--with-packed-receipt-correction', action='store_true')
     parser.add_argument('--external-purchase-dte', action='store_true')
+    parser.add_argument('--attendance-refresh', action='store_true')
     args = parser.parse_args()
     if args.with_packed_receipt_correction and (args.kind != 'producer-change' or
             args.environment not in ('development', 'cerro')):
@@ -378,6 +379,10 @@ def main():
         modules = ('step_hr_payroll_rounding',)
     if args.kind == 'payroll-fixes':
         modules = ('step_hr_previred', 'step_hr_previred_simpledigital', 'step_hr_contract_lifecycle_simpledigital')
+    if args.attendance_refresh:
+        assert args.kind == 'payroll-attendance'
+        assert args.environment in ('development', 'sys', 'cerro', 'qa-cerro')
+        modules = ('step_payroll_attendance_refresh',)
     if args.kind == 'payroll-personal-time':
         assert args.environment in ('development', 'cerro', 'qa-cerro', 'sys'), 'T252 destinations only'
         modules = ('step_payroll_personal_time',)
