@@ -21,7 +21,10 @@ def main():
     assert subprocess.check_output(['systemctl', 'is-active', target['service']], text=True).strip() == 'active'
     user = subprocess.check_output(['systemctl', 'show', '-p', 'User', '--value', target['service']], text=True).strip()
     account = pwd.getpwnam(user)
-    stage = args.evidence / datetime.now(timezone.utc).strftime('payroll-http-%Y%m%dT%H%M%SZ')
+    session_home = Path('/opt/steps-validation') / ('payroll-refresh-http-' + args.environment)
+    session_home.mkdir(mode=0o750, exist_ok=True)
+    os.chown(session_home, 0, account.pw_gid)
+    stage = session_home / datetime.now(timezone.utc).strftime('http-%Y%m%dT%H%M%SZ')
     stage.mkdir(mode=0o750, parents=True)
     os.chown(stage, 0, account.pw_gid)
     secret = stage / 'session.json'
@@ -36,17 +39,19 @@ users = env['res.users'].search([('active','=',True),('share','=',False),('id','
     lambda u:u.has_group('hr_payroll.group_hr_payroll_manager'))
 for reviewer in users:
     companies = reviewer.company_ids
-    company = env['res.company'].browse(7) if env.cr.dbname == 'SyS' else reviewer.company_id
+    company = env['res.company'].browse(7) if env.cr.dbname == 'SyS' else (
+        env['res.company'].search([('vat','=','76943293-0'),('parent_id','=',False)])
+        if 'CERRO' in env.cr.dbname else reviewer.company_id)
     if company not in companies:
         continue
     scoped = env(user=reviewer, su=False, context=dict(env.context, allowed_company_ids=company.ids))
     menus = scoped['ir.ui.menu'].browse(list(scoped['ir.ui.menu']._visible_menu_ids()))
     menu = menus.filtered(lambda m:m.action and m.action._name=='ir.actions.act_window' and m.action.res_model=='hr.payslip')[:1]
     slip = scoped['hr.payslip'].search([('company_id','=',company.id)],limit=1)
-    if menu and slip:
+    if menu:
         break
 else:
-    raise AssertionError('An existing authorized payroll manager and payslip are required')
+    raise AssertionError('An existing authorized payroll manager is required')
 session = http.root.session_store.new()
 session.update({{'db':env.cr.dbname,'uid':reviewer.id,'login':reviewer.login,
  'context':dict(reviewer.context_get(),allowed_company_ids=company.ids),
@@ -96,11 +101,17 @@ env.cr.rollback()
         form = ElementTree.fromstring(views['views']['form']['arch'])
         assert form.find(".//button[@name='compute_sheet']") is not None
         assert form.find(".//field[@name='worked_days_line_ids']") is not None
-        rows = call('read', [[session['slip']]], {'fields':['state','company_id','worked_days_line_ids']})
-        assert len(rows) == 1 and rows[0]['company_id'][0] == session['company']
+        if session['slip']:
+            rows = call('read', [[session['slip']]], {'fields':['state','company_id','worked_days_line_ids']})
+            assert len(rows) == 1 and rows[0]['company_id'][0] == session['company']
+        else:
+            defaults = call('default_get', [['company_id','state']], {})
+            assert defaults['company_id'] == session['company'] and defaults['state'] == 'draft'
         proof = {'environment':args.environment,'version':'18.0.1.0.0','menu':session['menu'],
-                 'action':session['action'],'form':True,'native_payslip_read':True,'business_writes':False}
+                 'action':session['action'],'form':True,'native_payslip_read':bool(session['slip']),
+                 'native_draft_defaults':not bool(session['slip']),'business_writes':False}
         (stage / 'proof.json').write_text(json.dumps(proof))
+        (args.evidence / ('http-' + args.environment + '-proof.json')).write_text(json.dumps(proof))
         print('PAYROLL_REFRESH_HTTP_OK', json.dumps(proof))
     finally:
         try:

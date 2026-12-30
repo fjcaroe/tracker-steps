@@ -25,18 +25,20 @@ def main():
     assert subprocess.check_output(['systemctl','is-active',target['service']],text=True).strip() == 'active'
     user = subprocess.check_output(['systemctl','show','-p','User','--value',target['service']],text=True).strip()
     account = pwd.getpwnam(user)
-    stage = args.evidence / datetime.now(timezone.utc).strftime('monthly-currency-http-%Y%m%dT%H%M%SZ')
+    session_home=Path('/opt/steps-validation') / ('monthly-currency-http-'+args.environment)
+    session_home.mkdir(mode=0o750,exist_ok=True)
+    os.chown(session_home,0,account.pw_gid)
+    stage=session_home / datetime.now(timezone.utc).strftime('http-%Y%m%dT%H%M%SZ')
     stage.mkdir(mode=0o750, parents=True)
     os.chown(stage,0,account.pw_gid)
     secret = stage/'session.json'
     secret.touch(mode=0o600)
     os.chown(secret,account.pw_uid,account.pw_gid)
-    prepare = f'''
+    profile=(here/'native_business_profile.py').read_text()
+    prepare = profile + f'''
 import json,sys
 from pathlib import Path
 from odoo import http
-sys.path.insert(0,{str(here)!r})
-from native_business_profile import scoped_business_environment
 company=env['res.company'].browse({args.company!r}) if {bool(args.company)!r} else None
 scoped=scoped_business_environment(env,company=company)
 assert env['ir.module.module'].search([('name','=','step_producer_advances')]).latest_version=='18.0.1.2.9'
@@ -113,6 +115,7 @@ env.cr.rollback()
                'currencies':['CLP','USD'],'existing_lists':len(available),'reported_list_visible':bool(args.pricelist),
                'business_writes':False}
         (stage/'proof.json').write_text(json.dumps(proof))
+        (args.evidence/('http-'+args.environment+'-proof.json')).write_text(json.dumps(proof))
         print('MONTHLY_PRICE_CURRENCIES_HTTP_OK',json.dumps(proof))
     finally:
         try:
