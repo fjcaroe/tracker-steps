@@ -25,6 +25,23 @@ los mismos argumentos de alcance. Para la publicación inicial de SyS,
 La comprobación activa de menú, acción, formulario y lectura del recibo se
 realiza con `verify_payroll_refresh_http.py`; sus sesiones se revocan.
 
+Publicado el 30-12-2026, primero SyS y después Desarrollo, Cerro y QA-Cerro.
+Versión **18.0.1.0.0**, paquete certificado
+`3624547ed03530201da18579a0fbdffd5d0a1b2c`, SHA-256
+`e5e2bafa1afc43227bedaa7002b46ad831389b6c27857aac06870fd7af3e9b5f`.
+Cada copia fresca aprobó siete pruebas. Se comprobaron los menús y formularios
+activos y la paridad de código de Cerro y QA-Cerro. En SyS se ensayó y aplicó
+la recalculación nativa de los recibos abiertos reportados, con verificación
+de los días y del líquido cero del caso de inasistencia total. Los ejercicios,
+permisos y aislamiento de QA-Cerro se conservaron.
+
+Respaldos decodificados `management_sys_20261230T163200Z`,
+`management_development_20261230T163425Z`,
+`management_cerro_20261230T163858Z` y
+`management_qa-cerro_20261230T164526Z`, bajo `/opt/steps_backups`.
+Evidencia privada en `/opt/steps-validation/payroll-refresh-3624547e`.
+
+
 ### T393 — Convertir fruta embalada a fruta a proceso
 
 Packing → Recepciones → Fruta embalada → Cambiar a fruta a proceso permite
