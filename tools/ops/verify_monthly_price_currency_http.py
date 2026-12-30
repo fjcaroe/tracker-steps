@@ -94,6 +94,9 @@ env.cr.rollback()
         form=ElementTree.fromstring(views['views']['form']['arch'])
         node=form.find(".//field[@name='step_monthly_pricelist_id']")
         assert node is not None and form.find(".//button[@name='action_prepare_bills']") is not None
+        metadata=call(action['res_model'],'fields_get',[['step_monthly_pricelist_id']],{'attributes':['string']})
+        label=node.get('string') or metadata['step_monthly_pricelist_id']['string']
+        assert 'USD' not in label.upper(), 'The served selector must have a currency-neutral label'
         class Company(ast.NodeTransformer):
             def visit_Name(self,node):
                 assert node.id=='company_id'
