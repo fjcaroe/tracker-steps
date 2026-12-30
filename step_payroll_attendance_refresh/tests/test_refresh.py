@@ -94,6 +94,10 @@ class TestAttendanceRefresh(ContractDaysFixture, TransactionCase):
         slip = self._chilean(exit=1)
         kind = self._type('LEAVECL130')
         self._leave(slip, kind, date(2026, 12, 2), date(2026, 12, 2), unpaid=True)
+        # Model the missing generated entry, as in the one-day contract case.
+        self.scope['hr.work.entry'].search([
+            ('employee_id', '=', slip.employee_id.id),
+            ('work_entry_type_id', '=', kind.id)]).write({'state': 'cancelled'})
         lines = slip._get_worked_day_lines_values()
         self.assertEqual(sum(line['number_of_days'] for line in lines
                              if line['work_entry_type_id'] == self.work.id), 1)
