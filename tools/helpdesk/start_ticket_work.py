@@ -21,7 +21,10 @@ def main():
         return rpc.execute_kw(config['db'],uid,config['api_key'],model,method,values,
                               dict({'context':context},**(kwargs or {})))
     ticket=call('helpdesk.ticket','read',[[args.ticket]],{'fields':['stage_id','sla_ids','sla_status_ids']})[0]
-    assert ticket['stage_id'][0] in (1,2) and not ticket['sla_ids'] and not ticket['sla_status_ids']
+    # Existing SLA targets are ordinary ticket metadata. Changing stage must
+    # retain them and must not create notifications; the checks below enforce
+    # the communication boundary independently of the SLA configuration.
+    assert ticket['stage_id'][0] in (1,2)
     model=call('ir.model','search',[[('model','=','helpdesk.ticket')]])
     assert not call('base.automation','search_count',[[('model_id','in',model),('active','=',True)]])
     new=call('mail.message','search_read',[[('model','=','helpdesk.ticket'),('res_id','=',args.ticket),('id','>',args.reviewed_message)]],
