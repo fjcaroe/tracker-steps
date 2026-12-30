@@ -1,5 +1,34 @@
 # Operación y publicación de Odoo
 
+### T396 — Listas mensuales de fruta en pesos y dólares
+
+Packing → Facturación → Listas de precios productores y Preparar compra mensual
+de fruta permiten listas nativas en **CLP y USD**. El selector se llama Lista de
+precios. Se conservan empresa, especie, calibre, vigencia, exclusiones, trazabilidad,
+impuestos y controles de duplicados. La conversión utiliza la moneda de la lista,
+la moneda de la compañía y la fecha de proforma; una lista en CLP en una compañía
+CLP mantiene sus importes. Las listas y reglas existentes conservan sus IDs.
+
+Publicado el 30-12-2026 en Desarrollo, Cerro El Plomo y QA-Cerro. Módulo
+`step_producer_advances` **18.0.1.2.9**, paquete certificado
+`68302bbb346844bb05a4cb17ac32660463ef2f94`, SHA-256
+`9d9eba272e629d5c47534650fbdbc4335fdc2f5fdf0b2f7f701377b6c928fabc`.
+La actualización acotada utiliza `build_management_release.py --kind
+advance-price-validation` y `manage_management.py` con el mismo tipo.
+
+Las copias frescas de los tres destinos aprobaron 56 pruebas cada una,
+incluidos la selección de CLP, proforma, aprobación, factura en borrador,
+reintento y conversión única desde USD con importes en CLP comprobados.
+`verify_monthly_price_currency_http.py` comprobó los menús y formularios
+servidos y la lista preexistente del caso en la sucursal de Cerro. Las sesiones
+se revocaron. Código y versión de Cerro y QA-Cerro coinciden y se conservó
+el aislamiento de la copia de capacitación. No se emitieron facturas reales.
+
+Respaldos decodificados `management_development_20261230T170138Z`,
+`management_cerro_20261230T170727Z` y
+`management_qa-cerro_20261230T171307Z`, bajo `/opt/steps_backups`.
+Evidencia privada en `/opt/steps-validation/monthly-prices-68302bbb`.
+
 ### T394 y T395 — Asistencia vigente al recalcular nómina
 
 `step_payroll_attendance_refresh` amplía el motor instalado sin actualizar
@@ -1071,7 +1100,7 @@ Maquinaria, Maestros, Categorías de maquinaria.
 
 En el asistente mensual, Calcular por ofrece Kilos procesados, Kilos recibidos
 y Fruta embalada recibida. Las bases de recepción usan la fecha local más
-antigua entre prevista y efectiva y una lista de productores en USD. La
+antigua entre prevista y efectiva y una lista de productores en CLP o USD (T396). La
 proforma conserva tarjas, guías, especie, precios y regla de IVA vigentes.
 La marca Incluir fruta de anticipos sin factura permite considerar esos kilos
 por su importe completo. La aprobación y facturación comprueban nuevamente los
@@ -1559,7 +1588,7 @@ T270 usa el paquete `producer-advances` en Desarrollo, Cerro El Plomo y
 QA-Cerro. Packing → Facturación reutiliza el maestro de listas de
 Productores. En Preparar compra mensual, Contrato conserva el flujo
 vigente. Lista de precios toma kilos de salida de las OT del período y
-requiere una tarifa fija USD para el calibre de cada tarja. La vigencia
+requiere una tarifa fija en CLP o USD (T396) para el calibre de cada tarja. La vigencia
 se coteja con la fecha de la OT y la conversión a moneda de la compañía
 usa la fecha de proforma. Guardar regla, calibre, kilos, tarifa y tipo de
 cambio en el anexo de origen. Mantener resumen por variedad, impuestos,
