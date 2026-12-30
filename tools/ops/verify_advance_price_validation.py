@@ -32,7 +32,7 @@ try:
             business.ref('step_producer_advances.advance_proforma_form').id, 'form')['arch'])
         assert quote.xpath("//field[@name='step_advance_accept_invoiced_fruit']")
     print('MANAGEMENT_REGISTRY_OK ' + json.dumps({
-        'ticket': 379 if coexistence else 305, 'version': version, 'ui': ui,
+        'ticket': 396 if monthly_currencies else 379 if coexistence else 305, 'version': version, 'ui': ui,
         'exclusions': True, 'prepare_button': True, 'invoiced_fruit_acceptance': coexistence,
         'monthly_currencies': monthly_currencies,
     }))
