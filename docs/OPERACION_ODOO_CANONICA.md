@@ -1,5 +1,30 @@
 # Operación y publicación de Odoo
 
+### T394 y T395 — Asistencia vigente al recalcular nómina
+
+`step_payroll_attendance_refresh` amplía el motor instalado sin actualizar
+los otros módulos de nómina. Calcular hoja vuelve a consultar las entradas
+de trabajo vigentes y elimina de los días calculados las ausencias retiradas.
+Una ausencia aprobada vinculada al maestro no remunerado se incorpora también
+cuando no se generó su entrada después del término de contrato. Conserva
+los maestros, contratos, entradas adicionales y fuentes de asistencia.
+El cálculo admite solamente liquidaciones abiertas y protege las pagadas,
+confirmadas, bloqueadas y con asiento publicado.
+
+El solicitante indicó el 30-12-2026 publicar primero en **SyS**, por el pago
+de sueldos del día. Esta excepción cambia el orden de publicación: exige
+certificación previa del mismo paquete en una copia fresca de Desarrollo y
+de SyS. Después se homologan Desarrollo, Cerro y QA-Cerro, conservando los
+ejercicios y el aislamiento de la copia del cliente. Demo-SYS conserva su
+alcance y no recibe esta entrega por inferencia.
+
+Preparar con `build_management_release.py --kind payroll-attendance
+--attendance-refresh --environment sys` y usar `manage_management.py` con
+los mismos argumentos de alcance. Para la publicación inicial de SyS,
+`--development-proof` identifica el certificado de la copia de Desarrollo.
+La comprobación activa de menú, acción, formulario y lectura del recibo se
+realiza con `verify_payroll_refresh_http.py`; sus sesiones se revocan.
+
 ### T393 — Convertir fruta embalada a fruta a proceso
 
 Packing → Recepciones → Fruta embalada → Cambiar a fruta a proceso permite
