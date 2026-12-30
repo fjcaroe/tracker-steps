@@ -414,8 +414,9 @@ class ExternalPackingProcessImport(models.TransientModel):
                 raise UserError(_('La aplicación de %s debe dejar un saldo positivo de cajas y kilos.', row['tag']))
             return kilos
         if original == tag and float_compare(tag.step_actual_kg, row['kilos'], precision_digits=2):
-            raise UserError(_('Fila %(row)s. Los kilos de la tarja %(tag)s no coinciden con la recepción.',
-                              row=row['number'], tag=row['tag']))
+            raise UserError(_('Fila %(row)s. Los kilos de la tarja %(tag)s no coinciden con la recepción. '
+                              'Excel: %(reported).2f kg; Odoo: %(calculated).2f kg.',
+                              row=row['number'], tag=row['tag'], reported=row['kilos'], calculated=tag.step_actual_kg))
         return tag.step_actual_kg
 
     def _find_input(self, row):
@@ -490,6 +491,32 @@ class ExternalPackingProcessImport(models.TransientModel):
             raise UserError(_('El folio %s ya existe o no identifica un único pallet vigente.', name))
         return targets.with_env(self.env)
 
+    def _raise_process_balance(self, folio, line, checked_inputs, *, export, commercial, precaliber, waste, overweight):
+        input_kg = sum(kilos for _row, _source, _original, kilos in checked_inputs)
+        output_kg = export + commercial + precaliber + waste + overweight
+        details = []
+        for row, source, original, kilos in checked_inputs:
+            detail = _('Fila %(row)s, tarja %(tag)s: %(boxes)s cajas, Excel %(reported).2f kg, '
+                       'Odoo %(calculated).2f kg.',
+                       row=row['number'], tag=row['tag'], boxes=row['boxes'],
+                       reported=row['kilos'], calculated=kilos)
+            if row['boxes'] < source.step_actual_boxes:
+                detail += _(' Proporción de la recepción: %(kilos).2f kg / %(boxes)s cajas.',
+                            kilos=original.step_actual_kg, boxes=original.step_actual_boxes)
+            details.append(detail)
+        raise UserError(_(
+            'La salida supera los kilos ingresados al proceso. OP %(folio)s, línea %(line)s.\n'
+            'Entrada calculada: %(input).2f kg. Salida total: %(output).2f kg. '
+            'Merma: %(loss).2f kg.\n'
+            'Exportación: %(export).2f kg; comercial: %(commercial).2f kg; '
+            'precalibre: %(precaliber).2f kg; desecho: %(waste).2f kg; sobrepeso: %(overweight).2f kg.\n'
+            'Las tarjas preexistentes aportan únicamente los kilos agregados en esta OP.\n'
+            'Detalle de kilos de entrada:\n%(details)s',
+            folio=folio, line=line, input=input_kg, output=output_kg, loss=input_kg - output_kg,
+            export=export, commercial=commercial, precaliber=precaliber, waste=waste,
+            overweight=overweight, details='\n'.join(details),
+        ))
+
     def _create_process(self, folio, line, group, mappings, overweight):
         raw, outputs = group['fruta procesada'], group['fruta embalada']
         commercial = group.get(_COMMERCIAL, [])
@@ -497,12 +524,14 @@ class ExternalPackingProcessImport(models.TransientModel):
         company = self.env.company
         inputs = packages
         input_rows = {}
+        checked_inputs = []
         applications = []
         input_kg = 0
         for row in raw:
             original, tag = self._find_input(row)
             kilos = self._check_input(tag, row, original)
             input_kg += kilos
+            checked_inputs.append((row, tag, original, kilos))
             if row['boxes'] < tag.step_actual_boxes or original != tag:
                 applications.append(Command.create({'original_id': original.id, 'source_id': tag.id,
                     'boxes': row['boxes'], 'kilos': kilos, 'reported_kg': row['kilos'],
@@ -522,7 +551,14 @@ class ExternalPackingProcessImport(models.TransientModel):
             if tuple(normalized(row[key]) for key in ('producer', 'species', 'variety')) != identity:
                 raise UserError(_('Fila %s. La fruta comercial debe coincidir con el productor, especie y variedad de la OP.', row['number']))
         if sum(row['kilos'] for row in outputs + commercial) > input_kg + 0.005:
-            raise UserError(_('Los kilos de salida superan los kilos a proceso en la OP %s.', folio))
+            result_kilos = defaultdict(float)
+            for row in commercial:
+                result_kilos[row.get('result', 'commercial')] += row['kilos']
+            self._raise_process_balance(
+                folio, line, checked_inputs, export=sum(row['kilos'] for row in outputs),
+                commercial=result_kilos['commercial'], precaliber=result_kilos['precaliber'],
+                waste=result_kilos['waste'], overweight=overweight,
+            )
         assigned = self.env['step.packing.production'].sudo().search([
             ('company_id', '=', company.id), ('step_packing_input_tag_ids', 'in', inputs.ids),
         ]).step_packing_input_tag_ids
@@ -628,6 +664,12 @@ class ExternalPackingProcessImport(models.TransientModel):
             })
         ot._packing_stock_location(inputs)
         ot._check_external_completion_tags()
+        if float_compare(ot.step_packing_loss_kg, 0, precision_digits=2) < 0:
+            self._raise_process_balance(
+                folio, line, checked_inputs, export=ot.step_packing_export_kg,
+                commercial=ot.step_packing_commercial_kg, precaliber=ot.step_packing_precaliber_kg,
+                waste=ot.step_packing_waste_kg, overweight=ot.step_packing_overweight_kg,
+            )
         ot._check_packing_tags()
         return ot
 

@@ -21,6 +21,33 @@ try:
     assert Path(importlib.import_module('odoo.addons.' + name).__file__).resolve().parent == Path(ROOT) / name
     scoped = scoped_business_environment(env)
     installed_version = tuple(map(int, version.split('.')))
+    if installed_version >= (18, 0, 1, 2, 21):
+        history_menu = scoped.ref('step_packing_ticket_revision.fruit_stock_history_menu')
+        assert history_menu.id in scoped['ir.ui.menu']._visible_menu_ids()
+        history_action = history_menu.action
+        package = scoped['stock.quant.package']
+        list_arch = etree.fromstring(package.get_view(
+            view_id=history_action.view_id.id, view_type='list')['arch'])
+        columns = list_arch.xpath('/list/field/@name')
+        initial = columns.index('step_stock_original_qty')
+        assert columns[initial:initial + 5] == [
+            'step_stock_original_qty', 'step_stock_processed_qty', 'step_stock_repacked_qty',
+            'step_stock_dispatched_qty', 'step_stock_available_qty',
+        ]
+        form = etree.fromstring(package.get_view(view_type='form')['arch'])
+        assert form.xpath("//field[@name='step_stock_processed_tag_ids']/list/field[@name='step_stock_process_ot_id']")
+        assert form.xpath("//field[@name='step_stock_processed_tag_ids']/list/field[@name='step_actual_boxes']")
+        assert form.xpath("//field[@name='step_stock_processed_tag_ids']/list/field[@name='step_actual_kg']")
+        from odoo.tools.safe_eval import safe_eval
+        records = package.search(safe_eval(history_action.domain), limit=30)
+        divided = package.search(safe_eval(history_action.domain) + [('step_stock_split_child_ids','!=',False)], limit=15)
+        for tag in records | divided:
+            assert not tag.step_stock_split_parent_id
+            assert not float_compare(tag.step_stock_original_qty,
+                tag.step_stock_processed_qty + tag.step_stock_repacked_qty +
+                tag.step_stock_dispatched_qty + tag.step_stock_available_qty, precision_digits=2)
+        print('T397_FRUIT_STOCK_OK ' + json.dumps({'menu': True, 'form': True,
+              'rows_checked': len(records), 'divisions_checked': len(divided)}))
     if 'step_export' in EXPECTED:
         export = env['ir.module.module'].search([('name', '=', 'step_export'), ('state', '=', 'installed')])
         assert export.latest_version == EXPECTED['step_export']

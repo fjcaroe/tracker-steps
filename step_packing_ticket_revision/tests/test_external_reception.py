@@ -620,7 +620,8 @@ class ExternalReceiptCase(TransactionCase):
         independent.button_validate()
 
         def next_process(folio, boxes, reported_kg, pallet, output_boxes, *, source_line=same_variety_line,
-                         output_caliber=caliber, accept_mixed=False):
+                         output_caliber=caliber, accept_mixed=False, overweight=0):
+            process.delete_rows(7, max(process.max_row - 6, 1))
             variety = source_line.variety_id.name
             guide = source_line.picking_id.fruit_guide_number
             for col, value in {1: folio, 2: guide, 3: source_line.package_id.name, 7: variety,
@@ -630,6 +631,10 @@ class ExternalReceiptCase(TransactionCase):
                                12: output_boxes * 2.25, 13: output_boxes * 2.30,
                                14: output_caliber.name}.items():
                 process.cell(6, col, value)
+            if overweight:
+                process.append(['Rendimiento'])
+                process.append(['Descripción', 'Kilos'])
+                process.append(['Sobre peso', overweight])
             file = BytesIO()
             process_book.save(file)
             wizard = self.env['step.external.packing.process.import'].create(dict(
@@ -724,6 +729,16 @@ class ExternalReceiptCase(TransactionCase):
         self.env['stock.quant']._update_reserved_quantity(
             quant.product_id, quant.location_id, -1, lot_id=quant.lot_id, package_id=output, strict=True)
         self.assertFalse(source.step_external_remainder_id)
+        with self.assertRaises(UserError) as ctx, self.cr.savepoint():
+            next_process('QA398-OP', 12, 25, output.name, 2, overweight=21)
+        message = str(ctx.exception)
+        for part in ('Entrada calculada: 24.60 kg', 'Salida total: 25.50 kg',
+                     'Merma: -0.90 kg', 'Excel 25.00 kg', 'Odoo 24.60 kg',
+                     '41.00 kg / 20 cajas', 'sobrepeso: 21.00 kg', 'exportación: 4.50 kg'):
+            self.assertIn(part.lower(), message.lower())
+        self.assertFalse(self.env['step.packing.production'].search_count([
+            ('step_external_process_folio', '=', 'QA398-OP')]))
+        self.assertEqual(output.step_actual_boxes, 8)
         multi = next_process('QA202-OP6', 12, 25, output.name, 2)
         application = multi.step_external_input_ids
         self.assertEqual(application.original_id, source)
