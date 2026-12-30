@@ -3,6 +3,7 @@ from collections import defaultdict
 
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
+from odoo.osv import expression
 
 
 SPLIT_ORIGIN = object()
@@ -20,7 +21,8 @@ class Package(models.Model):
         'stock.quant.package', 'step_stock_split_parent_id', readonly=True,
     )
     step_stock_report_company_id = fields.Many2one(
-        'res.company', string='Compañía', compute='_compute_stock_report_company', store=True, index=True,
+        'res.company', string='Compañía', compute='_compute_stock_report_company', compute_sudo=True,
+        search='_search_stock_report_company',
     )
     step_stock_original_qty = fields.Float(string='Cantidad', compute='_compute_fruit_stock', digits='Product Unit of Measure')
     step_stock_processed_qty = fields.Float(string='Cantidad procesada', compute='_compute_fruit_stock', digits='Product Unit of Measure')
@@ -61,6 +63,16 @@ class Package(models.Model):
         for tag in self:
             tag.step_stock_report_company_id = (tag.company_id or tag.step_process_reception_id.company_id
                                                 or tag.step_packing_production_id.company_id)
+
+    @api.model
+    def _search_stock_report_company(self, operator, value):
+        return expression.OR([
+            [('company_id', '!=', False), ('company_id', operator, value)],
+            [('company_id', '=', False), ('step_process_reception_id.company_id', '!=', False),
+             ('step_process_reception_id.company_id', operator, value)],
+            [('company_id', '=', False), ('step_process_reception_id.company_id', '=', False),
+             ('step_packing_production_id.company_id', operator, value)],
+        ])
 
     def _stock_report_leaves(self):
         self.ensure_one()
