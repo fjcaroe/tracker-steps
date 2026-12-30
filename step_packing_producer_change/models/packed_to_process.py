@@ -47,6 +47,29 @@ class Picking(models.Model):
             raise AccessError(_('Se conserva la recepción embalada de origen.'))
         return super().write(vals)
 
+    def _step_set_conversion_receipt_dates(self, scheduled, effective):
+        self.ensure_one()
+        self.check_access('write')
+        original = self.step_packed_conversion_of_id
+        if (self.env.context.get('_packed_conversion') is not _CONVERT
+                or not original or self.state != 'done' or self.step_fruit_reception_kind != 'process'
+                or original.company_id != self.company_id):
+            raise AccessError(_('Las fechas corresponden al ingreso convertido de fruta embalada.'))
+        if not scheduled or not effective:
+            raise ValidationError(_('La recepción de origen debe identificar ambas fechas.'))
+        # The native scheduled-date inverse propagates to stock moves, and the
+        # native completion sets date_done to now. The receipt dates describe
+        # the original fruit arrival, while the movements retain conversion time.
+        self.flush_recordset(['scheduled_date', 'date_done', 'write_uid', 'write_date'])
+        self.env.cr.execute('''
+            UPDATE stock_picking SET scheduled_date=%s, date_done=%s, write_uid=%s, write_date=%s
+            WHERE id=%s AND step_packed_conversion_of_id=%s AND state='done'
+        ''', [scheduled, effective, self.env.uid, fields.Datetime.now(), self.id, original.id])
+        if self.env.cr.rowcount != 1:
+            raise UserError(_('El ingreso convertido cambió durante la operación.'))
+        self.invalidate_recordset(['scheduled_date', 'date_done', 'write_uid', 'write_date'], flush=False)
+        self.modified(['scheduled_date', 'date_done'])
+
     def _check_fruit_reversal(self):
         super()._check_fruit_reversal()
         if self.step_packed_conversion_of_id:
@@ -270,6 +293,7 @@ class PackedToProcess(models.TransientModel):
         receipt._action_done()
         if receipt.state != 'done' or any(move.state != 'done' for move in moves):
             raise ValidationError(_('No se pudo realizar el ingreso de fruta a proceso.'))
+        receipt._step_set_conversion_receipt_dates(original.scheduled_date, original.date_done)
         if not self.company_id.currency_id.is_zero(sum(moves.stock_valuation_layer_ids.mapped('value'))):
             raise ValidationError(_('La conversión no conserva la valoración de inventario. Revise los costos de los productos.'))
         for row in receipt.fruit_tag_line_ids:

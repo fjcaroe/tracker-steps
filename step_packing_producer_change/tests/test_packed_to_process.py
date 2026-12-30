@@ -42,6 +42,10 @@ class TestPackedToProcess(TransactionCase):
         reception.action_prepare_fruit_stock()
         reception.button_validate()
         self.assertEqual(reception.state, 'done')
+        dates = self.env['step.packed.receipt.correction'].browse(reception.action_step_correct_packed_receipt()['res_id'])
+        dates.write({'scheduled_date': '2001-06-05 14:05:00', 'date_done': '2001-06-06 15:06:00',
+                     'reason': 'QA393 fechas de origen'})
+        dates.action_apply()
         old_rows = reception.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'box_count', 'kilos'])
         old_moves = reception.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
         self.assertTrue(etree.fromstring(reception.get_view(view_type='form')['arch']).xpath(
@@ -61,6 +65,9 @@ class TestPackedToProcess(TransactionCase):
         self.assertEqual(bulk.step_packed_conversion_of_id, reception)
         self.assertEqual(bulk.step_fruit_reception_kind, 'process')
         self.assertEqual(bulk.fruit_guide_number, reception.fruit_guide_number)
+        self.assertEqual(bulk.scheduled_date, reception.scheduled_date)
+        self.assertEqual(bulk.date_done, reception.date_done)
+        self.assertTrue(all(move.date > bulk.date_done for move in bulk.move_ids | bulk.step_packed_conversion_move_ids))
         self.assertEqual(converted.name, original.name)
         self.assertEqual(converted.step_process_reception_id, bulk)
         self.assertEqual(converted.step_tag_kind, 'C')

@@ -256,6 +256,53 @@ class DashboardCase(TransactionCase):
         self.assertEqual(result['actions']['received_export_kg']['domain'], [('id', 'in', tag.ids)])
         self.assertEqual(self.panel(date_from='2001-06-12')['kpis']['received_export_kg'], 0)
 
+    def test_partial_packed_conversion_reclassifies_receipt_kilos_and_drilldown(self):
+        if 'step_packed_conversion_of_id' not in self.env['stock.picking']._fields:
+            self.skipTest('Packed-to-process conversion is not installed')
+        self.company.step_fruit_inventory_enabled = True
+        self.producer.is_productor = True
+        farm = self.env['step.fundo'].create({'name': 'QA393 panel fundo',
+            'partner_id': self.producer.id, 'company_id': self.company.id})
+        first, second = self.tag(55, 'E', state='created'), self.tag(45, 'E', state='created')
+        incoming = self.warehouse.in_type_id
+        receipt = self.env['stock.picking'].create({
+            'partner_id': self.producer.id, 'picking_type_id': incoming.id,
+            'location_id': incoming.default_location_src_id.id, 'location_dest_id': self.location.id,
+            'step_fruit_reception_kind': 'packed', 'fruit_fundo_id': farm.id,
+            'fruit_species_id': self.species.id, 'fruit_variety_id': self.variety.id,
+            'step_fruit_gross_kg': 100,
+            'fruit_tag_line_ids': [Command.create({
+                'tag_number': tag.name, 'package_id': tag.id, 'product_id': self.finished.id,
+                'quantity': kilos / 5, 'kilos': kilos, 'box_count': kilos / 5, 'variety_id': self.variety.id,
+            }) for tag, kilos in ((first, 55), (second, 45))],
+        })
+        receipt.action_prepare_fruit_stock()
+        receipt.button_validate()
+        receipt.date_done = '2001-06-11 12:00:00'
+        before = self.panel(date_from='2001-06-11', date_to='2001-06-11')
+        self.assertEqual(before['kpis']['received_export_kg'], 100)
+        kg = self.env.ref('uom.product_uom_kgm')
+        product = self.env['product.product'].create({'name': 'QA393 panel granel', 'is_storable': True,
+            'uom_id': kg.id, 'uom_po_id': kg.id, 'step_export_species_id': self.species.id, 'standard_price': 0})
+        packaging = self.env['product.packaging'].create({'name': 'QA393 panel envase', 'product_id': product.id,
+            'qty': 5, 'step_packaging_group': 'harvest'})
+        action = receipt.action_step_convert_packed()
+        wizard = self.env[action['res_model']].browse(action['res_id'])
+        wizard.write({'product_id': product.id, 'packaging_id': packaging.id, 'reason': 'QA393 conversión parcial'})
+        wizard.line_ids.filtered(lambda row: row.receipt_line_id.package_id == first).selected = True
+        bulk = self.env['stock.picking'].browse(wizard.action_apply()['res_id'])
+        # Also exercise the panel independently of the installed conversion
+        # version, including historical conversions with corrected dates.
+        bulk.date_done = receipt.date_done
+        converted = bulk.fruit_tag_line_ids.package_id
+        data = self.panel(date_from='2001-06-11', date_to='2001-06-11')
+        self.assertEqual(data['kpis']['received_export_kg'], 45)
+        self.assertEqual(data['kpis']['received_kg'], 55)
+        self.assertEqual(data['actions']['received_export_kg']['domain'], [('id', 'in', second.ids)])
+        self.assertEqual(data['actions']['received_kg']['domain'], [('id', 'in', converted.ids)])
+        self.assertEqual(data['kpis']['packing_export_kg'], 0)
+        self.assertEqual(data['kpis']['export_kg'], 45)
+
     def test_missing_shipment_date_is_explicit_and_readonly(self):
         tag = self.tag(50,'E',state='dispatched')
         before = tag.read(['step_tag_state','write_date','step_actual_kg'])

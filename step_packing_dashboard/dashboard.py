@@ -70,6 +70,21 @@ class PackingDashboard(models.Model):
             if day:
                 tag_id = line.package_id.id
                 packed_receipt_days[tag_id] = min(day, packed_receipt_days.get(tag_id, day))
+        # Conversions are independent arrivals in the raw-fruit cohort.
+        # Only the E source of a completed, explicitly linked conversion is
+        # removed from the packed receipt totals. Ordinary repacking retains
+        # the historical E reception even after its stock has been consumed.
+        converted_exports = set()
+        if 'step_packed_conversion_of_id' in self.env['stock.picking']._fields:
+            conversions = receipt_lines.filtered(
+                lambda line: line.picking_id.step_packed_conversion_of_id
+                and line.picking_id.step_fruit_reception_kind == 'process'
+                and line.package_id.step_tag_kind == 'C')
+            for line in conversions:
+                origin = line.picking_id.step_packed_conversion_of_id
+                if origin.company_id == company and origin.state == 'done' and origin.step_fruit_reception_kind == 'packed':
+                    sources = line.package_id.step_tag_line_ids.source_package_id
+                    converted_exports.update((sources & origin.fruit_tag_line_ids.package_id).ids)
         completed_production_ids = set(completed_productions.ids)
         tags = self.env['stock.quant.package'].search([
             '|', ('company_id', '=', company.id), '&', ('company_id', '=', False), ('id', 'in', traced_tags.ids),
@@ -150,10 +165,11 @@ class PackingDashboard(models.Model):
         cohort = tags.filtered(lambda t: selected_tag(t) and selected_day(origin_dates[t.id]))
         roots = cohort.filtered(lambda t: t.id not in parents)
         received = roots.filtered(lambda t: t.step_tag_kind == 'C')
-        exported = roots.filtered(lambda t: t.step_tag_kind == 'E')
+        exported = roots.filtered(lambda t: t.step_tag_kind == 'E' and t.id not in converted_exports)
         export_roots = tags.filtered(lambda t: t.step_tag_kind == 'E' and t.id not in parents and selected_tag(t))
         received_exports = export_roots.filtered(
-            lambda t: t.id not in production_days and selected_day(packed_receipt_days.get(t.id)))
+            lambda t: t.id not in production_days and t.id not in converted_exports
+            and selected_day(packed_receipt_days.get(t.id)))
         completed_selected = selected_productions & completed_productions
         stock_c = cohort.filtered(lambda t: t.step_tag_kind == 'C' and t.step_tag_state == 'validated')
         stock_e = cohort.filtered(lambda t: t.step_tag_kind == 'E' and t.step_tag_state == 'validated')

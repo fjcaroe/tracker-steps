@@ -127,42 +127,59 @@ try:
             assert packed.id in review['ir.ui.menu']._visible_menu_ids()
             assert etree.fromstring(receipt.get_view(view_type='form')['arch']).xpath(
                 '//button[@name="action_step_convert_packed"]')
-            action = receipt.action_step_convert_packed()
-            wizard = review[action['res_model']].browse(action['res_id'])
-            form = etree.fromstring(wizard.get_view(view_type='form')['arch'])
-            for name in ('product_id', 'packaging_id', 'selected', 'boxes'):
-                assert form.xpath(f'//field[@name="{name}"]')
-            lines = wizard.line_ids.filtered(lambda line: line.receipt_line_id.tag_number in conversion_case['tags'])
-            assert len(lines) == len(conversion_case['tags'])
-            print('T393_PACKED_CONVERSION_FORM_OK', receipt.id, packed.id, wizard.id, len(lines))
-            if env.cr.dbname.startswith('MANAGEMENT_QA_'):
-                purchase = env['purchase.order'].browse(conversion_case['orders'])
-                commercial_fields = ['state', 'step_fruit_state', 'step_fruit_tag_ids', 'amount_total', 'order_line']
-                before = purchase.read(commercial_fields)
-                source_before = [source_rows(order) for order in purchase]
-                original_moves = receipt.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
-                original_rows = receipt.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'kilos', 'box_count'])
-                lines.selected = True
-                wizard.write({'product_id': conversion_case['product'], 'packaging_id': conversion_case['packaging'],
-                              'reason': 'QA393 conversión en copia privada'})
-                new = review['stock.picking'].browse(wizard.action_apply()['res_id'])
-                assert new.state == 'done' and new.step_packed_conversion_of_id == receipt
-                assert new.fruit_guide_number == receipt.fruit_guide_number
-                assert set(new.fruit_tag_line_ids.mapped('tag_number')) == set(conversion_case['tags'])
-                assert abs(sum(new.fruit_tag_line_ids.mapped('kilos')) - conversion_case['kilos']) < 0.001
-                assert purchase.read(commercial_fields) == before
-                assert [source_rows(order) for order in purchase] == source_before
-                assert receipt.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id']) == original_moves
-                assert receipt.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'kilos', 'box_count']) == original_rows
-                reader = review['step.external.packing.process.import'].new({})
-                for tag in new.fruit_tag_line_ids.package_id:
-                    row = dict(number=1, tag=tag.name, guide=new.fruit_guide_number, species=tag.especie_id.name,
-                               variety=tag.variedad_id.name, fruit_type={'conventional': 'Convencional', 'organic': 'Organica'}[tag.fruit_type],
-                               boxes=tag.step_actual_boxes, kilos=tag.step_actual_kg)
-                    source, current = reader._find_input(row)
-                    assert source == tag and current == tag
-                    assert abs(reader._check_input(tag, row) - tag.step_actual_kg) < 0.001
-                print('T393_REAL_PACKED_CONVERSION_OK', new.id, len(new.fruit_tag_line_ids), conversion_case['kilos'])
+            completed = receipt.step_packed_conversion_ids.filtered(
+                lambda converted: converted.state == 'done')
+            existing = completed.fruit_tag_line_ids.package_id.filtered(
+                lambda tag: tag.name in conversion_case['tags'])
+            if existing:
+                assert len(existing) == len(conversion_case['tags'])
+                assert abs(sum(existing.mapped('step_actual_kg')) - conversion_case['kilos']) < 0.001
+                assert all(tag.step_tag_kind == 'C' for tag in existing)
+                assert set(existing.step_tag_line_ids.source_package_id.ids).issubset(
+                    set(receipt.fruit_tag_line_ids.package_id.ids))
+                process = review.ref('step_packing_operations.menu_packing_reception_process')
+                assert process.id in review['ir.ui.menu']._visible_menu_ids()
+                assert etree.fromstring(completed[:1].get_view(view_type='form')['arch']).xpath(
+                    '//field[@name="step_packed_conversion_of_id"]')
+                print('T393_EXISTING_CONVERSION_OK', receipt.id, completed.ids, len(existing),
+                      conversion_case['kilos'])
+            else:
+                action = receipt.action_step_convert_packed()
+                wizard = review[action['res_model']].browse(action['res_id'])
+                form = etree.fromstring(wizard.get_view(view_type='form')['arch'])
+                for name in ('product_id', 'packaging_id', 'selected', 'boxes'):
+                    assert form.xpath(f'//field[@name="{name}"]')
+                lines = wizard.line_ids.filtered(lambda line: line.receipt_line_id.tag_number in conversion_case['tags'])
+                assert len(lines) == len(conversion_case['tags'])
+                print('T393_PACKED_CONVERSION_FORM_OK', receipt.id, packed.id, wizard.id, len(lines))
+                if env.cr.dbname.startswith('MANAGEMENT_QA_'):
+                    purchase = env['purchase.order'].browse(conversion_case['orders'])
+                    commercial_fields = ['state', 'step_fruit_state', 'step_fruit_tag_ids', 'amount_total', 'order_line']
+                    before = purchase.read(commercial_fields)
+                    source_before = [source_rows(order) for order in purchase]
+                    original_moves = receipt.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id'])
+                    original_rows = receipt.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'kilos', 'box_count'])
+                    lines.selected = True
+                    wizard.write({'product_id': conversion_case['product'], 'packaging_id': conversion_case['packaging'],
+                                  'reason': 'QA393 conversión en copia privada'})
+                    new = review['stock.picking'].browse(wizard.action_apply()['res_id'])
+                    assert new.state == 'done' and new.step_packed_conversion_of_id == receipt
+                    assert new.fruit_guide_number == receipt.fruit_guide_number
+                    assert set(new.fruit_tag_line_ids.mapped('tag_number')) == set(conversion_case['tags'])
+                    assert abs(sum(new.fruit_tag_line_ids.mapped('kilos')) - conversion_case['kilos']) < 0.001
+                    assert purchase.read(commercial_fields) == before
+                    assert [source_rows(order) for order in purchase] == source_before
+                    assert receipt.move_line_ids.sorted('id').read(['product_id', 'quantity', 'result_package_id', 'lot_id']) == original_moves
+                    assert receipt.fruit_tag_line_ids.sorted('id').read(['package_id', 'product_id', 'kilos', 'box_count']) == original_rows
+                    reader = review['step.external.packing.process.import'].new({})
+                    for tag in new.fruit_tag_line_ids.package_id:
+                        row = dict(number=1, tag=tag.name, guide=new.fruit_guide_number, species=tag.especie_id.name,
+                                   variety=tag.variedad_id.name, fruit_type={'conventional': 'Convencional', 'organic': 'Organica'}[tag.fruit_type],
+                                   boxes=tag.step_actual_boxes, kilos=tag.step_actual_kg)
+                        source, current = reader._find_input(row)
+                        assert source == tag and current == tag
+                        assert abs(reader._check_input(tag, row) - tag.step_actual_kg) < 0.001
+                    print('T393_REAL_PACKED_CONVERSION_OK', new.id, len(new.fruit_tag_line_ids), conversion_case['kilos'])
     if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 3, 0):
         from lxml import etree
         from native_business_profile import scoped_business_environment
