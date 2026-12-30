@@ -9,6 +9,10 @@ from .common import ContractDaysFixture
 @tagged("post_install", "-at_install")
 class TestAttendanceRefresh(ContractDaysFixture, TransactionCase):
     def _chilean(self, exit=None):
+        for model in ('previred.indicator', 'impuesto_2da_categoria'):
+            masters = self.env[model].with_company(self.company)
+            if not masters.search_count([('date', '>=', '2026-12-01'), ('date', '<=', '2026-12-31')]):
+                masters.create({'name': 'Private attendance refresh period', 'date': '2026-12-01'})
         structure = self._structure("Nómina Chile")
         return self._slip(structure=structure, month=12, exit=exit)
 
