@@ -1,0 +1,87 @@
+<odoo>
+  <record id="fruit_stock_history_list" model="ir.ui.view">
+    <field name="name">packing.fruit.stock.history.list</field>
+    <field name="model">stock.quant.package</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0" default_order="name,id">
+        <field name="step_stock_product_ids" widget="many2many_tags"/>
+        <field name="step_stock_location_ids" widget="many2many_tags"/>
+        <field name="name" string="Folio pallet"/>
+        <field name="step_stock_lot_ids" widget="many2many_tags"/>
+        <field name="step_stock_owner_ids" widget="many2many_tags"/>
+        <field name="step_stock_original_qty"/>
+        <field name="step_stock_processed_qty"/>
+        <field name="step_stock_repacked_qty"/>
+        <field name="step_stock_dispatched_qty"/>
+        <field name="step_stock_available_qty"/>
+        <field name="step_stock_reserved_qty" optional="show"/>
+        <field name="step_stock_uom_id"/>
+        <field name="step_stock_balance_ids" widget="many2many_tags"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </list>
+    </field>
+  </record>
+  <record id="fruit_stock_history_search" model="ir.ui.view">
+    <field name="name">packing.fruit.stock.history.search</field>
+    <field name="model">stock.quant.package</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name" string="Folio pallet"/>
+        <field name="step_tag_line_ids" string="Producto" filter_domain="[('step_tag_line_ids.product_id','ilike',self)]"/>
+        <field name="step_producer_id"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+        <filter name="divided" string="Tarjas divididas" domain="[('step_stock_split_child_ids','!=',False)]"/>
+        <group>
+          <filter name="kind" string="Tipo" context="{'group_by':'step_tag_kind'}"/>
+          <filter name="company" string="Compañía" context="{'group_by':'company_id'}" groups="base.group_multi_company"/>
+        </group>
+      </search>
+    </field>
+  </record>
+  <record id="fruit_stock_history_form" model="ir.ui.view">
+    <field name="name">stock.quant.package.fruit.stock.history</field>
+    <field name="model">stock.quant.package</field>
+    <field name="inherit_id" ref="step_inventory_packing.view_quant_package_form_steps_fruit"/>
+    <field name="arch" type="xml">
+      <field name="step_tag_line_ids" position="before">
+        <group string="Saldo histórico de fruta" invisible="not is_fruit_tag">
+          <group>
+            <field name="step_stock_split_parent_id" invisible="not step_stock_split_parent_id"/>
+            <field name="step_stock_original_qty"/>
+            <field name="step_stock_processed_qty"/>
+            <field name="step_stock_repacked_qty"/>
+            <field name="step_stock_dispatched_qty"/>
+          </group>
+          <group>
+            <field name="step_stock_available_qty"/>
+            <field name="step_stock_reserved_qty"/>
+            <field name="step_stock_uom_id"/>
+            <field name="step_stock_balance_ids" widget="many2many_tags"/>
+          </group>
+        </group>
+        <group string="Procesos de Packing" invisible="not is_fruit_tag">
+          <field name="step_stock_processed_tag_ids" readonly="1" nolabel="1">
+            <list create="0" edit="0" delete="0">
+              <field name="step_stock_process_ot_id"/>
+              <field name="name" string="Folio aplicado"/>
+              <field name="step_actual_boxes"/>
+              <field name="step_actual_kg"/>
+            </list>
+          </field>
+        </group>
+      </field>
+    </field>
+  </record>
+  <record id="fruit_stock_history_action" model="ir.actions.act_window">
+    <field name="name">Stock de fruta e historial</field>
+    <field name="res_model">stock.quant.package</field>
+    <field name="view_mode">list,form</field>
+    <field name="view_id" ref="fruit_stock_history_list"/>
+    <field name="search_view_id" ref="fruit_stock_history_search"/>
+    <field name="domain">[('is_fruit_tag','=',True),('company_id','!=',False),
+      ('step_stock_split_parent_id','=',False),('step_tag_state','not in',['created','void']),
+      '|',('step_packing_production_id','=',False),('step_packing_production_id.state','in',['closed','costed','accounted'])]</field>
+  </record>
+  <menuitem id="fruit_stock_history_menu" name="Stock de fruta e historial" parent="reports"
+            action="fruit_stock_history_action" sequence="11" groups="stock.group_stock_user"/>
+</odoo>

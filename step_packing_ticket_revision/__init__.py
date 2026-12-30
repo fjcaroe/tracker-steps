@@ -7,3 +7,4 @@ from . import external_process
 from . import dispatch_type
 from .hooks import post_init_hook
 from . import receipt_status
+from . import fruit_stock
