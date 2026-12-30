@@ -38,6 +38,38 @@ Evidencia privada en
 `/opt/steps-validation/management_cerro_t393_743d9c20`.
 
 
+La revisión 2 hereda las dos fechas de la recepción embalada al validar
+una conversión a fruta a proceso. El panel excluye las tarjas E convertidas
+de las recepciones embaladas y del total de exportación, con el mismo filtro
+en las tarjetas y sus acciones nativas. El historial de la E y los documentos
+comerciales se conservan.
+
+Publicado el 30-12-2026 en Desarrollo y Cerro El Plomo. Módulo
+`step_packing_producer_change` **18.0.1.4.3**, paquete `7d317dee`,
+SHA-256 `2644f672433c877db913aae93352a3c82419d6a3a5785e54879eb8cbdf78ea7f`;
+`step_packing_dashboard` **18.0.1.0.9**, paquete `cafef6c2`, SHA-256
+`2138d2b577da461df3387a6a1593347692108e83d4dfe31abbb88a05b9a98c56`.
+Se certificaron ambos paquetes por separado en copias frescas de Desarrollo
+y de Cerro (26 y 14 pruebas por destino respectivamente), junto con sus
+menús, formularios y acciones nativas. Evidencia privada en
+`management_{development,cerro}_t393r2_dates_7d317dee` y
+`management_{development,cerro}_t393r2_panel_cafef6c2` bajo
+`/opt/steps-validation`. Respaldos adicionales de publicación en
+`/opt/steps_backups/management_cerro_20261230T040738Z`,
+`management_development_20261230T012327Z`,
+`management_development_20261230T041425Z` y
+`management_cerro_20261230T041556Z`.
+
+La corrección puntual autorizada de las fechas de cabecera del ingreso
+convertido se certificó e hizo idempotente en una copia fresca de Cerro
+con `tools/ops/correct_packed_conversion_dates.py rehearse`, y se aplicó
+con `apply` usando el mismo plan privado, respaldo y bloqueo compartido.
+La verificación activa confirmó ambas fechas locales al día autorizado,
+la trazabilidad de las cuatro tarjas, las acciones del panel y la conservación
+de inventario y compras. Certificado y evidencia privada del respaldo en
+`/opt/steps-validation/t393-date-repair-cafef6c2-r2`.
+
+
 ### T392 — Corrección de producto después de cambiar productor
 
 Packing → Recepciones → Fruta a proceso → Corregir producto admite las
