@@ -49,6 +49,25 @@ try:
             assert all(not record.company_id or record.company_id == company for record in records)
             expected = len(records) if key == 'open_productions' else sum(records.mapped(order_fields.get(key, 'step_actual_kg')))
             assert abs(data['kpis'][key] - expected) < 0.000001
+        # Validate the historical E receipts affected by completed conversions
+        # against the real dashboard actions, including the aggregate export KPI.
+        if 'step_packed_conversion_of_id' in branch['stock.picking']._fields:
+            conversions = branch['stock.picking'].search([
+                ('company_id', '=', company.id), ('state', '=', 'done'),
+                ('step_fruit_reception_kind', '=', 'process'),
+                ('step_packed_conversion_of_id', '!=', False),
+            ])
+            converted_source_ids = set()
+            for conversion in conversions:
+                origin = conversion.step_packed_conversion_of_id
+                if origin.company_id == company and origin.state == 'done' and origin.step_fruit_reception_kind == 'packed':
+                    tags = conversion.fruit_tag_line_ids.package_id.filtered(lambda tag: tag.step_tag_kind == 'C')
+                    sources = tags.step_tag_line_ids.source_package_id & origin.fruit_tag_line_ids.package_id
+                    converted_source_ids.update(sources.ids)
+            for key in ('received_export_kg', 'export_kg'):
+                assert converted_source_ids.isdisjoint(data['actions'][key]['domain'][0][2]), key
+            print('T393_DASHBOARD_CONVERSIONS_OK '+json.dumps({
+                'company': company.id, 'receipts': len(conversions), 'source_tags': len(converted_source_ids)}))
         branch_results.append({'company': company.id, 'kpis': data['kpis']})
     t389 = None
     if 'cerro' in env.cr.dbname.lower():
