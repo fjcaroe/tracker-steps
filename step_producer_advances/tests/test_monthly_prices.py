@@ -109,7 +109,9 @@ class TestMonthlyPackingPrices(FruitProformaCase):
         wizard = self._price_wizard()
         quote = self._prepare(self.first | self.second, wizard)
         self.assertEqual(quote.currency_id, clp)
-        self.assertEqual(quote.step_monthly_exchange_rate, 900)
+        # Native currency conversion retains floating-point noise below the
+        # displayed rate precision; the monetary assertions remain exact.
+        self.assertAlmostEqual(quote.step_monthly_exchange_rate, 900, places=8)
         self.assertEqual(quote.amount_untaxed, 87750)
         self.assertEqual({row['source_currency_id'] for row in quote.order_line.step_fruit_source_rows}, {usd.id})
         self._approve(quote)
