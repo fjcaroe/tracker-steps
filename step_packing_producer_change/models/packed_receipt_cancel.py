@@ -142,7 +142,7 @@ class PackedReceiptCancel(models.TransientModel):
                 raise ValidationError(_('La proforma no conserva el valor de la fruta restante.'))
 
     def _return_stock(self, receipt, lines):
-        scoped = self.with_context(bypass_entire_pack=True)
+        scoped = self.with_context(clean_context(self.env.context), _step_fruit_reverse=_REVERSE, bypass_entire_pack=True)
         return_type = receipt.picking_type_id.return_picking_type_id or receipt.picking_type_id
         supplier = receipt.partner_id
         reversal = scoped.env['stock.picking'].create({
@@ -154,23 +154,22 @@ class PackedReceiptCancel(models.TransientModel):
         for original, details in lines.grouped('move_id').items():
             quantity = sum(line.product_uom_id._compute_quantity(line.quantity, original.product_uom, round=False)
                            for line in details)
-            move = scoped.env['stock.move'].create({
+            scoped.env['stock.move'].create({
                 'name': original.name, 'picking_id': reversal.id, 'company_id': receipt.company_id.id,
                 'product_id': original.product_id.id, 'product_uom': original.product_uom.id,
                 'product_uom_qty': quantity, 'origin_returned_move_id': original.id,
                 'location_id': reversal.location_id.id, 'location_dest_id': reversal.location_dest_id.id,
+                'state': 'confirmed', 'picked': True,
+                'move_line_ids': [Command.create({
+                    'company_id': receipt.company_id.id, 'product_id': line.product_id.id,
+                    'product_uom_id': line.product_uom_id.id, 'picking_id': reversal.id,
+                    'quantity': line.quantity, 'lot_id': line.lot_id.id, 'owner_id': line.owner_id.id,
+                    'package_id': line.result_package_id.id, 'result_package_id': False, 'picked': True,
+                    'location_id': reversal.location_id.id, 'location_dest_id': reversal.location_dest_id.id,
+                }) for line in details],
             })
-            move._action_confirm(merge=False)
-            move._do_unreserve()
-            scoped.env['stock.move.line'].create([{
-                'move_id': move.id, 'picking_id': reversal.id, 'company_id': receipt.company_id.id,
-                'product_id': line.product_id.id, 'product_uom_id': line.product_uom_id.id,
-                'quantity': line.quantity, 'lot_id': line.lot_id.id, 'owner_id': line.owner_id.id,
-                'package_id': line.result_package_id.id, 'result_package_id': False, 'picked': True,
-                'location_id': reversal.location_id.id, 'location_dest_id': reversal.location_dest_id.id,
-            } for line in details])
         reversal.move_line_ids.write({'result_package_id': False})
-        reversal.button_validate()
+        reversal._action_done()
         if (reversal.state != 'done'
                 or any(q.quantity or q.reserved_quantity for q in lines.result_package_id.quant_ids)):
             raise ValidationError(_('La devolución debe retirar íntegramente las existencias de las tarjas.'))
