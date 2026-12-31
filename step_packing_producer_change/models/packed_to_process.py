@@ -7,6 +7,7 @@ from odoo.addons.step_producer_advances.claims import lock_companies
 
 
 _CONVERT = object()
+_MONTHLY_RECEIPTS = object()
 
 
 class Picking(models.Model):
@@ -351,21 +352,17 @@ class PrepareAdvance(models.TransientModel):
     _inherit = 'step.producer.advance.prepare'
 
     def _receipt_sources(self):
-        # The original E remains the only commercial receipt. The C receipt
-        # and its downstream production are physical-only.
-        return super()._receipt_sources().filtered(lambda receipt: not (receipt.step_packed_conversion_of_id or receipt.step_fruit_reversal_id))
+        receipts = super()._receipt_sources().filtered(lambda receipt: not receipt.step_fruit_reversal_id)
+        if self.env.context.get('_step_monthly_conversion') is _MONTHLY_RECEIPTS:
+            return receipts
+        # Existing advances retain their original commercial source.
+        return receipts.filtered(lambda receipt: not receipt.step_packed_conversion_of_id)
 
-
-class MonthlyFruitBill(models.TransientModel):
-    _inherit = 'step.packing.monthly.fruit.bill'
-
-    def _fruit_orders(self):
-        orders = super()._fruit_orders()
-        conversion_receipts = self.env['stock.picking'].search([
-            ('company_id', '=', self.company_id.id), ('step_packed_conversion_of_id', '!=', False)])
-        converted = conversion_receipts.fruit_tag_line_ids.package_id._advance_raw_descendants(self.company_id)
-        for order in orders:
-            inputs = order.step_packing_input_tag_ids
-            if inputs & converted and inputs - converted:
-                raise UserError(_('La OT %s mezcla fruta a proceso de compra original embalada con otra fruta. Revise la distribución de compra antes de generar su proforma.') % order.name)
-        return orders.filtered(lambda order: not order.step_packing_input_tag_ids & converted)
+    def _received_rows(self, receipts):
+        rows = super()._received_rows(receipts)
+        if self.env.context.get('_step_monthly_conversion') is not _MONTHLY_RECEIPTS:
+            return rows
+        original = receipts.filtered(lambda receipt: receipt.step_fruit_reception_kind == 'packed')
+        converted = original.fruit_tag_line_ids.package_id._step_converted_raw_tags(self.company_id)
+        moved = set(converted.step_tag_line_ids.source_package_id.ids)
+        return [row for row in rows if row['tag_id'] not in moved]

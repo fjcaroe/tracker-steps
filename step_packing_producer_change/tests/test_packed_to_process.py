@@ -101,3 +101,18 @@ class TestPackedToProcess(TransactionCase):
         self.assertEqual({row['tag_id'] for row in commercial}, set(reception.fruit_tag_line_ids.package_id.ids))
         self.assertEqual({row['priced_product_id'] for row in commercial}, {source.id})
         self.assertEqual(sum(row['quantity'] for row in commercial), 160)
+
+        # Monthly fruit purchases follow the physical conversion, while the
+        # earlier advance still identifies the receipt where the fruit arrived.
+        from odoo.addons.step_packing_producer_change.models.packed_to_process import _MONTHLY_RECEIPTS
+        monthly_reader = reader.with_context(_step_monthly_conversion=_MONTHLY_RECEIPTS)
+        monthly_receipts = monthly_reader._receipt_sources()
+        self.assertIn(bulk, monthly_receipts)
+        rows = monthly_reader._received_rows(monthly_receipts)
+        self.assertEqual({row['tag_id'] for row in rows}, {untouched.id, converted.id})
+        self.assertEqual(sum(row['quantity'] for row in rows), 160)
+        self.assertEqual(next(row['receipt_id'] for row in rows if row['tag_id'] == converted.id), bulk.id)
+        self.assertEqual(original._step_converted_raw_tags(company), converted)
+        self.assertEqual(self.env['purchase.order']._step_conversion_origins(company, converted).ids, original.ids)
+        monthly_reader.basis = 'packed_received'
+        self.assertEqual({row['tag_id'] for row in monthly_reader._source_rows()}, {untouched.id})

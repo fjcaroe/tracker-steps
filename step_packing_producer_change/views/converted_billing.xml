@@ -1,0 +1,16 @@
+<odoo>
+  <record id="converted_fruit_proforma_form" model="ir.ui.view">
+    <field name="name">purchase.order.converted.fruit.billing.form</field>
+    <field name="model">purchase.order</field>
+    <field name="inherit_id" ref="step_packing_fruit_proforma.fruit_proforma_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//header" position="inside">
+        <field name="step_has_converted_fruit" invisible="1"/>
+        <button name="action_step_update_converted_fruit" type="object" string="Actualizar fruta convertida"
+                groups="account.group_account_user"
+                invisible="step_fruit_state != 'draft' or not step_has_converted_fruit"
+                confirm="Se excluirán las tarjas embaladas convertidas a granel de la proforma."/>
+      </xpath>
+    </field>
+  </record>
+</odoo>

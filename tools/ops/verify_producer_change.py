@@ -337,6 +337,53 @@ try:
                         raise AssertionError('Duplicate annulment accepted')
                     print('T399_REAL_RECEIPT_AND_DRAFT_OK', receipt.id, len(other_rows), draft.amount_untaxed)
             print('T399_CANCEL_FORM_OK', receipt.id, menu.id)
+    if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 4, 5):
+        from lxml import etree
+        from native_business_profile import scoped_existing_user_environment
+        from odoo.addons.step_producer_advances.claims import source_rows
+        from odoo.addons.step_packing_producer_change.models.packed_to_process import _MONTHLY_RECEIPTS
+        if env.cr.dbname == 'CERRO_EL_PLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_t400'):
+            spec = json.loads(Path('/opt/steps-validation/private-cases/t400.json').read_text())
+            order = env['purchase.order'].browse(spec['draft']).exists()
+            orig = env['stock.picking'].browse(spec['original']).exists()
+            raw = env['stock.picking'].browse(spec['converted']).exists()
+            profile = (order.company_id.user_ids & env.ref('account.group_account_user').users).filtered(
+                lambda u: u.id != 1 and u.active and not u.share and
+                (u._step_application_levels() or {'packing': 2}).get('packing', 0) >= 2)
+            assert profile, 'An existing Packing and accounting profile is required'
+            review = scoped_existing_user_environment(env, profile[:1].id, order.company_id)
+            order, orig, raw = order.with_env(review), orig.with_env(review), raw.with_env(review)
+            view = review.ref('step_packing_fruit_proforma.fruit_proforma_form')
+            assert etree.fromstring(order.get_view(view_id=view.id, view_type='form')['arch']).xpath(
+                '//button[@name="action_step_update_converted_fruit"]')
+            assert raw.step_packed_conversion_of_id == orig
+            originals, converted = orig.fruit_tag_line_ids.package_id, raw.fruit_tag_line_ids.package_id
+            assert originals._step_converted_raw_tags(order.company_id) == converted
+            assert len(originals) == len(converted) == spec['tags']
+            if env.cr.dbname.startswith('MANAGEMENT_QA_'):
+                before = source_rows(order)
+                affected = [r for r in before if r['tag_id'] in originals.ids]
+                if affected:
+                    assert len(affected) == spec['tags']
+                    other = [r for r in before if r['tag_id'] not in originals.ids + converted.ids]
+                    original_stock = orig.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id'])
+                    raw_stock = raw.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id'])
+                    amount = order.amount_untaxed
+                    order.action_step_update_converted_fruit()
+                    after = source_rows(order)
+                    assert not order.step_fruit_tag_ids & originals
+                    assert converted <= order.step_fruit_tag_ids
+                    assert [r for r in after if r['tag_id'] not in converted.ids] == other
+                    rows = [r for r in after if r['tag_id'] in converted.ids]
+                    assert len(rows) == spec['tags'] and all(r['receipt_id'] == raw.id for r in rows)
+                    assert abs(sum(r['quantity'] for r in rows) - spec['kilos']) < 0.005
+                    assert order.amount_untaxed == amount and not order.invoice_ids
+                    assert orig.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id']) == original_stock
+                    assert raw.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id']) == raw_stock
+                    order.action_step_update_converted_fruit()
+                    assert source_rows(order) == after
+                    print('T400_REAL_DRAFT_CONVERSION_OK', order.id, len(rows), sum(r['quantity'] for r in rows), amount)
+            print('T400_CONVERTED_BILLING_FORM_OK', order.id)
     if '/steps-validation/' in ROOT:
         # The private test HTTP service has stopped before this rollback probe.
         # Serve static report assets/barcodes from the existing local destination.
