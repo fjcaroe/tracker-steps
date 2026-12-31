@@ -288,6 +288,55 @@ try:
                     'source_package_id', 'target_package_id']) == original
                 print('T385_REAL_PARTIAL_WORKBOOK_OK', boxes, kilos, 'first_balance', boxes / 2, kilos / 2)
         print('T385_REPACK_EXCEL_FORM_OK', menu.id, menu.action.id)
+    if tuple(map(int, EXPECTED['step_packing_producer_change'].split('.'))) >= (18, 0, 1, 4, 4):
+        from lxml import etree
+        from native_business_profile import scoped_existing_user_environment
+        from odoo.addons.step_producer_advances.claims import source_rows
+        from odoo.exceptions import UserError
+        case_path = Path('/opt/steps-validation/private-cases/t399.json')
+        if env.cr.dbname == 'CERRO_EL_PLOMO' or env.cr.dbname.startswith('MANAGEMENT_QA_CERRO_t399'):
+            spec = json.loads(case_path.read_text())
+            receipt = env['stock.picking'].browse(spec['receipt']).exists()
+            company = receipt.company_id
+            profile = (company.user_ids & env.ref('stock.group_stock_manager').users
+                       & env.ref('account.group_account_user').users).filtered(
+                lambda u: u.active and not u.share and u.id != 1
+                and (u._step_application_levels() or {'packing': 2}).get('packing', 0) >= 2)
+            assert profile, 'A Packing and accounting manager is required'
+            review = scoped_existing_user_environment(env, profile[:1].id, company)
+            receipt = receipt.with_env(review)
+            menu = review.ref('step_packing_operations.menu_packing_reception_packed')
+            assert menu.id in review['ir.ui.menu']._visible_menu_ids()
+            assert etree.fromstring(receipt.get_view(view_type='form')['arch']).xpath(
+                '//button[@name="action_step_cancel_packed_receipt"]')
+            if not receipt.step_fruit_reversal_id:
+                action = receipt.action_step_cancel_packed_receipt()
+                wizard = review[action['res_model']].with_context(action['context']).create({'reason': 'QA T399 duplicate'})
+                assert etree.fromstring(wizard.get_view(view_type='form')['arch']).xpath('//field[@name="reason"]')
+                if env.cr.dbname.startswith('MANAGEMENT_QA_'):
+                    tags = receipt.fruit_tag_line_ids.package_id
+                    draft = review['purchase.order'].browse(spec['draft'])
+                    old_rows = source_rows(draft)
+                    other_rows = [row for row in old_rows if row['tag_id'] not in tags.ids]
+                    old_moves = receipt.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id'])
+                    other_receipt = review['stock.picking'].browse(spec['other_receipt'])
+                    other_moves = other_receipt.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id'])
+                    wizard.action_apply()
+                    assert receipt.step_fruit_reversal_id.state == 'done'
+                    assert tags.step_tag_state == 'void' and not tags.quant_ids.filtered(lambda q: q.quantity or q.reserved_quantity)
+                    assert receipt.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id']) == old_moves
+                    assert other_receipt.move_line_ids.read(['quantity', 'product_id', 'owner_id', 'result_package_id']) == other_moves
+                    assert draft.step_fruit_state == 'draft' and not draft.invoice_ids
+                    assert source_rows(draft) == other_rows
+                    assert draft.currency_id.is_zero(draft.amount_untaxed - sum(row['amount'] for row in other_rows))
+                    try:
+                        wizard.action_apply()
+                    except UserError:
+                        pass
+                    else:
+                        raise AssertionError('Duplicate annulment accepted')
+                    print('T399_REAL_RECEIPT_AND_DRAFT_OK', receipt.id, len(other_rows), draft.amount_untaxed)
+            print('T399_CANCEL_FORM_OK', receipt.id, menu.id)
     if '/steps-validation/' in ROOT:
         # The private test HTTP service has stopped before this rollback probe.
         # Serve static report assets/barcodes from the existing local destination.

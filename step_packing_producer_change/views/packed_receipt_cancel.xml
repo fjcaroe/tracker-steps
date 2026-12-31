@@ -1,0 +1,41 @@
+<odoo>
+  <record id="access_packed_receipt_cancel" model="ir.model.access">
+    <field name="name">Anular recepción embalada</field>
+    <field name="model_id" ref="model_step_packed_receipt_cancel"/>
+    <field name="group_id" ref="stock.group_stock_manager"/>
+    <field name="perm_read" eval="True"/>
+    <field name="perm_write" eval="True"/>
+    <field name="perm_create" eval="True"/>
+    <field name="perm_unlink" eval="True"/>
+  </record>
+  <record id="packed_receipt_cancel_form" model="ir.ui.view">
+    <field name="name">step.packed.receipt.cancel.form</field>
+    <field name="model">step.packed.receipt.cancel</field>
+    <field name="arch" type="xml">
+      <form string="Anular recepción de fruta">
+        <p>Se generará una devolución del movimiento completo y se retirará la fruta de las proformas en borrador sin factura. Se conservará el historial.</p>
+        <group><field name="picking_id"/><field name="reason"/></group>
+        <footer>
+          <button name="action_apply" type="object" string="Anular recepción" class="btn-primary" confirm="¿Confirma la anulación del movimiento completo?"/>
+          <button string="Cancelar" special="cancel"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+  <record id="packed_receipt_cancel_button" model="ir.ui.view">
+    <field name="name">stock.picking.packed.receipt.cancel.form</field>
+    <field name="model">stock.picking</field>
+    <field name="inherit_id" ref="step_inventory_packing.view_picking_form_steps_fruit_reception"/>
+    <field name="arch" type="xml">
+      <xpath expr="//header" position="inside">
+        <button name="action_step_cancel_packed_receipt" type="object" string="Anular recepción"
+                groups="stock.group_stock_manager"
+                invisible="state != 'done' or step_fruit_reception_kind != 'packed' or step_fruit_reversal_id"/>
+      </xpath>
+      <xpath expr="//field[@name='fruit_guide_number']" position="after">
+        <field name="step_fruit_reversal_id" invisible="not step_fruit_reversal_id or step_fruit_reception_kind != 'packed'"/>
+        <field name="step_fruit_reversal_reason" invisible="not step_fruit_reversal_id or step_fruit_reception_kind != 'packed'"/>
+      </xpath>
+    </field>
+  </record>
+</odoo>

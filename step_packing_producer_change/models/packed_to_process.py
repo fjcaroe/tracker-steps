@@ -353,7 +353,7 @@ class PrepareAdvance(models.TransientModel):
     def _receipt_sources(self):
         # The original E remains the only commercial receipt. The C receipt
         # and its downstream production are physical-only.
-        return super()._receipt_sources().filtered(lambda receipt: not receipt.step_packed_conversion_of_id)
+        return super()._receipt_sources().filtered(lambda receipt: not (receipt.step_packed_conversion_of_id or receipt.step_fruit_reversal_id))
 
 
 class MonthlyFruitBill(models.TransientModel):
