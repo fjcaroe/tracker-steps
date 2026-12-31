@@ -1,5 +1,32 @@
 # Operación y publicación de Odoo
 
+### T400 — Facturación de fruta embalada convertida a granel
+
+La compra mensual excluye las tarjas E que se convirtieron a granel mediante
+Cambiar a fruta a proceso. Incluye las tarjas C y sus procesos según la base
+seleccionada, conserva las E no convertidas de una recepción parcial y
+protege las compras históricas activas contra la duplicación de facturas.
+En Proformas de compra se habilita Actualizar fruta convertida para
+borradores por recepciones sin documentos de compra o factura vinculados.
+La actualización usa el vínculo nativo de conversión, la lista mensual y
+el tipo de cambio del borrador, manteniendo las demás fuentes. Los anticipos
+existentes conservan sus fuentes y documentos originales.
+
+Publicado el 31-12-2026 en Desarrollo y Cerro El Plomo.
+`step_packing_producer_change` 18.0.1.4.5, candidato certificado
+`af6423dcd47cb5d117f13a874ab72df9e0109cdd`, SHA-256
+`48b7d441356b66c686fb523744a67890b6f524dd92294fbfc94ca82a82142ce3`.
+Las copias frescas de ambos destinos aprobaron las 27 pruebas y validaciones
+de menús, permisos y formularios. En la copia de Cerro se ensayó la
+sustitución completa de las cuatro fuentes embaladas por sus fuentes a granel,
+con 2.531,48 kg y sin variar el neto de la proforma. Se aplicó el mismo flujo
+nativo en Cerro, sin modificar stock ni anticipos históricos y sin facturas.
+Evidencia privada `/opt/steps-validation/t400-af6423dc/actual-billing` y
+`management_{development,cerro}_t400_af6423dc`. Respaldos
+`management_development_20261231T100457Z`,
+`management_cerro_20261231T100704Z` y
+`t400_packed_fruit_20261231T100840Z` en `/opt/steps_backups`.
+
 ### T399 — Anulación de una recepción de fruta embalada
 
 Packing → Recepciones → Fruta embalada incorpora Anular recepción para
