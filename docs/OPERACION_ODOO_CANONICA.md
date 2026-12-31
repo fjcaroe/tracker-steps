@@ -1,5 +1,35 @@
 # Operación y publicación de Odoo
 
+### T399 — Anulación de una recepción de fruta embalada
+
+Packing → Recepciones → Fruta embalada incorpora Anular recepción para
+un responsable de Packing e Inventario. Exige un motivo, stock íntegro y sin
+reservas y trazabilidad sin procesos, despachos, conversiones ni documentos
+irreversibles. Devuelve las cantidades nativas por producto, lote, propietario
+y tarja, comprueba la compensación de valoración y conserva la recepción
+original realizada con su devolución vinculada. Las tarjas anuladas quedan
+sin stock y se excluyen de nuevas proformas. Con permisos de Contabilidad
+retira solo las fuentes de proformas no aprobadas ni facturadas, conservando
+las cantidades, precios y documentos restantes.
+
+Publicado el 31-12-2026 en Desarrollo y Cerro El Plomo. Módulo
+`step_packing_producer_change` 18.0.1.4.4, paquete certificado
+`408b8da043fe534fa65400f027261c91217d3c18`, SHA-256
+`8b06a7d088aa68e5e386493fad13709b3f8347a4919ce6ddc9a86148671e9548`.
+Las copias frescas de ambos destinos aprobaron 27 pruebas cada una, más la
+verificación de los formularios, permisos y trazabilidad. En la copia de
+Cerro se ensayó la anulación completa de la recepción reportada y la
+corrección de su proforma en borrador. Se aplicó el mismo flujo nativo en
+Cerro con respaldo independiente y bloqueo compartido, sin crear factura.
+Evidencia privada en `/opt/steps-validation/t399-408b8da0/actual-cancel`,
+copias certificadas `management_{development,cerro}_t399_408b8da0`.
+Respaldos `management_development_20261231T095310Z`,
+`management_cerro_20261231T095545Z` y
+`t399_packed_fruit_20261231T095730Z` en `/opt/steps_backups`.
+El script `tools/ops/apply_packed_fruit_ticket.py` exige identidad del
+expediente privado y coincidencia del paquete certificado antes de aplicar
+la operación nativa. No repetir sobre un registro ya anulado.
+
 ### T397 y T398 — Historial de stock de fruta y cuadratura de importación
 
 Packing → Informes → Stock de fruta e historial presenta una fila por la
