@@ -6,7 +6,7 @@
         <field name="inherit_id" ref="step_hr.view_step_tarja_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
@@ -20,7 +20,7 @@
         <field name="inherit_id" ref="stock.view_picking_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
@@ -34,7 +34,7 @@
         <field name="inherit_id" ref="account.view_move_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
@@ -48,7 +48,7 @@
         <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
@@ -62,7 +62,7 @@
         <field name="inherit_id" ref="step_agriculture_records.view_application_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
@@ -76,7 +76,7 @@
         <field name="inherit_id" ref="step_bpa_irrigation.view_application_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
@@ -90,7 +90,7 @@
         <field name="inherit_id" ref="step_agriculture_records.view_irrigation_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
@@ -104,7 +104,7 @@
         <field name="inherit_id" ref="step_bpa_irrigation.view_irrigation_form" />
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="inside">
-                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                <group string="Planificación semanal" groups="step_management_costs.group_management_readonly">
                     <field name="weekly_op_year" invisible="1" />
                     <field name="weekly_op_week" invisible="1" />
                     <field name="weekly_op_id" options="{'no_create': True}" />
