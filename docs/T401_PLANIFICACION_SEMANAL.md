@@ -52,8 +52,10 @@ Conserva los IDs, las fuentes, los responsables, las notas y el presupuesto
 originales. Recalcula las cantidades y valores desde la distribución mensual
 aprobada de la temporada vigente, incluyendo tareas con valor sin cantidad.
 Para el calendario erróneo remapea las tareas pendientes a las semanas del
-mismo origen, incorpora las faltantes y verifica el resultado completo contra
-la vista previa ensayada. No aprueba el plan ni genera OP de negocio.
+mismo origen, incorpora las faltantes y conserva como anuladas las semanas
+históricas sin equivalente, con sus valores originales y motivo. Las anuladas
+quedan fuera del informe vigente y de las nuevas OP. Verifica el resultado
+completo contra la vista previa ensayada. No aprueba el plan ni genera OP de negocio.
 
 ## Certificación y publicación
 

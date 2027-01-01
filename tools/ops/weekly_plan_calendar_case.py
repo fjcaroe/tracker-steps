@@ -44,6 +44,7 @@ def calendar_case(env, folio, output, expected=None, apply=False):
     available = set(preview)
     assignments = {}
     unmatched = tasks.browse()
+    obsolete = tasks.browse()
     for task in tasks.sorted('id'):
         matches = sorted(key for key in available if key[0] == task.budget_line_id.id and key[2] == task.iso_week)
         if len(matches) == 1:
@@ -54,30 +55,48 @@ def calendar_case(env, folio, output, expected=None, apply=False):
             unmatched |= task
     for task in unmatched.sorted('id'):
         candidates = [key for key in available if key[0] == task.budget_line_id.id]
-        assert candidates, 'Cannot retain an existing task ID in its own budget source'
+        if not candidates:
+            obsolete |= task
+            continue
         key = min(candidates, key=lambda value: (abs(value[2] - task.iso_week), value[1], value[2]))
         assignments[task.id] = key
         available.remove(key)
     preserved = {str(task_id): list(key) for task_id, key in assignments.items()}
     if expected:
         assert preserved == expected['preserved_ids'], 'Existing task identity mapping changed'
+        assert obsolete.ids == expected['obsolete_ids'], 'Obsolete source tasks changed'
 
     # Pin matched original IDs to the correct source week before confirming
     # the standard preview. The native method updates the derived values,
     # adds missing tasks and retains the matched records in this transaction.
-    for task in tasks:
+    for task in tasks - obsolete:
         key = assignments[task.id]
         task.write({'iso_year': key[1], 'iso_week': key[2]})
+    # A former week with no matching new source week is retained as a cancelled
+    # historical task, excluded from the standard planning report and new OPs.
+    obsolete.write({'generated': False})
     env['step.management.plan.weekly.preview.wizard'].with_context(default_plan_id=plan.id).create({}).action_confirm()
-    result = plan.line_ids.filtered('generated')
-    assert set(tasks.ids) <= set(result.ids), 'Original task IDs must be preserved'
+    for task in obsolete:
+        reason = 'Semana histórica anulada por corrección del calendario de la temporada (T401).'
+        task.write({'generated': True, 'state': 'cancelled',
+                    'notes': ('%s\n%s' % (task.notes, reason)) if task.notes else reason})
+    all_generated = plan.line_ids.filtered('generated')
+    result = all_generated.filtered(lambda task: task.state != 'cancelled')
+    assert set(tasks.ids) <= set(all_generated.ids), 'Original task IDs must be preserved'
     assert len(result) == len(preview) and len({task_key(task) for task in result}) == len(preview)
     assert set(task_key(task) for task in result) == set(preview)
-    after = json_value(result.sorted('id').read(fields))
+    after = json_value(all_generated.sorted('id').read(fields))
     after_by_id = {row['id']: row for row in after}
     immutable = ['id', 'budget_line_id', 'center_id', 'indicator', 'uom_id', 'state', 'notes', 'responsible_id']
+    obsolete_ids = set(obsolete.ids)
     for row in before:
-        assert {key: row[key] for key in immutable} == {key: after_by_id[row['id']][key] for key in immutable}
+        revised = after_by_id[row['id']]
+        if row['id'] in obsolete_ids:
+            assert revised['state'] == 'cancelled'
+            assert all(row[key] == revised[key] for key in fields if key not in ('state', 'notes', 'write_date'))
+            assert not row['notes'] or row['notes'] in revised['notes']
+        else:
+            assert {key: row[key] for key in immutable} == {key: revised[key] for key in immutable}
     corrected = []
     for task in result.sorted(key=task_key):
         source = preview[task_key(task)]
@@ -88,7 +107,7 @@ def calendar_case(env, folio, output, expected=None, apply=False):
         corrected.append({'key': list(task_key(task)), 'date': str(task.date), 'quantity': task.quantity,
                           'amount_clp': task.amount_clp, 'amount_usd': task.amount_usd,
                           'missing_conversion': task.missing_conversion})
-    for task in tasks:
+    for task in tasks - obsolete:
         assert task_key(task) == assignments[task.id]
     assert not any(result.mapped('calendar_mismatch'))
     assert not plan.production_order_ids, 'Calendar repair must not approve plans or create OPs'
@@ -96,7 +115,8 @@ def calendar_case(env, folio, output, expected=None, apply=False):
         assert corrected == expected['corrected_rows'], 'Apply must reproduce the certified native preview'
     proof = {'plan_id': plan.id, 'budget_id': plan.budget_id.id, 'before_sha256': fingerprint,
              'source_sha256': source_fingerprint, 'preserved_ids': preserved, 'corrected_rows': corrected,
-             'preserved_tasks': len(tasks), 'created_tasks': len(result) - len(tasks),
+             'obsolete_ids': obsolete.ids, 'preserved_tasks': len(tasks),
+             'created_tasks': len(result) - len(assignments), 'cancelled_tasks': len(obsolete),
              'state': plan.state, 'applied': bool(apply)}
     Path(output).write_text(json.dumps(proof, indent=2))
     if apply:
@@ -104,4 +124,4 @@ def calendar_case(env, folio, output, expected=None, apply=False):
     else:
         env.cr.rollback()
     print('WEEKLY_CALENDAR_CASE_OK ' + json.dumps({'tasks': len(result), 'preserved': len(tasks),
-                                                  'created': proof['created_tasks'], 'applied': apply}))
+                                                  'created': proof['created_tasks'], 'cancelled': proof['cancelled_tasks'], 'applied': apply}))

@@ -124,8 +124,8 @@ env.cr.rollback()
             assert len(rows) == 1, 'Existing plan must be visible and unambiguous'
             plan = rows[0]
             lines = call('step.management.plan.line', 'read', [plan['line_ids']], {
-                'fields': ['activity_id', 'product_id', 'amount_clp', 'amount_usd', 'calendar_mismatch', 'iso_year', 'iso_week']})
-            assert not any(row['calendar_mismatch'] for row in lines), 'Existing plan still needs its confirmed calendar preview'
+                'fields': ['activity_id', 'product_id', 'amount_clp', 'amount_usd', 'calendar_mismatch', 'iso_year', 'iso_week', 'state']})
+            assert not any(row['calendar_mismatch'] for row in lines if row['state'] != 'cancelled'), 'Existing plan still needs its confirmed calendar preview'
         proof = {'environment': args.environment, 'versions': session['versions'],
                  'company': session['company'], 'profile': session['uid'], 'actions': inspected,
                  'operational_forms': list(models), 'existing_plan': plan}
