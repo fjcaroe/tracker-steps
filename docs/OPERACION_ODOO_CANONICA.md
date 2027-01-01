@@ -1,5 +1,33 @@
 # Operación y publicación de Odoo
 
+### T401 — Planificación semanal y órdenes de producción
+
+Gestión y Costos permite distribuir las tareas del presupuesto agrícola por
+semana, conservar los históricos y generar una OP por presupuesto, especie y
+semana. La OP permite enlazar los seis documentos operativos nativos desde
+sus propios formularios. Se comprobó la conservación de los IDs y la auditoría
+histórica, sin aprobar planes ni crear OP durante la instalación.
+
+Publicado el 01-01-2027 en Desarrollo y Cerro El Plomo. Paquete certificado
+`8c4ea10d383f0f108dd36b1c3a7af8be4e8abb63`, SHA-256
+`eb28ac0fec4930b086860738041b5b297de78f77100713b7fec7cb4a5da4c4f3`.
+Módulos `step_management_costs` 18.0.21.2.2, `step_budget_design` 18.0.1.5.2 y
+`step_weekly_production_orders` 18.0.1.0.0. Las copias frescas de Desarrollo,
+Cerro y QA-Cerro aprobaron 319 pruebas cada una. En Cerro se ensayó y aplicó el
+calendario nativo del plan reportado, conservando los 17 IDs originales,
+con 181 tareas nuevas y dos semanas obsoletas anuladas con motivo. El flujo
+se comprobó mediante HTTPS en los dos ambientes activos, incluidos los menús,
+los seis formularios y el plan real en Cerro. Respaldos de instalación
+`management_development_20270101T215917Z` y `management_cerro_20270101T220725Z`.
+Evidencia privada en `/opt/steps-validation/management_{development,cerro,qa-cerro}_t401_8c4ea10d`,
+`/opt/steps-validation/t401-af794396-calendar/calendar-case` y
+`/opt/steps-validation/t401-26cfbf32-http`.
+
+La decisión de homologar el mismo paquete en QA-Cerro queda pendiente de
+confirmación explícita. La copia de capacitación conserva su versión y sus
+registros; se requiere validación de paridad antes de registrar el cierre.
+
+
 ### T400 — Facturación de fruta embalada convertida a granel
 
 La compra mensual excluye las tarjas E que se convirtieron a granel mediante
