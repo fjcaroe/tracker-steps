@@ -17,9 +17,11 @@ class Budget(models.Model):
     crop_species_id = fields.Many2one('step.especie', string='Especie del presupuesto',
                                      compute='_compute_crop_species')
 
-    def _crop_species(self):
+    def _crop_species(self, include_lines=True):
         self.ensure_one()
-        centers = self.allocation_ids.center_id | self.line_ids.center_id
+        centers = self.allocation_ids.center_id
+        if include_lines:
+            centers |= self.line_ids.center_id
         return self.template_id.species_id | centers.especie_id
 
     @api.depends('budget_type', 'template_id.species_id', 'allocation_ids.center_id.especie_id',
@@ -29,11 +31,14 @@ class Budget(models.Model):
             species = budget._crop_species()
             budget.crop_species_id = species if budget.budget_type == 'agricultural' and len(species) == 1 else False
 
-    def _check_single_crop_species(self):
+    def _check_single_crop_species(self, include_lines=True):
         for budget in self.filtered(lambda record: record.budget_type == 'agricultural'):
-            if len(budget._crop_species()) > 1:
+            species = budget._crop_species(include_lines=include_lines)
+            if len(species) > 1:
                 raise ValidationError(_('El presupuesto agrícola debe corresponder a una sola especie. '
                                         'Seleccione una plantilla y centros de costo de esa especie.'))
+            if budget.season_id and not species:
+                raise ValidationError(_('Seleccione la especie del presupuesto agrícola en su plantilla.'))
 
 
     @api.model_create_multi
@@ -75,7 +80,7 @@ class Budget(models.Model):
             if record.budget_type=='general':
                 record.action_prepare_general()
                 continue
-            record._check_single_crop_species()
+            record._check_single_crop_species(include_lines=False)
             template=record.template_id
             if not template.season_id:
                 super(Budget,record).action_generate_lines();continue
