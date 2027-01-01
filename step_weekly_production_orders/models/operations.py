@@ -66,6 +66,19 @@ class Picking(models.Model):
     _inherit = ['stock.picking', 'step.weekly.operation.mixin']
     _weekly_date_field = 'scheduled_date'
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Stock sets scheduled_date after creating the picking and its moves.
+        # Attach the planned OP only once that native inverse has completed.
+        default_order = self.default_get(['weekly_op_id']).get('weekly_op_id', False)
+        order_ids = [vals.get('weekly_op_id', default_order) for vals in vals_list]
+        values = [dict(vals, weekly_op_id=False) for vals in vals_list]
+        pickings = super().create(values)
+        for picking, order_id in zip(pickings, order_ids):
+            if order_id:
+                picking.write({'weekly_op_id': order_id})
+        return pickings
+
     @api.depends('scheduled_date', 'company_id')
     def _compute_weekly_op_calendar(self):
         return super()._compute_weekly_op_calendar()
