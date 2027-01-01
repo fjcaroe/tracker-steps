@@ -40,6 +40,13 @@ class TestFase2Hardening(ManagementCostsCommon):
 
     def test_monthly_amount_must_reconcile_even_when_quantity_does(self):
         budget = self._general_direct_budget()
+        if 'season_id' in budget._fields:
+            # The native manual editor permits a partial save, then validates
+            # the complete distribution when the user prepares the budget.
+            budget.line_ids.month_ids[0].write({'direct_amount': 40000.0})
+            with self.assertRaises(UserError):
+                budget.action_prepare_general()
+            return
         with self.assertRaises(ValidationError):
             budget.line_ids.month_ids[0].write({"direct_amount": 40000.0})
 

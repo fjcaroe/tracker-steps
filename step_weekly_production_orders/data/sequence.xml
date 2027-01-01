@@ -1,0 +1,8 @@
+<odoo noupdate="1">
+    <record id="sequence_weekly_op" model="ir.sequence">
+        <field name="name">OP semanal de presupuesto</field>
+        <field name="code">step.management.weekly.production.order</field>
+        <field name="padding">3</field>
+        <field name="company_id" eval="False"/>
+    </record>
+</odoo>

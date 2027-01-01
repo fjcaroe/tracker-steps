@@ -293,8 +293,8 @@ def main():
     if args.kind == 'budget-design':
         modules = ('step_budget_design', 'step_management_estimation_entry')
     if args.kind == 'weekly-planning':
-        assert args.environment in ('development', 'cerro')
-        modules = ('step_management_costs', 'step_budget_design')
+        assert args.environment in ('development', 'cerro', 'qa-cerro')
+        modules = ('step_management_costs', 'step_budget_design', 'step_weekly_production_orders')
     if args.kind == 'shipment-provision':
         modules = ('step_export_shipment_provision',)
     if args.kind == 'daily-estimate':

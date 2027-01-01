@@ -289,6 +289,23 @@ class TestDashboardExtension(ManagementCostsCommon):
         before_farm = {(row['farm'], row['species']): row['hectares'] for row in previous['hectares_by_farm_species']}
         self.center_a.write({"farm": "Fundo Uno", "species": "Cerezo", "variety": "Bing"})
         self.center_a2.write({"farm": "Fundo Uno", "species": "Cerezo", "variety": "Lapins"})
+        if 'fundo_id' in self.center_a._fields:
+            # Installed agricultural bridges recompute the display labels from
+            # native masters; use those masters in the fixture as the form does.
+            farm = self.env['step.fundo'].create({'name': 'Fundo Uno', 'company_id': self.company_a.id})
+            species = self.env['step.especie'].create({
+                'name': 'Cerezo', 'type_especie': 'frutal', 'group_especie': 'fruta_h',
+                'company_id': self.company_a.id,
+            })
+            variety_group = self.env['step.grupo.variedad'].create({
+                'name': 'QA401 variedades', 'especie_id': species.id,
+            })
+            for center, name in ((self.center_a, 'Bing'), (self.center_a2, 'Lapins')):
+                variety_master = self.env['step.variedad'].create({
+                    'name': name, 'cod_variedad': 'QA401' + name, 'especie_id': species.id,
+                    'grupo_variedad_id': variety_group.id,
+                })
+                center.write({'fundo_id': farm.id, 'especie_id': species.id, 'variedad_id': variety_master.id})
         data = self.env["step.management.operational.budget"].with_company(
             self.company_a
         ).get_management_dashboard()

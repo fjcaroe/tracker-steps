@@ -178,6 +178,8 @@ class TestFase7Hardening(ManagementCostsCommon):
         budget = self._approved_budget()
         plan = self._plan(budget=budget)
         wizard = self._open_preview(plan)
+        if 'production_order_ids' in plan._fields:
+            self._open_preview(plan).action_confirm()
         plan.action_plan()  # sigue siendo "planned", válido...
         plan.action_start()  # ...pero "in_progress" ya no lo es
         with self.assertRaises(UserError):
@@ -186,6 +188,8 @@ class TestFase7Hardening(ManagementCostsCommon):
     def test_r1_wizard_via_direct_rpc_enforces_state_gate(self):
         budget = self._approved_budget()
         plan = self._plan(budget=budget)
+        if 'production_order_ids' in plan._fields:
+            self._open_preview(plan).action_confirm()
         plan.action_plan()
         plan.action_start()  # estado no válido para generar tareas
         with self.assertRaises(UserError):

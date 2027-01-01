@@ -184,12 +184,26 @@ class StepManagementPlan(models.Model):
         ).hexdigest()
 
     def _apply_weekly_task_commands(self, commands, season):
-        """Aplica los comandos ya calculados: borra las tareas generadas
-        anteriores (las manuales nunca se tocan) y crea las nuevas."""
+        """Confirm the preview while preserving matching pending source IDs."""
         self.ensure_one()
-        self.line_ids.filtered("generated").unlink()
+        previous = self.line_ids.filtered('generated')
+        if any(line.state != 'pending' for line in previous):
+            raise UserError(_('Conserve las tareas ejecutadas o canceladas; prepare un nuevo plan.'))
+        applied = []
+        matched = self.env['step.management.plan.line']
+        for _operation, _zero, values in commands:
+            candidates = previous.filtered(lambda line: line.budget_line_id.id == values['budget_line_id']
+                                           and line.iso_week == values['iso_week']) - matched
+            exact = candidates.filtered(lambda line: line.iso_year == values['iso_year'])
+            source = exact[:1] or (candidates if len(candidates) == 1 else candidates.browse())
+            if source:
+                source.write(values)
+                matched |= source
+            else:
+                applied.append((0, 0, values))
+        (previous - matched).unlink()
         self.write({
-            "line_ids": commands,
+            "line_ids": applied,
             "source_type": "budget",
             "season": season,
         })
