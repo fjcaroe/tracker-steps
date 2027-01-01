@@ -34,7 +34,13 @@ def main():
 import json
 from pathlib import Path
 from odoo import http
-scoped = scoped_business_environment(env)
+requested_plan = {args.plan!r}
+if requested_plan:
+    existing = env['step.management.plan'].search([('name', '=', requested_plan)])
+    assert len(existing) == 1, 'Existing plan must be unique in the destination'
+    scoped = scoped_business_environment(env, company=existing.company_id)
+else:
+    scoped = scoped_business_environment(env)
 assert scoped.user.has_group('step_management_costs.group_management_approver')
 actions = {{key: scoped.ref(xmlid).id for key, xmlid in (
  ('plan', 'step_management_costs.action_management_plan'),
