@@ -120,7 +120,7 @@ class TestWeeklyOrders(ManagementCostsCommon):
             self.assertEqual((record.weekly_op_year, record.weekly_op_week), (order.iso_year, order.iso_week))
             view = etree.fromstring(record.get_view(view_type='form')['arch'])
             self.assertTrue(view.xpath('//field[@name="weekly_op_id"]'), record._name)
-            with self.assertRaises((UserError, ValidationError)):
+            with self.assertRaises(UserError):
                 record.write({'company_id': self.company_b.id})
             field = record._weekly_date_field
             value = '2026-12-15 12:00:00' if record._fields[field].type == 'datetime' else '2026-12-15'
