@@ -305,7 +305,8 @@ class TestDashboardExtension(ManagementCostsCommon):
                     'name': name, 'cod_variedad': 'QA401' + name, 'especie_id': species.id,
                     'grupo_variedad_id': variety_group.id,
                 })
-                center.write({'fundo_id': farm.id, 'especie_id': species.id, 'variedad_id': variety_master.id})
+                center.write({'fundo_id': farm.id, 'especie_id': species.id, 'variedad_id': variety_master.id,
+                              'type_costo': 'fruta', 'has_cost': center.hectares})
         data = self.env["step.management.operational.budget"].with_company(
             self.company_a
         ).get_management_dashboard()

@@ -9,7 +9,7 @@ from odoo.tests import tagged
 from .test_management_costs import ManagementCostsCommon, extra_product_vals, make_center
 
 HEADERS = [
-    "VersiÃ³n Ppto", "Temporada", "AÃ±o", "Mes", "Fundo", "Especie", "Variedad",
+    "Versión Ppto", "Temporada", "Año", "Mes", "Fundo", "Especie", "Variedad",
     "Tipo CCosto", "Centro de costos", "Origen", "Grupo Presupuesto", "Actividad",
     "Producto-labor", "UdM", "Cantidad", "Valor Ppto$", "TC Ppto", "Valor Ppto US$",
 ]
@@ -19,7 +19,7 @@ def _xlsx(rows, header_at=1, trailing_junk=False):
     wb = openpyxl.Workbook()
     ws = wb.active
     for _ in range(header_at - 1):
-        ws.append(["TÃ­tulo del reporte"] + [""] * 17)
+        ws.append(["Título del reporte"] + [""] * 17)
     ws.append(HEADERS)
     for r in rows:
         ws.append(r)
@@ -77,7 +77,7 @@ class TestFase2(ManagementCostsCommon):
         budget.action_generate_lines()
         cost_total = budget.total_amount
         self.assertGreater(cost_total, 0)
-        # agrega una lÃ­nea de ingreso directamente
+        # agrega una línea de ingreso directamente
         self.env["step.management.budget.line"].create({
             "budget_id": budget.id, "center_id": self.center_a.id,
             "group_id": self.group_income.id, "category": "other",
@@ -90,7 +90,7 @@ class TestFase2(ManagementCostsCommon):
         self.assertAlmostEqual(budget.total_amount, cost_total)  # ingreso NO suma al costo
         self.assertAlmostEqual(budget.margin, 5000000.0 - cost_total)
 
-    # ------------------------------------------------- resoluciÃ³n de grupo en producto
+    # ------------------------------------------------- resolución de grupo en producto
     def test_product_group_resolution(self):
         Product = self.env["product.product"]
         extra = extra_product_vals(self.env)
@@ -112,7 +112,7 @@ class TestFase2(ManagementCostsCommon):
         p_none = Product.create(dict({"name": "P none", "categ_id": self.categ_child.id}, **extra))
         self.assertFalse(p_none._get_management_budget_group())
 
-    # ------------------------------------------------------------------ importaciÃ³n
+    # ------------------------------------------------------------------ importación
     def _make_import(self, b64):
         values = {
             "company_id": self.company_a.id,
@@ -136,7 +136,7 @@ class TestFase2(ManagementCostsCommon):
         budget = self.env["step.management.operational.budget"].browse(action["res_id"])
         self.assertEqual(budget.origin_type, "import")
         self.assertEqual(budget.import_id, imp)
-        # 2 lÃ­neas (una por centro), meses cuadran
+        # 2 líneas (una por centro), meses cuadran
         self.assertEqual(len(budget.line_ids), 2)
         ca01 = budget.line_ids.filtered(lambda l: l.center_id == self.center_a)
         self.assertAlmostEqual(sum(ca01.month_ids.mapped("quantity")), 15.0)
@@ -156,7 +156,7 @@ class TestFase2(ManagementCostsCommon):
         self.assertEqual(
             self.env["step.management.operational.budget"].search_count([]), budgets_before
         )
-        # con "sÃ³lo vÃ¡lidas" sÃ­ importa el resto
+        # con "sólo válidas" sí importa el resto
         imp.import_valid_only = True
         imp.action_import()
         self.assertEqual(imp.state, "imported")
@@ -177,13 +177,13 @@ class TestFase2(ManagementCostsCommon):
         ws = wb.active
         ws.append(HEADERS)
         ws.append(self._row(month=6))
-        ws["O2"] = "=1+1"  # columna Cantidad (15Âª), Ãºnica fila de datos
+        ws["O2"] = "=1+1"  # columna Cantidad (15ª), única fila de datos
         bio = io.BytesIO()
         wb.save(bio)
         imp = self._make_import(base64.b64encode(bio.getvalue()))
         imp.action_validate()
         self.assertEqual(imp.error_count, 1)
-        self.assertIn("fÃ³rmula", (imp.line_ids.error or "").lower())
+        self.assertIn("fórmula", (imp.line_ids.error or "").lower())
 
     def test_import_stops_at_residual_rows(self):
         imp = self._make_import(_xlsx([self._row(month=6), self._row(month=7)],

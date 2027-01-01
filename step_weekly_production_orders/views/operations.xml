@@ -1,10 +1,115 @@
+<?xml version='1.0' encoding='utf-8'?>
 <odoo>
-<record id="view_activities_weekly_op" model="ir.ui.view"><field name="name">step.tarja.weekly.op</field><field name="model">step.tarja</field><field name="inherit_id" ref="step_hr.view_step_tarja_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
-<record id="view_stock_weekly_op" model="ir.ui.view"><field name="name">stock.picking.weekly.op</field><field name="model">stock.picking</field><field name="inherit_id" ref="stock.view_picking_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
-<record id="view_bill_weekly_op" model="ir.ui.view"><field name="name">account.move.weekly.op</field><field name="model">account.move</field><field name="inherit_id" ref="account.view_move_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
-<record id="view_machinery_weekly_op" model="ir.ui.view"><field name="name">step.hrs.machinery.weekly.op</field><field name="model">step.hrs.machinery</field><field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
-<record id="view_application_weekly_op" model="ir.ui.view"><field name="name">step.agriculture.application.weekly.op</field><field name="model">step.agriculture.application</field><field name="inherit_id" ref="step_agriculture_records.view_application_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
-<record id="view_application_layout_weekly_op" model="ir.ui.view"><field name="name">step.agriculture.application.weekly.op</field><field name="model">step.agriculture.application</field><field name="inherit_id" ref="step_bpa_irrigation.view_application_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
-<record id="view_irrigation_weekly_op" model="ir.ui.view"><field name="name">step.agriculture.irrigation.weekly.op</field><field name="model">step.agriculture.irrigation</field><field name="inherit_id" ref="step_agriculture_records.view_irrigation_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
-<record id="view_irrigation_layout_weekly_op" model="ir.ui.view"><field name="name">step.agriculture.irrigation.weekly.op</field><field name="model">step.agriculture.irrigation</field><field name="inherit_id" ref="step_bpa_irrigation.view_irrigation_form"/><field name="arch" type="xml"><xpath expr="//sheet" position="inside"><group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly"><field name="weekly_op_year" invisible="1"/><field name="weekly_op_week" invisible="1"/><field name="weekly_op_id" options="{'no_create': True}"/></group></xpath></field></record>
+    <record id="view_activities_weekly_op" model="ir.ui.view">
+        <field name="name">step.tarja.weekly.op</field>
+        <field name="model">step.tarja</field>
+        <field name="inherit_id" ref="step_hr.view_step_tarja_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_stock_weekly_op" model="ir.ui.view">
+        <field name="name">stock.picking.weekly.op</field>
+        <field name="model">stock.picking</field>
+        <field name="inherit_id" ref="stock.view_picking_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_bill_weekly_op" model="ir.ui.view">
+        <field name="name">account.move.weekly.op</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_machinery_weekly_op" model="ir.ui.view">
+        <field name="name">step.hrs.machinery.weekly.op</field>
+        <field name="model">step.hrs.machinery</field>
+        <field name="inherit_id" ref="step_machinery.view_step_hrs_machinery_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_application_weekly_op" model="ir.ui.view">
+        <field name="name">step.agriculture.application.weekly.op</field>
+        <field name="model">step.agriculture.application</field>
+        <field name="inherit_id" ref="step_agriculture_records.view_application_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_application_layout_weekly_op" model="ir.ui.view">
+        <field name="name">step.agriculture.application.weekly.op</field>
+        <field name="model">step.agriculture.application</field>
+        <field name="inherit_id" ref="step_bpa_irrigation.view_application_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_irrigation_weekly_op" model="ir.ui.view">
+        <field name="name">step.agriculture.irrigation.weekly.op</field>
+        <field name="model">step.agriculture.irrigation</field>
+        <field name="inherit_id" ref="step_agriculture_records.view_irrigation_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
+    <record id="view_irrigation_layout_weekly_op" model="ir.ui.view">
+        <field name="name">step.agriculture.irrigation.weekly.op</field>
+        <field name="model">step.agriculture.irrigation</field>
+        <field name="inherit_id" ref="step_bpa_irrigation.view_irrigation_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet" position="inside">
+                <group string="PlanificaciÃ³n semanal" groups="step_management_costs.group_management_readonly">
+                    <field name="weekly_op_year" invisible="1" />
+                    <field name="weekly_op_week" invisible="1" />
+                    <field name="weekly_op_id" options="{'no_create': True}" />
+                </group>
+            </xpath>
+        </field>
+    </record>
 </odoo>

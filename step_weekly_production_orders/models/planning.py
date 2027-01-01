@@ -56,7 +56,14 @@ class ProductionOrder(models.Model):
     def _build_op_commands(self):
         self.ensure_one()
         if not self.budget_id:
-            return super()._build_op_commands()
+            commands, monday, sunday, _fingerprint = super()._build_op_commands()
+            commands = [command for command in commands if not (
+                command[2].get('plan_line_id') and
+                self.env['step.management.production.order.line'].search_count([
+                    ('plan_line_id', '=', command[2]['plan_line_id']),
+                    ('order_id.budget_id', '!=', False), ('order_id.state', '=', 'authorized')], limit=1)
+            )]
+            return commands, monday, sunday, self._op_fingerprint(commands)
         if self.state != 'draft':
             raise UserError(_('Sólo puede generar una OP en borrador.'))
         plan = self.plan_id
@@ -90,12 +97,36 @@ class ProductionOrder(models.Model):
         payload = super()._build_snapshot_payload()
         if self.budget_id:
             payload.update(budget=self.budget_id.display_name, plan=self.plan_id.display_name,
-                           center=', '.join(self.center_ids.mapped('display_name')))
+                           center=', '.join(self.center_ids.mapped('display_name')),
+                           farm=', '.join(sorted(set(filter(None, self.center_ids.mapped('farm'))))),
+                           species=', '.join(sorted(set(filter(None, self.center_ids.mapped('species'))))))
             for item, line in zip(payload['lines'], self.line_ids.sorted(key=lambda row: (row.source_type, row.id))):
                 item.update(center=line.plan_line_id.center_id.display_name,
                             species=line.plan_line_id.species_id.display_name or '',
                             variety=line.plan_line_id.variety_id.display_name or '')
+                item['description'] = '%s: %s' % (item['center'], item['description'])
         return payload
+
+    def action_authorize(self):
+        for order in self.filtered('budget_id'):
+            commands, _monday, _sunday, _fingerprint = order._build_op_commands()
+            expected = [values for _op, _zero, values in commands]
+            actual = []
+            for line in order.line_ids.sorted(key=lambda row: row.plan_line_id.id):
+                actual.append({key: (line[key].id if line._fields[key].type == 'many2one' else line[key])
+                               for key in expected[0]} if expected else {})
+            if actual != expected:
+                raise UserError(_('Las líneas de la OP difieren de las tareas de origen. Genere una vista previa nueva.'))
+        return super().action_authorize()
+
+
+class ProductionOrderLine(models.Model):
+    _inherit = 'step.management.production.order.line'
+
+    weekly_center_id = fields.Many2one(related='plan_line_id.center_id', string='Centro de costo')
+    weekly_activity_id = fields.Many2one(related='plan_line_id.activity_id', string='Actividad del presupuesto')
+    weekly_species_id = fields.Many2one(related='plan_line_id.species_id', string='Especie')
+    weekly_variety_id = fields.Many2one(related='plan_line_id.variety_id', string='Variedad')
 
 
 class Plan(models.Model):
@@ -106,12 +137,18 @@ class Plan(models.Model):
     def action_plan(self):
         for plan in self.filtered('budget_id'):
             self.env['step.management.production.order']._ensure_approver()
+            if plan.state not in ('draft', 'planned'):
+                raise UserError(_('Sólo se puede confirmar un plan en borrador o planificado.'))
             # All plans of the same budget serialize before testing/creating OPs.
             self.env.cr.execute('SELECT id FROM step_management_operational_budget WHERE id=%s FOR UPDATE',
                                 [plan.budget_id.id])
             tasks = plan.line_ids.filtered(lambda task: task.generated and task.state != 'cancelled')
             if not tasks or tasks.filtered('calendar_mismatch'):
                 raise UserError(_('Genere y confirme la vista previa de las tareas con el calendario vigente.'))
+            if self.env['step.management.production.order.line'].search_count([
+                    ('plan_line_id', 'in', tasks.ids), ('order_id.budget_id', '=', False),
+                    ('order_id.state', 'in', ['authorized', 'superseded'])], limit=1):
+                raise UserError(_('Las tareas ya tienen una OP histórica autorizada. Conserve esa trazabilidad y prepare otro plan.'))
             for year, week in sorted(set((task.iso_year, task.iso_week) for task in tasks)):
                 order = self.env['step.management.production.order'].search([
                     ('budget_id', '=', plan.budget_id.id), ('iso_year', '=', year), ('iso_week', '=', week),
@@ -139,11 +176,26 @@ class PlanLine(models.Model):
     _inherit = 'step.management.plan.line'
 
     def _check_authorized_source(self):
+        budgets = self.plan_id.budget_id
+        if budgets:
+            self.env.cr.execute('SELECT id FROM step_management_operational_budget WHERE id IN %s ORDER BY id FOR UPDATE',
+                                [tuple(budgets.ids)])
         if self.env['step.management.production.order.line'].search_count([
                 ('plan_line_id', 'in', self.ids), ('order_id.state', 'in', ['authorized', 'superseded'])], limit=1):
             raise UserError(_('La tarea forma parte de una OP autorizada. Conserve su historial y utilice una revisión.'))
 
+    @api.model_create_multi
+    def create(self, vals_list):
+        plans = self.env['step.management.plan'].browse([vals['plan_id'] for vals in vals_list if vals.get('plan_id')])
+        if any(plan.production_order_ids.filtered(lambda op: op.state in ('authorized', 'superseded')) for plan in plans):
+            raise UserError(_('El plan tiene OP autorizadas. Prepare una revisión para agregar tareas.'))
+        return super().create(vals_list)
+
     def write(self, vals):
+        if vals.get('plan_id'):
+            target = self.env['step.management.plan'].browse(vals['plan_id'])
+            if target.production_order_ids.filtered(lambda op: op.state in ('authorized', 'superseded')):
+                raise UserError(_('El plan de destino tiene OP autorizadas. Prepare una revisión.'))
         if set(vals) - {'state', 'notes', 'responsible_id'}:
             self._check_authorized_source()
         return super().write(vals)

@@ -1,4 +1,59 @@
+<?xml version='1.0' encoding='utf-8'?>
 <odoo>
-<record id="view_plan_weekly_ops" model="ir.ui.view"><field name="name">step.management.plan.weekly.ops</field><field name="model">step.management.plan</field><field name="inherit_id" ref="step_management_costs.view_management_plan_form"/><field name="arch" type="xml"><xpath expr="//notebook" position="inside"><page string="OP semanales"><field name="production_order_ids" readonly="1"><list create="false" delete="false"><field name="name"/><field name="budget_id"/><field name="iso_year"/><field name="iso_week"/><field name="state"/><field name="line_count"/></list></field></page></xpath></field></record>
-<record id="view_op_budget" model="ir.ui.view"><field name="name">step.management.production.order.budget</field><field name="model">step.management.production.order</field><field name="inherit_id" ref="step_management_costs.view_production_order_form"/><field name="arch" type="xml"><xpath expr="//field[@name='center_id']" position="before"><field name="budget_id" readonly="state != 'draft'"/><field name="plan_id" readonly="state != 'draft'"/><field name="center_ids" widget="many2many_tags" invisible="not budget_id"/></xpath><xpath expr="//field[@name='center_id']" position="attributes"><attribute name="required">not budget_id</attribute><attribute name="invisible">budget_id</attribute></xpath></field></record>
+    <record id="view_plan_weekly_ops" model="ir.ui.view">
+        <field name="name">step.management.plan.weekly.ops</field>
+        <field name="model">step.management.plan</field>
+        <field name="inherit_id" ref="step_management_costs.view_management_plan_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="OP semanales">
+                    <field name="production_order_ids" readonly="1">
+                        <list create="false" delete="false">
+                            <field name="name" />
+                            <field name="budget_id" />
+                            <field name="iso_year" />
+                            <field name="iso_week" />
+                            <field name="state" />
+                            <field name="line_count" />
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+            <xpath expr="//header" position="inside">
+                <button name="action_plan" type="object" string="Generar OP semanales" class="btn-primary" groups="step_management_costs.group_management_approver" invisible="state != 'planned' or not budget_id or production_order_ids" />
+            </xpath>
+        </field>
+    </record>
+    <record id="view_op_budget" model="ir.ui.view">
+        <field name="name">step.management.production.order.budget</field>
+        <field name="model">step.management.production.order</field>
+        <field name="inherit_id" ref="step_management_costs.view_production_order_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='center_id']" position="before">
+                <field name="budget_id" readonly="state != 'draft'" />
+                <field name="plan_id" readonly="state != 'draft'" />
+                <field name="center_ids" widget="many2many_tags" invisible="not budget_id" />
+            </xpath>
+            <xpath expr="//field[@name='center_id']" position="attributes">
+                <attribute name="required">not budget_id</attribute>
+                <attribute name="invisible">budget_id</attribute>
+            </xpath>
+            <xpath expr="//field[@name='line_ids']/list/field[@name='description']" position="before">
+                <field name="weekly_center_id" optional="show" />
+                <field name="weekly_activity_id" optional="hide" />
+                <field name="weekly_species_id" optional="hide" />
+                <field name="weekly_variety_id" optional="hide" />
+            </xpath>
+        </field>
+    </record>
+    <record id="view_op_budget_list" model="ir.ui.view">
+        <field name="name">step.management.production.order.budget.list</field>
+        <field name="model">step.management.production.order</field>
+        <field name="inherit_id" ref="step_management_costs.view_production_order_list" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="budget_id" optional="show" />
+            </xpath>
+        </field>
+    </record>
 </odoo>

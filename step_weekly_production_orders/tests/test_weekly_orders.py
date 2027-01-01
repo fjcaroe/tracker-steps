@@ -8,7 +8,7 @@ from odoo.addons.step_management_costs.tests.test_management_costs import Manage
 
 @tagged('post_install', '-at_install')
 class TestWeeklyOrders(ManagementCostsCommon):
-    def plan(self, centers=None):
+    def _make_weekly_plan(self, centers=None):
         budget = self._new_budget(centers=centers or [self.center_a, self.center_a2])
         budget.action_generate_lines()
         budget.with_user(self.user_approver).action_approve()
@@ -20,7 +20,7 @@ class TestWeeklyOrders(ManagementCostsCommon):
         return plan
 
     def test_one_order_per_budget_week_all_centers_and_idempotence(self):
-        plan = self.plan()
+        plan = self._make_weekly_plan()
         task_ids = plan.line_ids.ids
         plan.with_user(self.user_approver).action_plan()
         orders = plan.production_order_ids
@@ -36,12 +36,12 @@ class TestWeeklyOrders(ManagementCostsCommon):
         self.assertEqual(plan.line_ids.ids, task_ids)
 
     def test_different_budgets_same_week_are_distinct(self):
-        first, second = self.plan(), self.plan()
+        first, second = self._make_weekly_plan(), self._make_weekly_plan()
         (first | second).with_user(self.user_approver).action_plan()
         self.assertFalse(first.production_order_ids & second.production_order_ids)
 
     def test_second_plan_cannot_duplicate_budget_week(self):
-        first = self.plan()
+        first = self._make_weekly_plan()
         first.with_user(self.user_approver).action_plan()
         second = self.env['step.management.plan'].create({
             'description': 'QA duplicate plan', 'budget_id': first.budget_id.id,
@@ -53,7 +53,7 @@ class TestWeeklyOrders(ManagementCostsCommon):
         self.assertFalse(second.production_order_ids)
 
     def test_source_freeze_and_approval_permissions(self):
-        plan = self.plan()
+        plan = self._make_weekly_plan()
         with self.assertRaises(UserError):
             plan.with_user(self.user_operator).action_plan()
         plan.with_user(self.user_approver).action_plan()
@@ -63,11 +63,28 @@ class TestWeeklyOrders(ManagementCostsCommon):
             plan.line_ids[:1].unlink()
         with self.assertRaises(UserError):
             plan.budget_id = False
+        with self.assertRaises(UserError):
+            self.env['step.management.plan.line'].create({
+                'plan_id': plan.id, 'date': '2026-06-01', 'indicator': 'RPC append',
+            })
         plan.line_ids[:1].state = 'in_progress'
         self.assertEqual(plan.line_ids[:1].state, 'in_progress')
 
+    def test_authorization_rejects_lines_changed_after_preview(self):
+        plan = self._make_weekly_plan()
+        task = plan.line_ids[:1]
+        order = self.env['step.management.production.order'].create({
+            'company_id': plan.company_id.id, 'budget_id': plan.budget_id.id, 'plan_id': plan.id,
+            'season': plan.season, 'iso_year': task.iso_year, 'iso_week': task.iso_week,
+        })
+        order._apply_op_commands(*order._build_op_commands())
+        order.line_ids[:1].quantity += 1
+        with self.assertRaises(UserError):
+            order.with_user(self.user_approver).action_authorize()
+        self.assertEqual(order.state, 'draft')
+
     def test_calendar_repair_preserves_pending_task_identity(self):
-        plan = self.plan()
+        plan = self._make_weekly_plan()
         ids = plan.line_ids.ids
         plan.line_ids.write({'iso_year': 2627})
         self.assertTrue(all(plan.line_ids.mapped('calendar_mismatch')))
@@ -95,7 +112,7 @@ class TestWeeklyOrders(ManagementCostsCommon):
         ]
 
     def test_all_native_operations_link_and_keep_existing_fields(self):
-        plan = self.plan()
+        plan = self._make_weekly_plan()
         plan.with_user(self.user_approver).action_plan()
         order = plan.production_order_ids[-1]
         for record in self.operations(order):
@@ -112,7 +129,7 @@ class TestWeeklyOrders(ManagementCostsCommon):
             self.assertEqual(record.weekly_op_id, order)
 
     def test_company_rule_and_unapproved_order_cannot_be_selected(self):
-        plan = self.plan()
+        plan = self._make_weekly_plan()
         plan.with_user(self.user_approver).action_plan()
         order = plan.production_order_ids[:1]
         revision = order.with_user(self.user_approver)._create_revision()
