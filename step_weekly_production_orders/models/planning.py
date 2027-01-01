@@ -48,8 +48,11 @@ class ProductionOrder(models.Model):
             if vals.get('budget_id') and vals.get('name', _('Nuevo')) == _('Nuevo'):
                 serial = self.env['ir.sequence'].next_by_code('step.management.weekly.production.order')
                 budget = self.env['step.management.operational.budget'].browse(vals['budget_id'])
-                species = budget.line_ids.center_id.especie_id.mapped('name')
-                label = ', '.join(sorted(set(species))) or budget.description
+                budget._check_single_crop_species()
+                species = budget.crop_species_id or budget.line_ids.center_id.especie_id
+                label = ', '.join(sorted(set(species.mapped('name')))) or budget.description
+                if len(species) == 1:
+                    vals.setdefault('species', species.name)
                 vals['name'] = 'OP W%02d-%s %s' % (vals['iso_week'], serial, label)
         return super().create(vals_list)
 
@@ -66,6 +69,7 @@ class ProductionOrder(models.Model):
             return commands, monday, sunday, self._op_fingerprint(commands)
         if self.state != 'draft':
             raise UserError(_('Sólo puede generar una OP en borrador.'))
+        self.budget_id._check_single_crop_species()
         plan = self.plan_id
         if plan.state == 'cancelled' or self.budget_id.state not in ('approved', 'closed', 'superseded'):
             raise UserError(_('La OP requiere planificación vigente y presupuesto aprobado.'))
@@ -137,6 +141,7 @@ class Plan(models.Model):
     def action_plan(self):
         for plan in self.filtered('budget_id'):
             self.env['step.management.production.order']._ensure_approver()
+            plan.budget_id._check_single_crop_species()
             if plan.state not in ('draft', 'planned'):
                 raise UserError(_('Sólo se puede confirmar un plan en borrador o planificado.'))
             # All plans of the same budget serialize before testing/creating OPs.

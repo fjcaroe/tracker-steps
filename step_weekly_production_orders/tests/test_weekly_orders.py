@@ -19,7 +19,13 @@ class TestWeeklyOrders(ManagementCostsCommon):
         self.env['step.management.plan.weekly.preview.wizard'].with_context(default_plan_id=plan.id).create({}).action_confirm()
         return plan
 
+    def _crop_species(self, name):
+        return self.env['step.especie'].create({'name': name, 'type_especie': 'frutal',
+                                               'group_especie': 'fruta_h', 'company_id': self.company_a.id})
+
     def test_one_order_per_budget_week_all_centers_and_idempotence(self):
+        species = self._crop_species('QA401 Cereza')
+        (self.center_a | self.center_a2).write({'especie_id': species.id})
         plan = self._make_weekly_plan()
         task_ids = plan.line_ids.ids
         plan.with_user(self.user_approver).action_plan()
@@ -30,10 +36,28 @@ class TestWeeklyOrders(ManagementCostsCommon):
             self.assertEqual(order.center_ids, self.center_a | self.center_a2)
             self.assertFalse(order.center_id)
             self.assertEqual(order.state, 'authorized')
+            self.assertEqual(order.species, species.name)
+            self.assertEqual(order.budget_id.crop_species_id, species)
             self.assertRegex(order.name, r'^OP W\d{2}-\d{3,} ')
         plan.with_user(self.user_approver).action_plan()
         self.assertEqual(plan.production_order_ids, orders)
         self.assertEqual(plan.line_ids.ids, task_ids)
+
+    def test_agricultural_budget_and_weekly_order_reject_mixed_species(self):
+        first = self._crop_species('QA401 Cereza')
+        second = self._crop_species('QA401 Manzana')
+        self.center_a.especie_id = first
+        self.center_a2.especie_id = second
+        budget = self._new_budget(centers=[self.center_a, self.center_a2])
+        with self.assertRaises(ValidationError):
+            budget.action_generate_lines()
+        self.assertFalse(budget.line_ids)
+        self.center_a2.especie_id = first
+        plan = self._make_weekly_plan()
+        self.center_a2.especie_id = second
+        with self.assertRaises(ValidationError):
+            plan.with_user(self.user_approver).action_plan()
+        self.assertFalse(plan.production_order_ids)
 
     def test_different_budgets_same_week_are_distinct(self):
         first, second = self._make_weekly_plan(), self._make_weekly_plan()

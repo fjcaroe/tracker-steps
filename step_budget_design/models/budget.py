@@ -14,6 +14,27 @@ class Budget(models.Model):
     _inherit='step.management.operational.budget'
     season_id=fields.Many2one('step.temporada',string='Temporada',check_company=True)
     budget_version_id=fields.Many2one('step.management.budget.version',string='Versión presupuesto',check_company=True)
+    crop_species_id = fields.Many2one('step.especie', string='Especie del presupuesto',
+                                     compute='_compute_crop_species')
+
+    def _crop_species(self):
+        self.ensure_one()
+        centers = self.allocation_ids.center_id | self.line_ids.center_id
+        return self.template_id.species_id | centers.especie_id
+
+    @api.depends('budget_type', 'template_id.species_id', 'allocation_ids.center_id.especie_id',
+                 'line_ids.center_id.especie_id')
+    def _compute_crop_species(self):
+        for budget in self:
+            species = budget._crop_species()
+            budget.crop_species_id = species if budget.budget_type == 'agricultural' and len(species) == 1 else False
+
+    def _check_single_crop_species(self):
+        for budget in self.filtered(lambda record: record.budget_type == 'agricultural'):
+            if len(budget._crop_species()) > 1:
+                raise ValidationError(_('El presupuesto agrícola debe corresponder a una sola especie. '
+                                        'Seleccione una plantilla y centros de costo de esa especie.'))
+
 
     @api.model_create_multi
     def create(self,vals_list):
@@ -54,6 +75,7 @@ class Budget(models.Model):
             if record.budget_type=='general':
                 record.action_prepare_general()
                 continue
+            record._check_single_crop_species()
             template=record.template_id
             if not template.season_id:
                 super(Budget,record).action_generate_lines();continue
@@ -87,6 +109,7 @@ class Budget(models.Model):
         return commands
 
     def action_approve(self):
+        self._check_single_crop_species()
         for row in self.filtered('season_id'):
             periods=set(season_months(row.season_id))
             if any(not m.period_date or m.period_date not in periods for m in row.line_ids.month_ids):raise ValidationError(_('Complete el año-mes de todas las distribuciones de la temporada.'))

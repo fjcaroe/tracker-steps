@@ -1,7 +1,10 @@
 # T401: planificación semanal y órdenes de producción
 
 La decisión del solicitante del 01-01-2027 es **una OP por presupuesto y
-semana**, incluyendo todos sus centros de costo y especies. Se conserva el
+semana**, incluyendo todos los centros de costo de la misma especie. La respuesta del
+Helpdesk 12229 confirma que el presupuesto agrícola es por especie. Un
+presupuesto con especies distintas requiere separarlas antes de calcular,
+aprobar o generar OP; se conserva la historia aprobada. Se conserva el
 modelo nativo `step.management.production.order`; las OP históricas por centro
 mantienen su identidad, snapshots, revisiones y relaciones.
 

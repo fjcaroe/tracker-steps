@@ -18,6 +18,7 @@
   </field></record>
   <record id="operational_form" model="ir.ui.view"><field name="name">budget.operational.design.form</field><field name="model">step.management.operational.budget</field><field name="inherit_id" ref="step_management_costs.view_operational_budget_form"/><field name="arch" type="xml">
     <xpath expr="//field[@name='season']" position="before"><field name="season_id" required="not id" readonly="state in ('approved','closed','superseded')"/><field name="budget_version_id" required="not id" readonly="state in ('approved','closed','superseded')"/></xpath>
+    <xpath expr="//field[@name='template_id']" position="after"><field name="crop_species_id" invisible="budget_type != 'agricultural'"/></xpath>
     <xpath expr="//field[@name='line_ids']/list/field[@name='indicator']" position="after"><field name="origin_id" optional="show"/><field name="activity_id" optional="show"/><field name="calculation_uom_id" optional="hide"/><field name="expected_kg" optional="hide"/></xpath>
     <xpath expr="//field[@name='line_ids']/form//field[@name='indicator']" position="after">
       <field name="origin_id"/>
