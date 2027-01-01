@@ -127,9 +127,13 @@ class StepManagementPlan(models.Model):
             weeks = period.distribute_monthly_to_weeks(
                 season, month_values, rounding=rounding
             )
+            budget_amounts = period.distribute_monthly_to_weeks(
+                season, {month.month: month.amount for month in budget_line.month_ids},
+                rounding=budget_line.currency_id.rounding or 0.01,
+            )
             distributed = 0.0
-            for week in weeks:
-                if not week["quantity"]:
+            for week, amount_week in zip(weeks, budget_amounts):
+                if not week["quantity"] and not amount_week["quantity"]:
                     continue
                 distributed += week["quantity"]
                 commands.append((0, 0, {
@@ -273,8 +277,84 @@ class StepManagementPlanLine(models.Model):
         "step.management.budget.line", string="Línea de presupuesto",
         ondelete="set null", check_company=True, index=True,
     )
+    activity = fields.Char(related="budget_line_id.activity", string="Actividad", store=True)
+    product_id = fields.Many2one(related="budget_line_id.product_id", string="Producto", store=True)
+    season = fields.Char(related="plan_id.season", string="Temporada", store=True)
+    species = fields.Char(related="center_id.species", string="Especie", store=True)
+    variety = fields.Char(related="center_id.variety", string="Variedad", store=True)
+    amount_clp = fields.Float(
+        string="Total (CLP)", digits=(16, 0), compute="_compute_weekly_budget_values", store=True,
+    )
+    amount_usd = fields.Float(
+        string="Total (USD)", digits=(16, 2), compute="_compute_weekly_budget_values", store=True,
+    )
+    missing_conversion = fields.Boolean(
+        string="Falta tipo de cambio", compute="_compute_weekly_budget_values", store=True,
+    )
+    calendar_mismatch = fields.Boolean(
+        string="Semana fuera de temporada", compute="_compute_weekly_budget_values", store=True,
+        help="Revise y regenere el plan mediante su vista previa si la fecha corresponde a un calendario anterior.",
+    )
     state = fields.Selection(
         [("pending", "Pendiente"), ("in_progress", "En curso"), ("done", "Terminada"), ("cancelled", "Cancelada")],
         default="pending", required=True,
     )
     notes = fields.Char(string="Observación")
+
+    @api.model
+    def _weekly_budget_values(self, budget_line, season):
+        """Allocate each monthly budget in both currencies using its own rate.
+
+        The calendar service assigns the rounding remainder to the last week
+        of the month. No quantity or budget master is changed by this report.
+        """
+        period = self.env["step.management.period.service"]
+        exchange = self.env["step.management.exchange.rate"]
+        clp = self.env.ref("base.CLP")
+        usd = self.env.ref("base.USD")
+        values = {}
+        for currency, field_name in ((clp, "amount_clp"), (usd, "amount_usd")):
+            amounts = {}
+            missing = {}
+            for month in budget_line.month_ids:
+                converted = exchange.get_conversion(
+                    month.amount, month.currency_id, currency, budget_line.company_id,
+                    month.conversion_date, budget_line.conversion_rate_type,
+                )
+                amounts[month.month] = currency.round(converted["amount"])
+                if month.amount and not converted["available"]:
+                    missing[month.month] = 1.0
+            weeks = period.distribute_monthly_to_weeks(season, amounts, rounding=currency.rounding)
+            unavailable = period.distribute_monthly_to_weeks(season, missing, rounding=0.0001)
+            for week, missing_week in zip(weeks, unavailable):
+                key = (week["iso_year"], week["iso_week"])
+                row = values.setdefault(key, {
+                    "amount_clp": 0.0, "amount_usd": 0.0, "missing_conversion": False,
+                })
+                row[field_name] = week["quantity"]
+                row["missing_conversion"] |= bool(missing_week["quantity"])
+        return values
+
+    @api.depends(
+        "generated", "budget_line_id", "budget_line_id.month_ids.amount",
+        "budget_line_id.month_ids.month", "budget_line_id.currency_id",
+        "budget_line_id.conversion_rate_type", "budget_line_id.budget_id.season",
+        "budget_line_id.budget_id.date", "plan_id.season", "iso_year", "iso_week",
+    )
+    def _compute_weekly_budget_values(self):
+        by_source = {}
+        for line in self:
+            line.amount_clp = line.amount_usd = 0.0
+            line.missing_conversion = False
+            line.calendar_mismatch = False
+            if not line.generated or not line.budget_line_id:
+                continue
+            season = line.plan_id.season or line.budget_line_id.budget_id.season
+            key = (line.budget_line_id.id, season)
+            if key not in by_source:
+                by_source[key] = line._weekly_budget_values(line.budget_line_id, season)
+            amounts = by_source[key].get((line.iso_year, line.iso_week), {})
+            line.calendar_mismatch = not bool(amounts)
+            line.amount_clp = amounts.get("amount_clp", 0.0)
+            line.amount_usd = amounts.get("amount_usd", 0.0)
+            line.missing_conversion = amounts.get("missing_conversion", False)

@@ -51,8 +51,11 @@ class StepManagementPeriodService(models.AbstractModel):
     @api.model
     def season_bounds(self, season):
         """«2026/2027» o «2026» → (primer día, último día) de la temporada."""
+        compact_year = self._compact_season_start_year(season)
         years = [int(v) for v in re.findall(r"\b\d{4}\b", season or "")]
-        if years:
+        if compact_year:
+            base_year = compact_year
+        elif years:
             base_year = years[0]
         else:
             base_year = fields.Date.context_today(self).year
@@ -60,6 +63,16 @@ class StepManagementPeriodService(models.AbstractModel):
         start = date(base_year, start_month, 1)
         end = start + relativedelta(years=1) - relativedelta(days=1)
         return start, end
+
+    @api.model
+    def _compact_season_start_year(self, season):
+        """Recognize the customer's consecutive-year names, e.g. Temp 2627."""
+        compact = re.search(r"\btemp(?:orada)?\.?\s+(\d{2})(\d{2})\b", season or "", re.IGNORECASE)
+        if compact:
+            first, last = map(int, compact.groups())
+            if last == (first + 1) % 100:
+                return 2000 + first
+        return False
 
     @api.model
     def season_of_date(self, a_date):

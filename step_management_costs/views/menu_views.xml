@@ -16,6 +16,7 @@
     <menuitem id="menu_estimation_curve" name="Curvas de estimación" action="action_estimation_curve" parent="menu_management_estimation" sequence="10"/>
     <menuitem id="menu_management_planning" name="Planificación" parent="menu_management_root" sequence="20"/>
     <menuitem id="menu_weekly_plan" name="Tareas semanales" action="action_management_plan" parent="menu_management_planning" sequence="10"/>
+    <menuitem id="menu_weekly_task_report" name="Informe de tareas semanales" action="action_management_weekly_task_report" parent="menu_management_planning" sequence="15"/>
     <menuitem id="menu_harvest_plan" name="Plan de cosecha" action="action_harvest_plan" parent="menu_management_planning" sequence="20"/>
     <menuitem id="menu_crop_program_phyto" name="Programas fitosanitarios" action="action_crop_program_phyto" parent="menu_management_planning" sequence="30"/>
     <menuitem id="menu_crop_program_fert" name="Programas de fertilización" action="action_crop_program_fert" parent="menu_management_planning" sequence="40"/>

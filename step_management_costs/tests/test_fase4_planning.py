@@ -1,7 +1,7 @@
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
 
-from .test_management_costs import ManagementCostsCommon
+from .test_management_costs import ManagementCostsCommon, extra_product_vals
 
 
 @tagged("post_install", "-at_install")
@@ -104,6 +104,13 @@ class TestFase4Planning(ManagementCostsCommon):
         self.assertEqual(str(start), "2026-05-01")
         self.assertEqual(str(end), "2027-04-30")
 
+    def test_compact_season_name_uses_actual_calendar(self):
+        self.assertEqual(self._period().season_bounds("Temp 2627"), self._period().season_bounds("2026/2027"))
+        budget = self._new_budget()
+        budget.season = "Temp 2627"
+        budget.action_generate_lines()
+        self.assertTrue(all(month.conversion_date.year == 2026 for month in budget.line_ids.month_ids))
+
     def test_iso_weeks_support_w53(self):
         weeks = self._period().iso_weeks("2026-12-01", "2027-01-15")
         self.assertIn("W53", [w["label"] for w in weeks])
@@ -138,6 +145,55 @@ class TestFase4Planning(ManagementCostsCommon):
         self.assertEqual(plan.source_type, "budget")
         self.assertAlmostEqual(sum(gen.mapped("quantity")), expected, places=2)
         self.assertTrue(all(gen.mapped("week_label")))
+
+    def test_weekly_report_uses_native_budget_source(self):
+        budget = self._new_budget()
+        budget.currency_id = self.env.ref("base.CLP")
+        budget.action_generate_lines()
+        product = self.env["product.product"].create({
+            "name": "Insumo de tareas", **extra_product_vals(self.env),
+        })
+        budget.line_ids.write({"activity": "Poda", "product_id": product.id})
+        budget.with_user(self.user_approver).action_approve()
+        plan = self._plan(budget=budget)
+        self._generate_weekly_tasks(plan)
+        plan.action_plan()
+        lines = plan.line_ids.filtered("generated")
+        self.assertEqual(set(lines.mapped("activity")), {"Poda"})
+        self.assertEqual(lines.product_id, product)
+        self.assertEqual(set(lines.mapped("season")), {budget.season})
+        self.assertAlmostEqual(sum(lines.mapped("amount_clp")), budget.total_amount, places=0)
+        grouped = lines.with_user(self.user_readonly).read_group(
+            [("plan_id", "=", plan.id)], ["amount_clp:sum", "quantity:sum"], ["uom_id"],
+        )
+        self.assertAlmostEqual(sum(row["amount_clp"] for row in grouped), budget.total_amount, places=0)
+        self.assertAlmostEqual(sum(row["quantity"] for row in grouped), sum(lines.mapped("quantity")), places=4)
+
+    def test_weekly_report_keeps_direct_budget_amounts(self):
+        center = self._make_center("P4DIR", "Plan directo", cost_type="administrative")
+        budget = self.env["step.management.operational.budget"].create({
+            "description": "Presupuesto de monto directo", "season": "2026/2027",
+            "budget_type": "general", "company_id": self.company_a.id,
+            "currency_id": self.env.ref("base.USD").id,
+            "allocation_ids": [(0, 0, {"center_id": center.id, "hectares": 0.0})],
+            "line_ids": [(0, 0, {
+                "center_id": center.id, "group_id": self.group_a.id,
+                "category": "service", "indicator": "Honorarios", "activity": "Servicio",
+                "calculation_mode": "direct", "direct_amount": 123.45,
+                "month_ids": [
+                    (0, 0, {"month": "may", "direct_amount": 50.0}),
+                    (0, 0, {"month": "jun", "direct_amount": 73.45}),
+                ],
+            })],
+        })
+        budget.action_prepare_general()
+        budget.with_user(self.user_approver).action_approve()
+        plan = self._plan(budget=budget)
+        self._generate_weekly_tasks(plan)
+        lines = plan.line_ids.filtered("generated")
+        self.assertTrue(lines)
+        self.assertEqual(sum(lines.mapped("quantity")), 0.0)
+        self.assertAlmostEqual(sum(lines.mapped("amount_usd")), 123.45, places=2)
 
     def test_weekly_tasks_idempotent(self):
         budget = self._approved_budget()

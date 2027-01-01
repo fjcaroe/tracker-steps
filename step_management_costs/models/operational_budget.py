@@ -939,8 +939,13 @@ class StepManagementBudgetMonth(models.Model):
             if not month_number:
                 record.conversion_date = record.budget_id.date
                 continue
-            years = [int(value) for value in re.findall(r"\b\d{4}\b", record.budget_id.season or "")]
-            if years:
+            season = record.budget_id.season
+            period = self.env["step.management.period.service"]
+            compact_year = period._compact_season_start_year(season)
+            years = [int(value) for value in re.findall(r"\b\d{4}\b", season or "")]
+            if compact_year:
+                year = compact_year + (month_number < period._season_start_month())
+            elif years:
                 year = years[0] if month_number >= 5 else (
                     years[1] if len(years) > 1 else years[0] + 1
                 )
