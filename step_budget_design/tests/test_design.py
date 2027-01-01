@@ -115,6 +115,25 @@ class BudgetDesignCase(TransactionCase):
         self.assertEqual(budget.line_ids.month_ids.conversion_date.year,2026)
         self.assertTrue(budget.line_ids.distribution_complete)
 
+    def test_weekly_planning_uses_native_budget_calendar_and_dimensions(self):
+        template, budget = self.sample()
+        budget.action_generate_lines()
+        budget.action_approve()
+        plan = self.env['step.management.plan'].create({
+            'description': 'QA weekly plan', 'budget_id': budget.id,
+            'date_start': '2026-09-01', 'date_end': '2027-08-31',
+        })
+        wizard = self.env['step.management.plan.weekly.preview.wizard'].with_context(default_plan_id=plan.id).create({})
+        wizard.action_confirm()
+        tasks = plan.line_ids.filtered('generated')
+        self.assertTrue(tasks)
+        self.assertTrue(all(task.date.year == 2026 and task.date.month in (8, 9) for task in tasks))
+        self.assertEqual(tasks.activity_id, budget.line_ids.activity_id)
+        self.assertEqual(tasks.product_id, budget.line_ids.product_id)
+        self.assertEqual(tasks.species_id, template.species_id)
+        self.assertEqual(tasks.season_id, budget.season_id)
+        self.assertFalse(any(tasks.mapped('calendar_mismatch')))
+
     def test_harvest_hectares_days_units_and_income(self):
         template,budget=self.sample();line=template.line_ids
         line.write({'calculation_uom_id':self.env.ref('step_budget_design.calculation_kg').id,'yield_quantity':50,'unit_price':600})

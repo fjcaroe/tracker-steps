@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="management_plan_native_activity" model="ir.ui.view">
+        <field name="name">step.management.plan.native.activity.form</field>
+        <field name="model">step.management.plan</field>
+        <field name="inherit_id" ref="step_management_costs.view_management_plan_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='line_ids']/list/field[@name='activity']" position="replace">
+                <field name="activity_id" readonly="1"/>
+            </xpath>
+        </field>
+    </record>
+    <record id="weekly_task_report_native_dimensions_list" model="ir.ui.view">
+        <field name="name">step.management.plan.line.report.native.list</field>
+        <field name="model">step.management.plan.line</field>
+        <field name="inherit_id" ref="step_management_costs.view_management_weekly_task_report_list"/>
+        <field name="arch" type="xml">
+            <field name="activity" position="replace"><field name="activity_id"/></field>
+            <field name="season" position="replace"><field name="season_id"/></field>
+            <field name="species" position="replace"><field name="species_id" optional="show"/></field>
+            <field name="variety" position="replace"><field name="variety_id" optional="show"/></field>
+        </field>
+    </record>
+    <record id="weekly_task_report_native_dimensions_search" model="ir.ui.view">
+        <field name="name">step.management.plan.line.report.native.search</field>
+        <field name="model">step.management.plan.line</field>
+        <field name="inherit_id" ref="step_management_costs.view_management_weekly_task_report_search"/>
+        <field name="arch" type="xml">
+            <field name="activity" position="replace"><field name="activity_id"/></field>
+            <field name="season" position="replace"><field name="season_id"/></field>
+            <field name="species" position="replace"><field name="species_id"/></field>
+            <field name="variety" position="replace"><field name="variety_id"/></field>
+            <filter name="group_activity" position="attributes"><attribute name="context">{'group_by':'activity_id'}</attribute></filter>
+            <filter name="group_season" position="attributes"><attribute name="context">{'group_by':'season_id'}</attribute></filter>
+            <filter name="group_species" position="attributes"><attribute name="context">{'group_by':'species_id'}</attribute></filter>
+            <filter name="group_variety" position="attributes"><attribute name="context">{'group_by':'variety_id'}</attribute></filter>
+        </field>
+    </record>
+</odoo>

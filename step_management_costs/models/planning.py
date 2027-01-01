@@ -75,6 +75,10 @@ class StepManagementPlan(models.Model):
     # ------------------------------------------------------------------
     # Tareas semanales derivadas del presupuesto aprobado (Fase 4)
     # ------------------------------------------------------------------
+    def _weekly_calendar_bounds(self, season):
+        self.ensure_one()
+        return self.env["step.management.period.service"].season_bounds(season)
+
     def _build_weekly_task_commands(self):
         """Calcula (sin escribir) los comandos `(0,0,{...})` de tareas
         semanales derivadas del presupuesto aprobado. Devuelve
@@ -115,6 +119,7 @@ class StepManagementPlan(models.Model):
         season = (self.season or budget.season or "").strip()
         if not season:
             raise UserError(_("No se pudo determinar la temporada."))
+        bounds = self._weekly_calendar_bounds(season)
 
         commands = []
         for budget_line in budget.line_ids:
@@ -125,11 +130,11 @@ class StepManagementPlan(models.Model):
                 month.month: month.quantity for month in budget_line.month_ids
             }
             weeks = period.distribute_monthly_to_weeks(
-                season, month_values, rounding=rounding
+                season, month_values, rounding=rounding, bounds=bounds,
             )
             budget_amounts = period.distribute_monthly_to_weeks(
                 season, {month.month: month.amount for month in budget_line.month_ids},
-                rounding=budget_line.currency_id.rounding or 0.01,
+                rounding=budget_line.currency_id.rounding or 0.01, bounds=bounds,
             )
             distributed = 0.0
             for week, amount_week in zip(weeks, budget_amounts):
@@ -302,7 +307,7 @@ class StepManagementPlanLine(models.Model):
     notes = fields.Char(string="Observación")
 
     @api.model
-    def _weekly_budget_values(self, budget_line, season):
+    def _weekly_budget_values(self, budget_line, season, bounds):
         """Allocate each monthly budget in both currencies using its own rate.
 
         The calendar service assigns the rounding remainder to the last week
@@ -324,8 +329,8 @@ class StepManagementPlanLine(models.Model):
                 amounts[month.month] = currency.round(converted["amount"])
                 if month.amount and not converted["available"]:
                     missing[month.month] = 1.0
-            weeks = period.distribute_monthly_to_weeks(season, amounts, rounding=currency.rounding)
-            unavailable = period.distribute_monthly_to_weeks(season, missing, rounding=0.0001)
+            weeks = period.distribute_monthly_to_weeks(season, amounts, rounding=currency.rounding, bounds=bounds)
+            unavailable = period.distribute_monthly_to_weeks(season, missing, rounding=0.0001, bounds=bounds)
             for week, missing_week in zip(weeks, unavailable):
                 key = (week["iso_year"], week["iso_week"])
                 row = values.setdefault(key, {
@@ -350,9 +355,10 @@ class StepManagementPlanLine(models.Model):
             if not line.generated or not line.budget_line_id:
                 continue
             season = line.plan_id.season or line.budget_line_id.budget_id.season
-            key = (line.budget_line_id.id, season)
+            bounds = line.plan_id._weekly_calendar_bounds(season)
+            key = (line.budget_line_id.id, season, bounds)
             if key not in by_source:
-                by_source[key] = line._weekly_budget_values(line.budget_line_id, season)
+                by_source[key] = line._weekly_budget_values(line.budget_line_id, season, bounds)
             amounts = by_source[key].get((line.iso_year, line.iso_week), {})
             line.calendar_mismatch = not bool(amounts)
             line.amount_clp = amounts.get("amount_clp", 0.0)

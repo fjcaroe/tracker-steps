@@ -127,7 +127,7 @@ class StepManagementPeriodService(models.AbstractModel):
         return normalized
 
     @api.model
-    def distribute_monthly_to_weeks(self, season, month_values, rounding=0.0001):
+    def distribute_monthly_to_weeks(self, season, month_values, rounding=0.0001, bounds=None):
         """Reparte cantidades mensuales entre las semanas ISO de la temporada.
 
         `month_values`: {mes → cantidad}, con el mes como número (1-12) o clave
@@ -137,7 +137,7 @@ class StepManagementPeriodService(models.AbstractModel):
         de sus semanas (residuo a la última semana del mes)."""
         from odoo.tools.float_utils import float_round
 
-        start, end = self.season_bounds(season)
+        start, end = bounds or self.season_bounds(season)
         weeks = self.iso_weeks(start, end)
         totals = [0.0] * len(weeks)
         month_values = self._normalize_month_values(month_values)

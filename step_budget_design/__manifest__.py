@@ -1,9 +1,9 @@
 {
     'name': 'Steps - Presupuestos por temporada y unidad de cálculo',
-    'version': '18.0.1.4.1', 'license': 'LGPL-3',
+    'version': '18.0.1.5.0', 'license': 'LGPL-3',
     'depends': ['step_management_costs_agriculture', 'step_management_costs_machinery', 'step_agriculture_records'],
     'data': ['security/ir.model.access.csv', 'security/rules.xml', 'data/masters.xml', 'views/budget.xml',
-             'security/actual_costs.xml', 'views/actual_costs.xml'],
+             'security/actual_costs.xml', 'views/actual_costs.xml', 'views/planning.xml'],
     'assets': {'web.assets_backend': [
         ('replace', 'step_management_costs/static/src/js/management_dashboard.js',
          'step_budget_design/static/src/js/dashboard.js'),
