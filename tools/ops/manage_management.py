@@ -204,7 +204,7 @@ def snapshot(database):
                 elif table in ('stock_move', 'stock_quant'):
                     row = "(to_jsonb(t)-'step_count_plan_id')"
             if TICKET_REVISION == 'weekly-planning' and table == 'step_management_plan_line':
-                row = "to_jsonb(t)-ARRAY['activity','product_id','season','species','variety','amount_clp','amount_usd','missing_conversion','calendar_mismatch','activity_id','season_id','species_id','variety_id']"
+                row = "(to_jsonb(t)-ARRAY['activity','product_id','season','species','variety','amount_clp','amount_usd','missing_conversion','calendar_mismatch','activity_id','season_id','species_id','variety_id'])"
             if TICKET_REVISION == 'mining-project-budget' and table == 'project_project':
                 row = "(to_jsonb(t)-ARRAY['mining_project','mining_contract_id','mining_rate_id','mining_budget_date'])"
             if TICKET_REVISION == 'mining-machinery':
