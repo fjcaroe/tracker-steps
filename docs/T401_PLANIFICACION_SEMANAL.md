@@ -48,9 +48,12 @@ No permite regenerar tareas ejecutadas ni fuentes de OP autorizadas.
 copia certificada del destino y revierte la operación. `apply` exige el
 certificado del mismo paquete, coincidencia de las tareas originales y del
 código publicado, respaldo completamente decodificado y bloqueo compartido.
-Debe conservar los IDs, las cantidades y el presupuesto, sin aprobar el plan
-ni generar OP de negocio. Si no puede conservarlos, se debe revisar la
-distribución en la copia antes de intervenir el plan real.
+Conserva los IDs, las fuentes, los responsables, las notas y el presupuesto
+originales. Recalcula las cantidades y valores desde la distribución mensual
+aprobada de la temporada vigente, incluyendo tareas con valor sin cantidad.
+Para el calendario erróneo remapea las tareas pendientes a las semanas del
+mismo origen, incorpora las faltantes y verifica el resultado completo contra
+la vista previa ensayada. No aprueba el plan ni genera OP de negocio.
 
 ## Certificación y publicación
 

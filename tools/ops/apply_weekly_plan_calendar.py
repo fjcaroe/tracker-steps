@@ -71,7 +71,7 @@ def main():
         proof.update(release_sha256=release_sha, commit=passed['commit'], helper_sha256=hashlib.sha256(helper.encode()).hexdigest())
         case_file.write_text(json.dumps(proof, indent=2))
     print('WEEKLY_CALENDAR_REPAIR_OK ' + json.dumps({'environment': args.environment, 'action': args.action,
-        'tasks': proof['preserved_tasks'], 'proof': str(case_file)}))
+        'preserved_tasks': proof['preserved_tasks'], 'created_tasks': proof['created_tasks'], 'proof': str(case_file)}))
 
 
 if __name__ == '__main__':
