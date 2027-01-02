@@ -86,4 +86,14 @@ existente. Revoca su sesión temporal. Completar la comprobación del caso real
 y `verify_cerro_release_pair.py` antes de cerrar el ticket, y ejecutar
 `python tools/git/verify_handoff.py --require-pushed` después del push.
 
-Estado de publicación y evidencias: pendientes de certificación final.
+Publicado y verificado en Desarrollo, Cerro El Plomo y QA-Cerro. El paquete
+`8c4ea10d383f0f108dd36b1c3a7af8be4e8abb63` tiene SHA-256
+`eb28ac0fec4930b086860738041b5b297de78f77100713b7fec7cb4a5da4c4f3`.
+Las tres copias frescas aprobaron 319 pruebas cada una. En Cerro se corrigió el
+plan `PLAN/2026/00002`: conserva los 17 IDs originales, incluye 181 tareas nuevas
+y conserva dos semanas obsoletas anuladas. Son 196 tareas vigentes. La
+instalación y corrección se realizaron con respaldo y bloqueo; se verificaron
+las tres versiones de módulo, menú, informe, formularios y el plan real, con
+paridad de código entre Cerro y QA-Cerro y los cron y correo de capacitación
+inactivos. La evidencia privada está referenciada en
+`docs/OPERACION_ODOO_CANONICA.md`.

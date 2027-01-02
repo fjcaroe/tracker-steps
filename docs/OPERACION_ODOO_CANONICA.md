@@ -8,7 +8,7 @@ semana. La OP permite enlazar los seis documentos operativos nativos desde
 sus propios formularios. Se comprobó la conservación de los IDs y la auditoría
 histórica, sin aprobar planes ni crear OP durante la instalación.
 
-Publicado el 01-01-2027 en Desarrollo y Cerro El Plomo. Paquete certificado
+Publicado el 01-01-2027 en Desarrollo, Cerro El Plomo y QA-Cerro. Paquete certificado
 `8c4ea10d383f0f108dd36b1c3a7af8be4e8abb63`, SHA-256
 `eb28ac0fec4930b086860738041b5b297de78f77100713b7fec7cb4a5da4c4f3`.
 Módulos `step_management_costs` 18.0.21.2.2, `step_budget_design` 18.0.1.5.2 y
@@ -16,16 +16,20 @@ Módulos `step_management_costs` 18.0.21.2.2, `step_budget_design` 18.0.1.5.2 y
 Cerro y QA-Cerro aprobaron 319 pruebas cada una. En Cerro se ensayó y aplicó el
 calendario nativo del plan reportado, conservando los 17 IDs originales,
 con 181 tareas nuevas y dos semanas obsoletas anuladas con motivo. El flujo
-se comprobó mediante HTTPS en los dos ambientes activos, incluidos los menús,
+se comprobó mediante HTTPS en los tres ambientes activos, incluidos los menús,
 los seis formularios y el plan real en Cerro. Respaldos de instalación
-`management_development_20270101T215917Z` y `management_cerro_20270101T220725Z`.
+`management_development_20270101T215917Z`, `management_cerro_20270101T220725Z` y
+`management_qa-cerro_20270102T010215Z`.
 Evidencia privada en `/opt/steps-validation/management_{development,cerro,qa-cerro}_t401_8c4ea10d`,
 `/opt/steps-validation/t401-af794396-calendar/calendar-case` y
 `/opt/steps-validation/t401-26cfbf32-http`.
 
-La decisión de homologar el mismo paquete en QA-Cerro queda pendiente de
-confirmación explícita. La copia de capacitación conserva su versión y sus
-registros; se requiere validación de paridad antes de registrar el cierre.
+QA-Cerro se homologó con el mismo paquete certificado tras la instrucción del
+usuario de continuar la entrega pendiente. Se conservaron los datos de
+capacitación y el aislamiento, con cron y correo inactivos, y se comprobó la
+paridad de versiones y código efectivo de los tres módulos. Evidencia de
+paridad en `/opt/steps-validation/t401-8c4ea10d/cerro-parity.json` y prueba
+HTTPS de QA-Cerro en `weekly-http-qa-cerro-20270102T010703Z/proof.json`.
 
 
 ### T400 — Facturación de fruta embalada convertida a granel
