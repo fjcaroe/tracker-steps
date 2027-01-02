@@ -1243,6 +1243,7 @@ def main():
     baseline = {'config_sha256': digest(conf), 'modules': {}}
     global SHIPPING_ANALYTIC_BASELINE
     if args.kind == 'contract-communes':
+        baseline['commune_audit_helper'] = digest(HERE / 'preserve_contract_commune_partner_audit.py')
         baseline['commune_dependencies'] = {}
         for name in ('base_address_extended', 'l10n_cl_communes'):
             source = next(Path(path.strip()) / name for path in addon_paths
@@ -1374,6 +1375,9 @@ def main():
             # Compare the exact immutable dump restored for this run. The live QA
             # service can legitimately receive edits while pg_dump is running.
             before = snapshot(qa_db)
+            if args.kind == 'contract-communes':
+                from preserve_contract_commune_partner_audit import capture as capture_partner_audit
+                partner_audit = capture_partner_audit(query, qa_db, stage / 'partner-audit.json')
             (stage / 'business_before.json').write_text(json.dumps(before, indent=2))
             query(qa_db, 'UPDATE ir_cron SET active=false; UPDATE ir_mail_server SET active=false;')
             data = stage / 'data'
@@ -1495,6 +1499,9 @@ def main():
                 configure(base, options, qa_db, staged, opts, stage, MATERIAL_HIERARCHY_PLAN)
             if PREVIRED_RULE_PLAN:
                 configure_retroactive(base, options, qa_db, staged, opts, stage)
+            if args.kind == 'contract-communes':
+                from preserve_contract_commune_partner_audit import restore as restore_partner_audit
+                restore_partner_audit(query, qa_db, partner_audit)
             assert snapshot(qa_db) == before, 'Business amounts/rows changed during migration'
             if args.with_inventory_order_costs:
                 from configure_inventory_order_costs import configure
@@ -1660,6 +1667,7 @@ def main():
                 assert certified['database'].startswith('MANAGEMENT_QA_DEVELOPMENT_')
                 development_baseline = json.loads((args.development_proof / 'baseline.json').read_text())
                 assert development_baseline['commune_dependencies'] == baseline['commune_dependencies']
+                assert development_baseline['commune_audit_helper'] == baseline['commune_audit_helper']
                 qa_root = Path('/opt/steps-managed/releases/development') / proof['commit']
                 assert json.loads((qa_root / 'release.json').read_text()) == proof
             else:
@@ -1715,6 +1723,9 @@ def main():
                     if store.exists():
                         run('rsync', '-a', str(store) + '/', str(backup / 'filestore') + '/')
                 before = snapshot(database)
+                if args.kind == 'contract-communes':
+                    from preserve_contract_commune_partner_audit import capture as capture_partner_audit
+                    partner_audit = capture_partner_audit(query, database, backup / 'partner-audit.json')
                 (backup / 'business_before.json').write_text(json.dumps(before, indent=2))
                 if args.kind == 'reception-revision':
                     packing_schema('prepare',database,release_root,stage)
@@ -1754,6 +1765,9 @@ def main():
                 if args.kind == 'packaging-master':
                     from packing_material_hierarchy_setup import configure
                     configure(base, options, database, release_root, opts, stage, MATERIAL_HIERARCHY_PLAN)
+                if args.kind == 'contract-communes':
+                    from preserve_contract_commune_partner_audit import restore as restore_partner_audit
+                    restore_partner_audit(query, database, partner_audit)
                 assert snapshot(database) == before, 'Business migration check failed'
                 if args.with_inventory_order_costs:
                     from configure_inventory_order_costs import configure
