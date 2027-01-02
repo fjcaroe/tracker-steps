@@ -712,7 +712,7 @@ def main():
         assert args.environment == 'development', 'Settings repair is QA-only'
         MODULES = ('step_packing_operations',) if args.kind == 'packing' else ('step_inventory_packing',) if args.kind == 'fruit-reception' else ('step_account_treasury_batch', 'step_dispatch_guide')
         BUSINESS = tuple(query('LAB_TAREAS', "SELECT tablename FROM pg_tables WHERE schemaname='public' AND (tablename LIKE 'step_%' OR tablename LIKE 'account_%' OR tablename LIKE 'stock_%' OR tablename LIKE 'product_%' OR tablename IN ('res_company','res_partner','res_partner_bank','fleet_vehicle','ir_config_parameter')) ORDER BY tablename").splitlines())
-    assert args.environment != 'steps' or args.kind == 'homepage'
+    assert args.environment != 'steps' or args.kind in ('homepage', 'contract-communes')
     if args.kind == 'homepage':
         MODULES = ('step_demo_homepage',)
         BUSINESS = ('account_move', 'account_move_line')
@@ -1042,11 +1042,11 @@ def main():
     cfg.read(conf)
     opts = cfg['options']
     assert opts.get('db_name') == database
-    if args.kind == 'homepage' and args.environment == 'steps':
+    if args.kind in ('homepage', 'contract-communes') and args.environment == 'steps':
         legacy = query(database, "SELECT latest_version FROM ir_module_module WHERE name='steps_transport' AND state='installed'")
         paths = [Path(item.strip()) for item in opts['addons_path'].split(',')]
         if legacy == '18.0.1.5' and not any((item / 'steps_transport' / '__manifest__.py').exists() for item in paths):
-            # Audited pre-existing missing addon in Steps, unrelated to website.
+            # Audited pre-existing missing addon in Steps, unrelated to the scoped release.
             # The target clone must retain the exact same legacy registration.
             allowed_missing.append('steps_transport')
     user = subprocess.check_output(['systemctl', 'show', '--value', '--property=User', service], text=True).strip()
