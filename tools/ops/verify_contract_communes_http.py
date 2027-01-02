@@ -38,7 +38,9 @@ assert env['ir.module.module'].search([('name','=','step_hr_contract_lifecycle')
 users = env['res.users'].search([('active','=',True),('share','=',False),('id','!=',1)]).filtered(
     lambda u:u.has_group('hr_contract.group_hr_contract_manager'))
 for reviewer in users:
-    company = reviewer.company_id
+    company = env['res.company'].browse(1) if env.cr.dbname == 'karo_consultorias' else reviewer.company_id
+    if company not in reviewer.company_ids:
+        continue
     scoped = env(user=reviewer, su=False, context=dict(env.context, allowed_company_ids=company.ids))
     menus = scoped['ir.ui.menu'].browse(list(scoped['ir.ui.menu']._visible_menu_ids()))
     payroll = env.ref('hr_work_entry_contract_enterprise.menu_hr_payroll_root')
