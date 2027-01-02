@@ -1,6 +1,6 @@
 {
     "name": "Steps - Gestión Contractual y Finiquitos (Núcleo)",
-    "version": "18.0.2.1.0",
+    "version": "18.0.2.1.1",
     "category": "Human Resources/Employees",
     "summary": "Núcleo contractual independiente de motor: contratos, cargas DT, avisos de término y finiquitos",
     "description": """
@@ -47,6 +47,7 @@ este módulo: se resuelven mediante los métodos
         "mail",
         "analytic",
         "base_address_extended",
+        "l10n_cl_communes",
     ],
     "data": [
         "security/hr_contract_lifecycle_groups.xml",
